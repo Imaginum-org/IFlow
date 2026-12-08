@@ -19,6 +19,13 @@ import { Redis } from "@hocuspocus/extension-redis";
 import { NotebookStore } from "./store.js";
 import { parseDocumentName, verifyRealtimeToken } from "./token.js";
 
+// Local development reads .env when it exists; in production the host passes real environment variables.
+try {
+  process.loadEnvFile();
+} catch {
+  // No .env file (or Node older than 20.12): use the environment as is.
+}
+
 const env = (k: string) => process.env[k]?.trim() || undefined;
 const DATABASE_URL = env("DATABASE_URL");
 const SECRET = env("REALTIME_SECRET");
