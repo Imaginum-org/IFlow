@@ -1,0 +1,82 @@
+# IFlow features (v1)
+
+Roles: **Admin** (manages the workspace), **Manager** (leads work, reviews, edits columns), **Member**.
+"Code" points at the main files for each feature.
+
+## Workspace and people
+
+| Feature | What it does | Who | Code |
+| --- | --- | --- | --- |
+| Company workspaces | Each customer company is one workspace (Organization). Data never crosses workspaces. | everyone | `src/lib/prisma.ts`, [MULTI_TENANCY.md](MULTI_TENANCY.md) |
+| Self-serve sign-up | `/signup` creates a workspace (14-day trial of Team), its first admin, a starter project, board, labels and three getting-started tickets. Can be turned off with `SIGNUP_MODE=closed`. | anyone | `src/server/auth/account.actions.ts`, `src/server/auth/workspace.ts` |
+| Invite by email | Admins invite up to 50 people at once with a role and department. Each invite is a 7-day, single-use link (emailed, and copyable). Pending invites can be resent (new link) or cancelled. | Admin | `src/server/actions/invite.actions.ts`, `src/app/(app)/people/InviteModal.tsx` |
+| Join from an invite | `/invite/[token]`: the person sets their name and password and lands in the workspace, with access to its existing boards. | invitee | `src/server/auth/invite.actions.ts` |
+| Add with username | The original flow: admin creates a username and temporary password; the person must change it at first sign-in. | Admin | `src/server/actions/user.actions.ts` |
+| Seat limits | When a workspace has a seat limit, active members plus pending invites can't exceed it. | system | `src/lib/seats.ts` |
+| Roles and board access | Admin / Manager / Member, and per-person board access. | Admin | `src/app/(app)/people`, `src/server/actions/user.boards.ts` |
+| Audit log | Workspace creation, invites, joins, role changes, deactivations, admin password resets and staff changes are recorded. Visible to IFlow staff in the console. | system | `src/lib/audit.ts` |
+| Profiles and workload | Open and completed work per person, activity heatmap, recent activity, presence. | everyone | `src/app/(app)/people`, `src/app/(app)/profile` |
+
+## Account security
+
+| Feature | What it does | Code |
+| --- | --- | --- |
+| Sign in with email or username | Rate-limited (10 tries per account and 50 per network every 15 minutes). | `src/lib/auth.ts` |
+| Forgot / reset password | Emailed 1-hour, single-use link, only to confirmed emails. Signs out every other session. | `src/app/(auth)/forgot-password`, `reset-password` |
+| Confirm email | Banner in the app until the email is confirmed. The link only works while signed in as that person. | `src/components/shared/AccountBanner.tsx`, `src/app/(auth)/verify-email` |
+| Change email | On My Profile; needs the current password; the new address must be confirmed again. | `src/components/people/AccountEmailCard.tsx` |
+| Sign out everywhere on password change | Any password change or reset ends all other sessions within about 30 seconds. | `User.sessionVersion`, `src/lib/auth.ts` |
+
+## Work tracking
+
+| Feature | What it does | Code |
+| --- | --- | --- |
+| Projects | Group boards, tracked pages, wiki notebooks and meetings. | `src/server/actions/project.actions.ts` |
+| Kanban boards | Columns, WIP limits, drag and drop, quick add, priorities, due dates, labels, several assignees, comments with @mentions, activity history, image attachments. | `src/app/(app)/board`, `src/components/board` |
+| Column meaning (new) | Admins and managers set what each column *counts as* (Backlog, To do, In progress, In review, Done) from the column's settings. Reports, My Tasks and completion dates use this, so renaming "Done" to "Shipped" breaks nothing. | `src/components/board/ColumnSettingsDialog.tsx`, `src/lib/columns.ts` |
+| My Tasks | Everything assigned to you, grouped by status, board or due date. | `src/app/(app)/my-tasks` |
+| Overview | Workspace dashboard: open/in-progress/done trends, focus list, most-active podium. | `src/app/(app)/overview` |
+| Reports | Tickets completed per person over time, average time to complete, open work per person, and expense burn. | `src/app/(app)/reports` |
+| Notifications | In-app notifications for assignments, mentions, reviews, bugs and meetings; toasts for new ones. | `src/components/shared/NotificationBell.tsx` |
+
+## Page Tracker
+
+Tracks delivery page by page (websites, apps): each page has Design, Development and Testing work items with an
+owner and a reviewer; submissions, reviews (approve / request changes), comments, test cases with pass/fail, bugs with
+severity, and an audit trail. Pages are mirrored to board tickets. Code: `src/lib/page-tracker`,
+`src/app/(app)/page-tracker`, `src/components/page-tracker`.
+
+## Meetings
+
+Connect the workspace's Google account once (Admin). Meetings scheduled in IFlow are created in Google Calendar with a
+Meet link; recurring series support moving or cancelling one occurrence; attendance is read
+from Google Meet (who joined each call, when, and for how long; Google keeps these records for 30 days). One Google connection per workspace. Code: `src/lib/meetings`, `src/app/(app)/meetings`.
+
+## Wiki
+
+Notebooks per project, edited live by several people at once (cursors, presence) through the realtime service, and
+saved automatically. Without the realtime service configured, the wiki still works for one editor at a time.
+Code: `src/app/(app)/wiki`, `services/realtime`, [REALTIME.md](REALTIME.md).
+
+## More
+
+- **Environments**: per-project environment variables, encrypted at rest (AES-256-GCM), with separate read and write access lists.
+- **Expenses**: shared team costs with splits.
+- **GitHub overview**: recent commits, contributors and languages for a project's public repository.
+- **Calendar**: tickets by due date on a calendar.
+- **Deployments**: health of the IFlow deployment itself (Vercel/Railway), for the operator.
+
+## Website and staff console
+
+- **Marketing website** (`src/app/(marketing)`): home, product, pricing, security, contact (stores a sales lead and
+  emails `SALES_EMAIL`), terms, privacy. Signed-in visitors to `/` go straight to their workspace.
+  Plans and prices live in `src/lib/marketing/content.ts` (prices are placeholders: set them before launch).
+- **IFlow staff console** (`/platform`): all workspaces with plan, status, seats and activity; create a workspace and
+  invite its admin; change plan, status (trial / active / suspended / closed), seat limit and trial end; invite a new
+  admin; read the audit log; see website sales leads. Only for users with `isPlatformAdmin` (set by script, never
+  from the app). See [OPERATIONS.md](OPERATIONS.md).
+
+## Not in v1 (see ROADMAP.md)
+
+Team chat channels and DMs, billing and automatic trial expiry, SSO, imports from Jira/Trello, live board updates over
+WebSockets (boards refresh by a light 10-second check today), email notification digests.
