@@ -6,6 +6,7 @@ import { auth } from "@/lib/auth";
 import { Role } from "@prisma/client";
 import type { Project } from "@prisma/client";
 import { revalidateProjectsCache, revalidateBoardsCache } from "@/lib/cached";
+import { SIMPLE_COLUMNS } from "@/lib/columns";
 
 type Result<T> = { success: true; data: T } | { success: false; error: string };
 
@@ -28,7 +29,8 @@ export async function createProject(data: { name: string; description?: string }
     if (!name) return { success: false, error: "Project name is required" };
 
     let slug = slugify(name);
-    const existing = await prisma.project.findUnique({ where: { slug } });
+    // Slugs are unique per organization; the scoped client only searches this one.
+    const existing = await prisma.project.findFirst({ where: { slug }, select: { id: true } });
     if (existing) slug = `${slug}-${Date.now()}`;
 
     const project = await prisma.project.create({
@@ -42,25 +44,13 @@ export async function createProject(data: { name: string; description?: string }
               name: "Dev Board",
               slug: `${slug}-dev`,
               department: "DEV",
-              columns: {
-                create: [
-                  { name: "To Do", order: 0 },
-                  { name: "In Progress", order: 1 },
-                  { name: "Done", order: 2 },
-                ],
-              },
+              columns: { create: SIMPLE_COLUMNS.map((c) => ({ ...c })) },
             },
             {
               name: "Design Board",
               slug: `${slug}-design`,
               department: "DESIGN",
-              columns: {
-                create: [
-                  { name: "To Do", order: 0 },
-                  { name: "In Progress", order: 1 },
-                  { name: "Done", order: 2 },
-                ],
-              },
+              columns: { create: SIMPLE_COLUMNS.map((c) => ({ ...c })) },
             },
           ],
         },
@@ -68,8 +58,8 @@ export async function createProject(data: { name: string; description?: string }
     });
 
     revalidatePath("/");
-    revalidateProjectsCache();
-    revalidateBoardsCache();
+    await revalidateProjectsCache();
+    await revalidateBoardsCache();
     return { success: true, data: project };
   } catch (error) {
     console.error("createProject error:", error);
@@ -96,7 +86,7 @@ export async function updateGithubRepo(projectId: string, githubRepo: string | n
       data: { githubRepo },
     });
     revalidatePath("/github");
-    revalidateProjectsCache();
+    await revalidateProjectsCache();
     return { success: true, data: project };
   } catch (error: any) {
     console.error("Failed to update github repo:", error);

@@ -17,7 +17,7 @@ export default async function MyTasksPage() {
     dueDate: true,
     boardId: true,
     board: { select: { name: true, project: { select: { name: true } } } },
-    column: { select: { name: true, order: true } },
+    column: { select: { name: true, order: true, category: true } },
     labels: { select: { id: true, name: true, color: true } },
     assignee: { select: { id: true, displayName: true, avatarColor: true } },
   } as const;

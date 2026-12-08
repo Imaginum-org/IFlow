@@ -2,7 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { googleConfig, redirectUri } from "./google";
 
 export async function getMeetingsPageData(projectId: string, origin: string) {
-  const [meetings, users, emails, conn] = await Promise.all([
+  const [meetings, users, conn] = await Promise.all([
     prisma.meeting.findMany({
       where: { projectId },
       orderBy: { startUtc: "desc" },
@@ -15,21 +15,19 @@ export async function getMeetingsPageData(projectId: string, origin: string) {
     }),
     prisma.user.findMany({
       where: { isActive: true },
-      select: { id: true, displayName: true, avatarColor: true, role: true, department: true },
+      select: { id: true, displayName: true, avatarColor: true, role: true, department: true, email: true },
       orderBy: { displayName: "asc" },
     }),
-    prisma.memberEmail.findMany({ select: { userId: true, email: true } }),
-    prisma.googleConnection.findUnique({
+    // One connection per organization; the scoped client picks this organization's.
+    prisma.googleConnection.findFirst({
       // Never select the refresh token for anything that reaches the client.
-      where: { id: "workspace" },
       select: { email: true, calendarId: true, calendarName: true, status: true, lastError: true, connectedAt: true },
     }),
   ]);
 
-  const emailOf = new Map(emails.map((e) => [e.userId, e.email]));
   return {
     meetings,
-    members: users.map((u) => ({ ...u, email: emailOf.get(u.id) ?? null })),
+    members: users,
     connection: {
       configured: !!googleConfig(),
       redirectUri: redirectUri(origin),

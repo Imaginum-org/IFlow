@@ -2,6 +2,7 @@
 
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
+import { NOTEBOOK_PUBLIC_SELECT } from "@/lib/wiki";
 
 function escapeHtml(text: string): string {
   return text
@@ -24,6 +25,9 @@ export async function createNotebook(projectId: string, title: string) {
       return { success: false, error: "Notebook name is required" };
     }
 
+    const project = await prisma.project.findUnique({ where: { id: projectId }, select: { id: true } });
+    if (!project) return { success: false, error: "Project not found" };
+
     const notebook = await prisma.notebook.create({
       data: {
         title: cleanTitle,
@@ -31,6 +35,7 @@ export async function createNotebook(projectId: string, title: string) {
         content: `<h1>${escapeHtml(cleanTitle)}</h1><p></p>`,
         createdById: session.user.id,
       },
+      select: NOTEBOOK_PUBLIC_SELECT,
     });
 
     return { success: true, notebook };
@@ -58,7 +63,12 @@ export async function deleteNotebook(notebookId: string) {
   }
 }
 
-export async function updateNotebookContent(notebookId: string, content: string) {
+/**
+ * Saves the HTML copy of a notebook. `live: false` means the page was edited without the realtime
+ * service: the stored live-editing state is then out of date, so it is cleared and the next live
+ * session starts again from this HTML.
+ */
+export async function updateNotebookContent(notebookId: string, content: string, opts?: { live?: boolean }) {
   try {
     const session = await auth();
     if (!session?.user?.id) {
@@ -71,7 +81,7 @@ export async function updateNotebookContent(notebookId: string, content: string)
 
     await prisma.notebook.update({
       where: { id: notebookId },
-      data: { content },
+      data: opts?.live === false ? { content, ydoc: null } : { content },
     });
 
     return { success: true };

@@ -470,7 +470,7 @@ export function TicketPanel({ ticket: initialTicket, allUsers, allLabels, allCol
               <PropRow label="Status">
                 <span className="relative flex items-center">
                   <span className="absolute left-2 pointer-events-none">
-                    <StageIcon stage={stageOf(sortedColumns.find((c) => c.id === ticket.columnId)?.name ?? "")} />
+                    <StageIcon stage={stageOf(sortedColumns.find((c) => c.id === ticket.columnId) ?? "")} />
                   </span>
                   <select
                     value={ticket.columnId}

@@ -7,19 +7,14 @@ import {
   createBoardSchema,
   createColumnSchema,
   reorderColumnSchema,
+  updateColumnSchema,
 } from "@/lib/validators";
-import type { Board, Column } from "@prisma/client";
+import type { Board, Column, ColumnCategory } from "@prisma/client";
 import { Role } from "@prisma/client";
+import { DEFAULT_COLUMNS, guessColumnCategory } from "@/lib/columns";
 
 type Result<T> = { success: true; data: T } | { success: false; error: string };
 
-const DEFAULT_COLUMNS = [
-  { name: "Backlog", order: 0 },
-  { name: "To Do", order: 1 },
-  { name: "In Progress", order: 2 },
-  { name: "In Review", order: 3 },
-  { name: "Done", order: 4 },
-];
 
 function slugify(name: string): string {
   return name
@@ -49,7 +44,8 @@ export async function createBoard(input: {
 
     // Ensure unique slug
     let slug = slugify(name);
-    const existing = await prisma.board.findUnique({ where: { slug } });
+    // Slugs are unique per organization; the scoped client only searches this one.
+    const existing = await prisma.board.findFirst({ where: { slug }, select: { id: true } });
     if (existing) slug = `${slug}-${Date.now()}`;
 
     // Only connect users that actually exist (ignore stale ids)
@@ -69,7 +65,7 @@ export async function createBoard(input: {
         department,
         description,
         columns: {
-          create: DEFAULT_COLUMNS,
+          create: DEFAULT_COLUMNS.map((c) => ({ ...c })),
         },
         members: {
           connect: validMembers.map((u) => ({ id: u.id })),
@@ -77,7 +73,7 @@ export async function createBoard(input: {
       },
     });
 
-    revalidateBoardsCache();
+    await revalidateBoardsCache();
     return { success: true, data: board };
   } catch (error) {
     console.error("createBoard error:", error);
@@ -89,6 +85,7 @@ export async function createColumn(input: {
   boardId: string;
   name: string;
   wipLimit?: number;
+  category?: ColumnCategory;
 }): Promise<Result<Column>> {
   try {
     const session = await auth();
@@ -99,6 +96,10 @@ export async function createColumn(input: {
     if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
 
     const { boardId, name, wipLimit } = parsed.data;
+    const category = parsed.data.category ?? guessColumnCategory(name);
+
+    const board = await prisma.board.findUnique({ where: { id: boardId }, select: { id: true } });
+    if (!board) return { success: false, error: "Board not found" };
 
     const maxOrder = await prisma.column.aggregate({
       where: { boardId },
@@ -107,13 +108,54 @@ export async function createColumn(input: {
     const order = (maxOrder._max.order ?? -1) + 1;
 
     const column = await prisma.column.create({
-      data: { boardId, name, order, wipLimit },
+      data: { boardId, name, order, wipLimit, category },
     });
 
     return { success: true, data: column };
   } catch (error) {
     console.error("createColumn error:", error);
     return { success: false, error: "Failed to create column" };
+  }
+}
+
+/** Rename a column, change what it counts as (e.g. "Shipped" = Done) or its WIP limit. */
+export async function updateColumn(input: {
+  columnId: string;
+  name: string;
+  category: ColumnCategory;
+  wipLimit: number | null;
+}): Promise<Result<Column>> {
+  try {
+    const session = await auth();
+    if (!session?.user?.id) return { success: false, error: "Unauthorized" };
+    if (session.user.role !== Role.ADMIN && session.user.role !== Role.MANAGER) {
+      return { success: false, error: "Only admins and managers can change columns" };
+    }
+    const parsed = updateColumnSchema.safeParse(input);
+    if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
+    const { columnId, name, category, wipLimit } = parsed.data;
+
+    const existing = await prisma.column.findUnique({ where: { id: columnId }, select: { boardId: true, category: true } });
+    if (!existing) return { success: false, error: "Column not found" };
+    // Reports and "my open tasks" need somewhere for finished work to go.
+    if (existing.category === "DONE" && category !== "DONE") {
+      const otherDone = await prisma.column.count({ where: { boardId: existing.boardId, category: "DONE", id: { not: columnId } } });
+      if (otherDone === 0) return { success: false, error: "Each board needs at least one column that counts as Done" };
+    }
+    const column = await prisma.$transaction(async (tx) => {
+      const updated = await tx.column.update({ where: { id: columnId }, data: { name, category, wipLimit } });
+      // Keep completion dates (used by reports) in step with what the column now means.
+      if (category === "DONE" && existing.category !== "DONE") {
+        await tx.ticket.updateMany({ where: { columnId, completedAt: null }, data: { completedAt: new Date() } });
+      } else if (category !== "DONE" && existing.category === "DONE") {
+        await tx.ticket.updateMany({ where: { columnId }, data: { completedAt: null } });
+      }
+      return updated;
+    });
+    return { success: true, data: column };
+  } catch (error) {
+    console.error("updateColumn error:", error);
+    return { success: false, error: "Failed to update column" };
   }
 }
 
@@ -183,7 +225,7 @@ export async function deleteBoard(boardId: string): Promise<Result<void>> {
       prisma.board.delete({ where: { id: boardId } }),
     ]);
 
-    revalidateBoardsCache();
+    await revalidateBoardsCache();
     return { success: true, data: undefined };
   } catch (error) {
     console.error("deleteBoard error:", error);

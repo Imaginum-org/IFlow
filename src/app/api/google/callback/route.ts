@@ -44,15 +44,15 @@ export async function GET(req: Request) {
     const email = emailFromIdToken(tokens.id_token);
     if (!email) return done(origin, "error=no_email");
 
-    const existing = await prisma.googleConnection.findUnique({ where: { id: "workspace" } });
+    // One connection per organization; the scoped client only ever sees this organization's.
+    const existing = await prisma.googleConnection.findFirst();
     // Google only returns a refresh token when consent is shown; keep the old one if it didn't.
     if (!tokens.refresh_token && !existing) return done(origin, "error=no_refresh_token");
     const refreshTokenEnc = tokens.refresh_token ? encryptValue(tokens.refresh_token) : existing!.refreshTokenEnc;
 
     await prisma.googleConnection.upsert({
-      where: { id: "workspace" },
+      where: { organizationId: session.user.orgId },
       create: {
-        id: "workspace",
         email,
         refreshTokenEnc,
         scope: tokens.scope,

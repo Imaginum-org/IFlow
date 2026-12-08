@@ -183,9 +183,9 @@ export async function moveTicket(input: {
     const [existingTicket, toColumn] = await Promise.all([
       prisma.ticket.findUnique({
         where: { id: ticketId },
-        include: { column: { select: { name: true } } },
+        include: { column: { select: { name: true, category: true } } },
       }),
-      prisma.column.findUnique({ where: { id: toColumnId }, select: { name: true, id: true, boardId: true } }),
+      prisma.column.findUnique({ where: { id: toColumnId }, select: { name: true, id: true, boardId: true, category: true } }),
     ]);
 
     if (!existingTicket) return { success: false, error: "Ticket not found" };
@@ -199,8 +199,9 @@ export async function moveTicket(input: {
 
     const fromColumnName = existingTicket.column.name;
     const toColumnName = toColumn.name;
-    const isDone = /done|complet/i.test(toColumnName);
-    const wasInDone = /done|complet/i.test(fromColumnName);
+    // "Done" is a column category, not a name: renaming "Done" to "Shipped" keeps completion dates right.
+    const isDone = toColumn.category === "DONE";
+    const wasInDone = existingTicket.column.category === "DONE";
 
     const ticket = await prisma.$transaction(async (tx) => {
       // Mirrored Page Tracker cards: assignee-only, owner-legal transitions only.
@@ -210,7 +211,7 @@ export async function moveTicket(input: {
           { id: session.user.id, role: session.user.role },
           ticketId,
           existingTicket.columnId,
-          { id: toColumn.id, name: toColumn.name }
+          { id: toColumn.id, name: toColumn.name, category: toColumn.category }
         );
       }
 

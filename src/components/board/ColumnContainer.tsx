@@ -7,7 +7,8 @@ import { useDroppable } from "@dnd-kit/core";
 import type { Board, Column, Ticket, User, Label } from "@prisma/client";
 import { TicketCard } from "./TicketCard";
 import { QuickAddInput } from "./QuickAddInput";
-import { Plus, AlertTriangle } from "lucide-react";
+import { Plus, AlertTriangle, Settings2 } from "lucide-react";
+import { ColumnSettingsDialog } from "./ColumnSettingsDialog";
 import { StageIcon, stageOf } from "@/components/shared/StatusGlyphs";
 
 type ExtraAssignee = { user: Pick<User, "id" | "displayName" | "avatarColor"> };
@@ -28,10 +29,12 @@ interface ColumnContainerProps {
   board: Board;
   currentUserId: string;
   savingTickets: Set<string>;
+  canEditColumns?: boolean;
 }
 
-export function ColumnContainer({ column, board, currentUserId, savingTickets }: ColumnContainerProps) {
+export function ColumnContainer({ column, board, currentUserId, savingTickets, canEditColumns }: ColumnContainerProps) {
   const [showQuickAdd, setShowQuickAdd] = useState(false);
+  const [showSettings, setShowSettings] = useState(false);
   const { setNodeRef, isOver } = useDroppable({ id: column.id });
   const ticketIds = column.tickets.map((t) => t.id);
   const ticketCount = column.tickets.length;
@@ -42,7 +45,7 @@ export function ColumnContainer({ column, board, currentUserId, savingTickets }:
       {/* Column header */}
       <div className="flex items-center justify-between h-8 pl-2 pr-1">
         <div className="flex items-center gap-2 min-w-0">
-          <StageIcon stage={stageOf(column.name)} />
+          <StageIcon stage={stageOf(column)} />
           <h3 className="text-[13px] font-medium text-foreground truncate">{column.name}</h3>
           <span
             className={`text-[12px] tabular-nums ${overWipLimit ? "text-amber-600 dark:text-amber-400 font-medium" : "text-muted-foreground"}`}
@@ -58,15 +61,28 @@ export function ColumnContainer({ column, board, currentUserId, savingTickets }:
           )}
         </div>
 
-        <button
-          onClick={() => setShowQuickAdd(true)}
-          className="h-6 w-6 flex items-center justify-center rounded-md text-muted-foreground hover:text-foreground hover:bg-surface-hover transition-colors"
-          aria-label={`Add ticket to ${column.name}`}
-          title="Add ticket"
-        >
-          <Plus size={15} />
-        </button>
+        <div className="flex items-center">
+          {canEditColumns && (
+            <button
+              onClick={() => setShowSettings(true)}
+              className="h-6 w-6 flex items-center justify-center rounded-md text-muted-foreground hover:text-foreground hover:bg-surface-hover transition-colors"
+              aria-label={`Column settings for ${column.name}`}
+              title="Column settings"
+            >
+              <Settings2 size={14} />
+            </button>
+          )}
+          <button
+            onClick={() => setShowQuickAdd(true)}
+            className="h-6 w-6 flex items-center justify-center rounded-md text-muted-foreground hover:text-foreground hover:bg-surface-hover transition-colors"
+            aria-label={`Add ticket to ${column.name}`}
+            title="Add ticket"
+          >
+            <Plus size={15} />
+          </button>
+        </div>
       </div>
+      {showSettings && <ColumnSettingsDialog column={column} onClose={() => setShowSettings(false)} />}
 
       {/* Tickets lane */}
       <div

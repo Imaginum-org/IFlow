@@ -2,8 +2,8 @@
 
 import { useEffect, useState, useRef, useCallback } from "react";
 import * as Y from "yjs";
-import { SupabaseProvider } from "@/lib/y-supabase-custom";
-import { createClient } from "@supabase/supabase-js";
+import { Awareness } from "y-protocols/awareness";
+import { HocuspocusProvider } from "@hocuspocus/provider";
 import { updateNotebookContent } from "@/server/actions/wiki.actions";
 import Toolbar from "./Toolbar";
 import PageEditor from "./PageEditor";
@@ -14,21 +14,33 @@ interface WikiEditorProps {
   notebookId: string;
   initialContent: string;
   currentUser: { id: string; name: string; color: string };
-  supabaseUrl: string;
-  supabaseAnonKey: string;
+  /** wss:// URL of services/realtime; null = no live collaboration (single editor). */
+  realtimeUrl: string | null;
+}
+
+/** What the editors need from a provider: cursor/presence state and a way to shut down. */
+export type CollabProvider = { awareness: Awareness | null; destroy(): void };
+
+/** Short-lived ticket for this notebook; the app only issues it for notebooks in your company. */
+async function fetchRealtimeToken(notebookId: string): Promise<string> {
+  const res = await fetch(`/api/realtime/token?notebookId=${encodeURIComponent(notebookId)}`, { cache: "no-store" });
+  if (!res.ok) throw new Error(`realtime token: ${res.status}`);
+  const { token } = (await res.json()) as { token: string };
+  return token;
 }
 
 export default function WikiEditor({
   notebookId,
   initialContent,
   currentUser,
-  supabaseUrl,
-  supabaseAnonKey,
+  realtimeUrl,
 }: WikiEditorProps) {
-  const [status, setStatus] = useState<"connecting" | "connected" | "disconnected">("connecting");
+  const [status, setStatus] = useState<"connecting" | "connected" | "disconnected" | "offline">(realtimeUrl ? "connecting" : "offline");
   const saveTimeoutRef = useRef<NodeJS.Timeout | null>(null);
-  
-  const [setup, setSetup] = useState<{ doc: Y.Doc; provider: SupabaseProvider } | null>(null);
+
+  const [setup, setSetup] = useState<{ doc: Y.Doc; provider: CollabProvider } | null>(null);
+  // Editors are created only after the first sync, so they start from the shared state, not a blank one.
+  const [synced, setSynced] = useState(false);
   const [activeEditor, setActiveEditor] = useState<Editor | null>(null);
   
   // We use pageIds to robustly map pages and handle deletions without shifting indexes
@@ -69,19 +81,14 @@ export default function WikiEditor({
   const latestHtmlRef = useRef<Record<string, string>>(initialHtmlArray);
 
   useEffect(() => {
-    if (!supabaseUrl || !supabaseAnonKey || typeof window === "undefined") return;
-    
+    if (typeof window === "undefined") return;
+
     const doc = new Y.Doc();
-    const supabase = createClient(supabaseUrl, supabaseAnonKey);
-    const provider = new SupabaseProvider(doc, supabase, {
-      channel: `wiki-notebook-${notebookId}`,
-    });
-
-    setSetup({ doc, provider });
-
-    // Sync page ids
     const metadata = doc.getMap("metadata");
-    const syncPageIds = () => {
+
+    // The page list starts from the saved HTML only once the shared state has
+    // arrived; writing it earlier could overwrite pages added by someone else.
+    const initPageIdsIfEmpty = () => {
       let ids = metadata.get("pageIds") as string[];
       if (!ids || ids.length === 0) {
         // Use exact keys stored in our Postgres DB JSON so deleted pages don't resurrect
@@ -102,39 +109,49 @@ export default function WikiEditor({
         
         metadata.set("pageIds", ids);
       }
-      setPageIds([...ids]);
     };
-
+    const syncPageIds = () => {
+      const ids = metadata.get("pageIds") as string[] | undefined;
+      if (ids && ids.length) setPageIds([...ids]);
+    };
     metadata.observe(syncPageIds);
-    // Call once initially
-    syncPageIds();
+
+    let provider: CollabProvider;
+    if (realtimeUrl) {
+      provider = new HocuspocusProvider({
+        url: realtimeUrl,
+        name: `notebook:${notebookId}`,
+        document: doc,
+        token: () => fetchRealtimeToken(notebookId),
+        onStatus: ({ status }) => setStatus(status as "connecting" | "connected" | "disconnected"),
+        onAuthenticationFailed: () => setStatus("disconnected"),
+        onSynced: () => {
+          initPageIdsIfEmpty();
+          syncPageIds();
+          setSynced(true);
+        },
+      });
+    } else {
+      const awareness = new Awareness(doc);
+      provider = { awareness, destroy: () => awareness.destroy() };
+      initPageIdsIfEmpty();
+      syncPageIds();
+      setSynced(true);
+    }
+    setSetup({ doc, provider });
 
     return () => {
       // Flush any pending debounced save so navigating away never loses edits
       if (saveTimeoutRef.current) {
         clearTimeout(saveTimeoutRef.current);
         saveTimeoutRef.current = null;
-        updateNotebookContent(notebookId, JSON.stringify(latestHtmlRef.current)).catch(() => {});
+        updateNotebookContent(notebookId, JSON.stringify(latestHtmlRef.current), { live: !!realtimeUrl }).catch(() => {});
       }
       metadata.unobserve(syncPageIds);
       provider.destroy();
       doc.destroy();
     };
-  }, [notebookId, supabaseUrl, supabaseAnonKey]);
-
-  useEffect(() => {
-    if (!setup) return;
-    
-    const handleStatus = (event: any) => {
-      setStatus(event.status || "disconnected");
-    };
-
-    setup.provider.on("status", handleStatus);
-    
-    return () => {
-      setup.provider.off("status", handleStatus);
-    };
-  }, [setup]);
+  }, [notebookId, realtimeUrl]);
 
   const handleUpdate = useCallback((pageId: string, html: string) => {
     latestHtmlRef.current = {
@@ -144,11 +161,11 @@ export default function WikiEditor({
 
     if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
     saveTimeoutRef.current = setTimeout(() => {
-      updateNotebookContent(notebookId, JSON.stringify(latestHtmlRef.current)).catch((err) => {
+      updateNotebookContent(notebookId, JSON.stringify(latestHtmlRef.current), { live: !!realtimeUrl }).catch((err) => {
         console.error("Wiki autosave failed:", err);
       });
     }, 2000);
-  }, [notebookId]);
+  }, [notebookId, realtimeUrl]);
 
   const handleAddPage = () => {
     if (!setup || pageIds.length >= 5) return;
@@ -177,12 +194,8 @@ export default function WikiEditor({
     delete updatedHtml[pageId];
     latestHtmlRef.current = updatedHtml;
 
-    updateNotebookContent(notebookId, JSON.stringify(updatedHtml)).catch(() => {});
+    updateNotebookContent(notebookId, JSON.stringify(updatedHtml), { live: !!realtimeUrl }).catch(() => {});
   };
-
-  if (!supabaseUrl || !supabaseAnonKey) {
-    return <div className="p-8 text-red-500">Missing Supabase credentials in environment.</div>;
-  }
 
   return (
     <div className="h-full flex flex-col relative">
@@ -190,7 +203,7 @@ export default function WikiEditor({
         {activeEditor && <Toolbar editor={activeEditor} />}
         
         <div className="flex flex-col pb-32 items-center">
-          {setup ? (
+          {setup && synced ? (
             pageIds.map((pageId, i) => (
               <PageEditor
                 key={pageId}
@@ -215,7 +228,7 @@ export default function WikiEditor({
             </div>
           )}
 
-          {setup && (
+          {setup && synced && (
             <button
               onClick={handleAddPage}
               disabled={pageIds.length >= 5}
@@ -235,10 +248,13 @@ export default function WikiEditor({
       {/* Collaboration Status Bar */}
       <div className="absolute bottom-4 right-6 flex items-center gap-2 text-xs font-medium px-3 py-1.5 rounded-full bg-surface-elevated border border-surface-border shadow-sm">
         <div className={`w-2 h-2 rounded-full ${
-          status === "connected" ? "bg-emerald-500 animate-pulse" : 
-          status === "connecting" ? "bg-amber-500 animate-pulse" : "bg-red-500"
+          status === "connected" ? "bg-emerald-500 animate-pulse" :
+          status === "connecting" ? "bg-amber-500 animate-pulse" :
+          status === "offline" ? "bg-muted-foreground" : "bg-red-500"
         }`} />
-        <span className="text-muted-foreground capitalize">{status}</span>
+        <span className="text-muted-foreground">
+          {status === "offline" ? "Saved automatically · live editing off" : status === "connected" ? "Live" : status === "connecting" ? "Connecting…" : "Reconnecting…"}
+        </span>
       </div>
       
       {/* CSS for Cursors */}

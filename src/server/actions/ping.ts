@@ -8,8 +8,9 @@ export async function pingPresence() {
   if (!session?.user?.id) return;
 
   try {
-    await prisma.user.update({
-      where: { id: session.user.id },
+    // At most one write a minute per person, however many tabs ping: "online" means seen in the last 5 minutes.
+    await prisma.user.updateMany({
+      where: { id: session.user.id, OR: [{ lastSeenAt: null }, { lastSeenAt: { lt: new Date(Date.now() - 60_000) } }] },
       data: { lastSeenAt: new Date() },
     });
   } catch (error) {

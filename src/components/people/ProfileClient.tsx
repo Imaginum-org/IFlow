@@ -27,10 +27,13 @@ interface ProfileClientProps {
     user: { id: string; displayName: string };
   })[];
   lastActivity: { createdAt: Date } | null;
+  /** Shown only on your own profile (e.g. the email card). */
+  accountSection?: React.ReactNode;
 }
 
 export function ProfileClient({
   user,
+  accountSection,
   openTotal,
   priorityMap,
   avgDaysInProgress,
@@ -107,6 +110,8 @@ export function ProfileClient({
           </div>
         </div>
       </Card>
+
+      {accountSection}
 
       <StatGroup className="grid-cols-1 sm:grid-cols-3">
         <StatCard label="Open workload" value={openTotal} tone="primary" icon={<Folder size={15} />} hint="Tasks across all projects" />

@@ -46,18 +46,18 @@ export async function createLabel(input: {
 
     const { name, color } = parsed.data;
 
-    // Idempotent: reuse existing label with same name (case-sensitive unique in schema)
-    const existing = await prisma.label.findUnique({ where: { name } });
+    // Idempotent: reuse existing label with same name (unique per organization, case-sensitive)
+    const existing = await prisma.label.findFirst({ where: { name } });
     if (existing) return { success: true, data: existing };
 
     try {
       const label = await prisma.label.create({ data: { name, color } });
-      revalidateLabelsCache();
+      await revalidateLabelsCache();
       return { success: true, data: label };
     } catch (error: any) {
       // Concurrent create with the same name → return the winner instead of failing
       if (error?.code === "P2002") {
-        const winner = await prisma.label.findUnique({ where: { name } });
+        const winner = await prisma.label.findFirst({ where: { name } });
         if (winner) return { success: true, data: winner };
       }
       throw error;

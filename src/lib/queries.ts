@@ -1,10 +1,10 @@
 import { cache } from "react";
-import { prisma } from "@/lib/prisma";
+import { currentOrgId, prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import { getActiveProject } from "@/lib/project";
 import { getExtraAssigneesMap } from "@/lib/assignees";
 import { getTrackerLinksForTickets } from "@/lib/page-tracker/server";
-import { getHeavyCachedUsers, getHeavyCachedLabels } from "@/lib/cached";
+import { getHeavyCachedUsers, getHeavyCachedLabels, getHeavyCachedProjects, getHeavyCachedBoards } from "@/lib/cached";
 
 // Deduplicate auth() calls within a single render tree (layout + page both call auth)
 export const getCachedSession = cache(auth);
@@ -12,14 +12,13 @@ export const getCachedSession = cache(auth);
 // Deduplicate getActiveProject() calls within a single render tree
 export const getCachedActiveProject = cache(getActiveProject);
 
-// Deduplicate user list fetches (layout sidebar + board page both need users).
-// Backed by a 60s cross-request cache (invalidated on every user mutation),
-// so repeat navigations skip the DB round-trip entirely.
-export const getCachedUsers = cache(getHeavyCachedUsers);
-
-// Deduplicate label fetches (board page metadata + page function both may need labels).
-// Backed by a 120s cross-request cache, invalidated on label create.
-export const getCachedLabels = cache(getHeavyCachedLabels);
+// Reference data for the signed-in organization. React `cache` dedupes within
+// one render; the per-organization data cache (src/lib/cached.ts) serves repeat
+// navigations without a database round-trip.
+export const getCachedUsers = cache(async () => getHeavyCachedUsers(await currentOrgId()));
+export const getCachedLabels = cache(async () => getHeavyCachedLabels(await currentOrgId()));
+export const getCachedProjects = cache(async () => getHeavyCachedProjects(await currentOrgId()));
+export const getCachedBoards = cache(async () => getHeavyCachedBoards(await currentOrgId()));
 
 // Deduplicate board fetch between generateMetadata and page() for /board/[boardId]
 export const getCachedBoard = cache(async (boardId: string) => {

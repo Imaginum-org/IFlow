@@ -1,82 +1,110 @@
-import { PrismaClient } from "@prisma/client";
+/**
+ * Local development data: two companies, so multi-tenancy is visible from day one.
+ *
+ *   pnpm db:seed
+ *
+ * Safe to re-run: existing rows are kept (passwords are never reset). Refuses
+ * to run against production unless SEED_ALLOW_PRODUCTION=1.
+ */
+import { PrismaClient, type ColumnCategory, type Department, type Role } from "@prisma/client";
 import bcrypt from "bcryptjs";
 
 const prisma = new PrismaClient();
 const BCRYPT_COST = 12;
 const TEMP_PASSWORD = "iflow123";
 
-const DEFAULT_COLUMNS = [
-  { name: "Backlog", order: 0 },
-  { name: "To Do", order: 1 },
-  { name: "In Progress", order: 2 },
-  { name: "In Review", order: 3 },
-  { name: "Done", order: 4 },
+const DEFAULT_COLUMNS: { name: string; order: number; category: ColumnCategory }[] = [
+  { name: "Backlog", order: 0, category: "BACKLOG" },
+  { name: "To Do", order: 1, category: "TODO" },
+  { name: "In Progress", order: 2, category: "IN_PROGRESS" },
+  { name: "In Review", order: 3, category: "IN_REVIEW" },
+  { name: "Done", order: 4, category: "DONE" },
 ];
 
-async function main() {
-  console.log("🌱 Seeding database...");
+type SeedUser = { username: string; displayName: string; role: Role; department: Department; avatarColor: string; email?: string };
+type SeedOrg = {
+  id: string;
+  name: string;
+  slug: string;
+  plan: "TEAM" | "BUSINESS";
+  project: { name: string; slug: string; description: string };
+  users: SeedUser[];
+  boards: { name: string; slug: string; department: Department; assignees: string[] }[];
+};
 
-  const hash = await bcrypt.hash(TEMP_PASSWORD, BCRYPT_COST);
+const ORGS: SeedOrg[] = [
+  {
+    // Same id the multi-tenant migration gives the original workspace.
+    id: "org_imaginum",
+    name: "Imaginum",
+    slug: "imaginum",
+    plan: "BUSINESS",
+    project: { name: "Unideals", slug: "unideals", description: "Main workflow tracking for Unideals platform" },
+    users: [
+      { username: "admin", displayName: "Imaginum Admin", role: "ADMIN", department: "GENERAL", avatarColor: "#5B5FEF" },
+      { username: "sarthak", displayName: "Sarthak Krishak", role: "MEMBER", department: "DEV", avatarColor: "#4B4FE0" },
+      { username: "kamal", displayName: "Kamal Sinha", role: "MEMBER", department: "DEV", avatarColor: "#7C85F5" },
+      { username: "aditya", displayName: "Aditya Narayan", role: "MEMBER", department: "DEV", avatarColor: "#9B59B6" },
+      { username: "anurag", displayName: "Anurag Adarsh", role: "MEMBER", department: "DESIGN", avatarColor: "#EC6A52" },
+    ],
+    boards: [
+      { name: "Dev Board", slug: "dev-board", department: "DEV", assignees: ["sarthak", "kamal", "aditya"] },
+      { name: "Design Board", slug: "design-board", department: "DESIGN", assignees: ["anurag"] },
+    ],
+  },
+  {
+    id: "org_acme_demo",
+    name: "Acme Demo",
+    slug: "acme-demo",
+    plan: "TEAM",
+    project: { name: "Website relaunch", slug: "website-relaunch", description: "A second company, to check that data stays separate" },
+    users: [
+      { username: "acme.admin", displayName: "Acme Admin", role: "ADMIN", department: "GENERAL", avatarColor: "#1EAE7C", email: "admin@acme.test" },
+      { username: "acme.dev", displayName: "Riya Dev", role: "MEMBER", department: "DEV", avatarColor: "#D9713C", email: "riya@acme.test" },
+    ],
+    boards: [{ name: "Engineering", slug: "engineering", department: "DEV", assignees: ["acme.dev"] }],
+  },
+];
 
-  const unidealsProject = await prisma.project.upsert({
-    where: { slug: "unideals" },
+const LABELS = [
+  { name: "Bug", color: "#D1495B" },
+  { name: "Feature", color: "#5B5FEF" },
+  { name: "Urgent", color: "#D9713C" },
+  { name: "Content", color: "#1EAE7C" },
+  { name: "Design", color: "#9B59B6" },
+];
+
+const day = 24 * 60 * 60 * 1000;
+
+async function seedOrg(org: SeedOrg, hash: string) {
+  const organizationId = org.id;
+  await prisma.organization.upsert({
+    where: { id: organizationId },
     update: {},
-    create: {
-      name: "Unideals",
-      slug: "unideals",
-      description: "Main workflow tracking for Unideals platform",
-    },
+    create: { id: organizationId, name: org.name, slug: org.slug, plan: org.plan, status: "ACTIVE" },
   });
-  console.log(`  ✓ Project: ${unidealsProject.name}`);
+  console.log(`\n🏢 ${org.name}`);
 
-  const usersData = [
-    {
-      username: "admin",
-      displayName: "Imaginum Admin",
-      role: "ADMIN" as const,
-      department: "GENERAL" as const,
-      avatarColor: "#5B5FEF",
-    },
-    {
-      username: "sarthak",
-      displayName: "Sarthak Krishak",
-      role: "MEMBER" as const,
-      department: "DEV" as const,
-      avatarColor: "#4B4FE0",
-    },
-    {
-      username: "kamal",
-      displayName: "Kamal Sinha",
-      role: "MEMBER" as const,
-      department: "DEV" as const,
-      avatarColor: "#7C85F5",
-    },
-    {
-      username: "aditya",
-      displayName: "Aditya Narayan",
-      role: "MEMBER" as const,
-      department: "DEV" as const,
-      avatarColor: "#9B59B6",
-    },
-    {
-      username: "anurag",
-      displayName: "Anurag Adarsh",
-      role: "MEMBER" as const,
-      department: "DESIGN" as const,
-      avatarColor: "#EC6A52",
-    },
-  ];
+  const project = await prisma.project.upsert({
+    where: { organizationId_slug: { organizationId, slug: org.project.slug } },
+    update: {},
+    create: { organizationId, ...org.project },
+  });
 
   const users: Record<string, { id: string }> = {};
-  for (const u of usersData) {
-    const user = await prisma.user.upsert({
+  for (const u of org.users) {
+    const existing = await prisma.user.findUnique({ where: { username: u.username }, select: { id: true, organizationId: true } });
+    if (existing && existing.organizationId !== organizationId) {
+      throw new Error(`Username "${u.username}" already belongs to another organization; rename it in the seed.`);
+    }
+    users[u.username] = await prisma.user.upsert({
       where: { username: u.username },
-      update: {
-        passwordHash: hash,
-        mustChangePassword: true,
-      },
+      update: {}, // never reset a real password on re-seed
       create: {
+        organizationId,
         username: u.username,
+        email: u.email,
+        emailVerifiedAt: u.email ? new Date() : null,
         passwordHash: hash,
         displayName: u.displayName,
         role: u.role,
@@ -84,217 +112,106 @@ async function main() {
         avatarColor: u.avatarColor,
         mustChangePassword: true,
       },
+      select: { id: true },
     });
-    users[u.username] = user;
-    console.log(`  ✓ User: ${u.username}`);
   }
-
-  const labelsData = [
-    { name: "Bug", color: "#D1495B" },
-    { name: "Feature", color: "#5B5FEF" },
-    { name: "Urgent", color: "#D9713C" },
-    { name: "Content", color: "#1EAE7C" },
-    { name: "Design", color: "#9B59B6" },
-  ];
+  console.log(`  ✓ ${org.users.length} users`);
 
   const labels: Record<string, { id: string }> = {};
-  for (const l of labelsData) {
-    const label = await prisma.label.upsert({
-      where: { name: l.name },
-      update: { color: l.color },
-      create: l,
+  for (const l of LABELS) {
+    labels[l.name] = await prisma.label.upsert({
+      where: { organizationId_name: { organizationId, name: l.name } },
+      update: {},
+      create: { organizationId, ...l },
+      select: { id: true },
     });
-    labels[l.name] = label;
-    console.log(`  ✓ Label: ${l.name}`);
   }
 
-  const boardsData = [
-    { name: "Dev Board", slug: "dev-board", department: "DEV" as const },
-    { name: "Design Board", slug: "design-board", department: "DESIGN" as const },
-  ];
+  const adminId = users[org.users[0]!.username]!.id;
+  const everyone = Object.values(users).map((u) => ({ id: u.id }));
+  const now = Date.now();
 
-  for (const boardData of boardsData) {
-    const allUserIds = Object.values(users).map((u) => ({ id: u.id }));
+  for (const b of org.boards) {
     const board = await prisma.board.upsert({
-      where: { slug: boardData.slug },
-      update: { 
-        projectId: unidealsProject.id,
-        members: { set: allUserIds }
-      },
+      where: { organizationId_slug: { organizationId, slug: b.slug } },
+      update: {},
       create: {
-        name: boardData.name,
-        slug: boardData.slug,
-        department: boardData.department,
-        projectId: unidealsProject.id,
-        columns: { create: DEFAULT_COLUMNS },
-        members: { connect: allUserIds }
+        organizationId,
+        name: b.name,
+        slug: b.slug,
+        department: b.department,
+        projectId: project.id,
+        columns: { create: DEFAULT_COLUMNS.map((c) => ({ ...c, organizationId })) },
+        members: { connect: everyone },
       },
       include: { columns: true },
     });
-    console.log(`  ✓ Board: ${board.name}`);
+    const col = (category: ColumnCategory) => board.columns.find((c) => c.category === category) ?? board.columns[0]!;
+    const assignee = (i: number) => users[b.assignees[i % b.assignees.length]!]!.id;
 
-    const colMap = Object.fromEntries(board.columns.map((c: { name: string; id: string; boardId: string; order: number; wipLimit: number | null }) => [c.name, c]));
-
-    const isDevBoard = boardData.slug === "dev-board";
-    
-    // Select assignees randomly for diversity
-    const getAssignee = () => {
-      if (isDevBoard) {
-        const devs = [users["sarthak"], users["kamal"], users["aditya"]];
-        return devs[Math.floor(Math.random() * devs.length)];
-      }
-      return users["anurag"];
-    };
-
-    const dept = boardData.department;
-    const adminId = users["admin"].id;
-    const now = new Date();
-    const pastDate = (daysAgo: number) => new Date(now.getTime() - daysAgo * 24 * 60 * 60 * 1000);
-
-    const ticketsToCreate = [
-      {
-        title: `Set up ${board.name} workflow`,
-        column: "Backlog",
-        priority: "MEDIUM" as const,
-        order: 0,
-        assigneeId: null,
-        completedAt: null,
-        dueDate: null,
-      },
-      {
-        title: `First ${board.name} milestone`,
-        column: "To Do",
-        priority: "HIGH" as const,
-        order: 0,
-        assigneeId: getAssignee().id,
-        completedAt: null,
-        dueDate: new Date(now.getTime() + 3 * 24 * 60 * 60 * 1000),
-      },
-      {
-        title: `Review ${board.name} deliverables`,
-        column: "In Progress",
-        priority: "HIGH" as const,
-        order: 0,
-        assigneeId: getAssignee().id,
-        completedAt: null,
-        dueDate: new Date(now.getTime() + 1 * 24 * 60 * 60 * 1000),
-        labelNames: ["Feature"],
-      },
-      {
-        title: `Complete initial ${board.name} sprint`,
-        column: "Done",
-        priority: "MEDIUM" as const,
-        order: 0,
-        assigneeId: getAssignee().id,
-        completedAt: pastDate(5),
-        dueDate: pastDate(4), // Completed before due date (On-Time!)
-        labelNames: isDevBoard ? ["Bug"] : ["Design"],
-      },
-      {
-        title: `Late task example`,
-        column: "Done",
-        priority: "MEDIUM" as const,
-        order: 1,
-        assigneeId: getAssignee().id,
-        completedAt: pastDate(1),
-        dueDate: pastDate(3), // Completed after due date (Late!)
-        labelNames: ["Feature"],
-      },
+    const tickets = [
+      { title: `Set up ${b.name} workflow`, category: "BACKLOG" as const, priority: "MEDIUM" as const, assigneeId: null, completedAt: null, dueDate: null, labels: [] },
+      { title: `First ${b.name} milestone`, category: "TODO" as const, priority: "HIGH" as const, assigneeId: assignee(0), completedAt: null, dueDate: new Date(now + 3 * day), labels: [] },
+      { title: `Review ${b.name} deliverables`, category: "IN_PROGRESS" as const, priority: "HIGH" as const, assigneeId: assignee(1), completedAt: null, dueDate: new Date(now + day), labels: ["Feature"] },
+      { title: `Complete initial ${b.name} sprint`, category: "DONE" as const, priority: "MEDIUM" as const, assigneeId: assignee(2), completedAt: new Date(now - 5 * day), dueDate: new Date(now - 4 * day), labels: ["Bug"] },
+      { title: "Late task example", category: "DONE" as const, priority: "MEDIUM" as const, assigneeId: assignee(0), completedAt: new Date(now - day), dueDate: new Date(now - 3 * day), labels: ["Feature"] },
     ];
 
-    for (const t of ticketsToCreate) {
-      const col = colMap[t.column];
-      if (!col) continue;
-
-      const existing = await prisma.ticket.findFirst({
-        where: { title: t.title, boardId: board.id },
-      });
-      if (existing) continue;
-
+    let created = 0;
+    for (const [i, t] of tickets.entries()) {
+      const exists = await prisma.ticket.findFirst({ where: { organizationId, boardId: board.id, title: t.title }, select: { id: true } });
+      if (exists) continue;
+      const column = col(t.category);
       const ticket = await prisma.ticket.create({
         data: {
+          organizationId,
           boardId: board.id,
-          columnId: col.id,
+          columnId: column.id,
           title: t.title,
           priority: t.priority,
-          department: dept,
-          order: t.order,
+          department: b.department,
+          order: i,
           assigneeId: t.assigneeId,
           createdById: adminId,
           completedAt: t.completedAt,
           dueDate: t.dueDate,
-          lastActivityAt: now,
-          ...(t.labelNames
-            ? {
-                labels: {
-                  connect: t.labelNames
-                    .filter((ln) => labels[ln])
-                    .map((ln) => ({ id: labels[ln].id })),
-                },
-              }
-            : {}),
+          labels: { connect: t.labels.map((n) => ({ id: labels[n]!.id })) },
         },
       });
-
       await prisma.activityLog.create({
-        data: {
-          ticketId: ticket.id,
-          userId: adminId,
-          action: "CREATED",
-          createdAt: pastDate(10),
-        },
+        data: { organizationId, ticketId: ticket.id, userId: adminId, action: "CREATED", createdAt: new Date(now - 10 * day) },
       });
-
-      if (t.assigneeId) {
+      if (t.category === "IN_PROGRESS" || t.category === "DONE") {
         await prisma.activityLog.create({
           data: {
-            ticketId: ticket.id,
-            userId: adminId,
-            action: "ASSIGNED",
-            toValue: t.assigneeId,
-            createdAt: pastDate(9),
-          },
-        });
-      }
-
-      if (t.column === "In Progress" || t.column === "Done") {
-        await prisma.activityLog.create({
-          data: {
+            organizationId,
             ticketId: ticket.id,
             userId: t.assigneeId ?? adminId,
             action: "MOVED",
             fromValue: "To Do",
-            toValue: t.column,
-            createdAt: pastDate(7),
+            toValue: column.name,
+            createdAt: new Date(now - 7 * day),
           },
         });
       }
-
-      if (t.completedAt) {
-        await prisma.activityLog.create({
-          data: {
-            ticketId: ticket.id,
-            userId: t.assigneeId ?? adminId,
-            action: "MOVED",
-            fromValue: "In Progress",
-            toValue: "Done",
-            createdAt: pastDate(5),
-          },
-        });
-      }
-
-      console.log(`    ✓ Ticket: ${t.title} [${t.column}]`);
+      created++;
     }
+    console.log(`  ✓ Board ${b.name} (${created} new tickets)`);
   }
+}
 
-  console.log("\n✅ Seeding complete!");
-  console.log(`\nDefault accounts (all use temp password: ${TEMP_PASSWORD})`);
-  console.log("Username   | Role   | Dept");
-  console.log("-----------|--------|----------");
-  usersData.forEach((u) => {
-    console.log(`${u.username.padEnd(10)} | ${u.role.padEnd(6)} | ${u.department}`);
-  });
-  console.log("\n⚠️  All users must change their password on first login.");
+async function main() {
+  if (process.env.NODE_ENV === "production" && process.env.SEED_ALLOW_PRODUCTION !== "1") {
+    throw new Error("Refusing to seed a production database. Set SEED_ALLOW_PRODUCTION=1 if you really mean it.");
+  }
+  console.log("🌱 Seeding development data...");
+  const hash = await bcrypt.hash(TEMP_PASSWORD, BCRYPT_COST);
+  for (const org of ORGS) await seedOrg(org, hash);
+
+  console.log("\n✅ Seeding complete. New accounts use the temporary password defined in prisma/seed.ts");
+  console.log("   and must change it at first sign-in.");
+  for (const org of ORGS) console.log(`   ${org.name}: ${org.users.map((u) => u.username).join(", ")}`);
+  console.log("\n   Make someone IFlow staff (platform console): pnpm tsx scripts/make-platform-admin.ts <username>");
 }
 
 main()

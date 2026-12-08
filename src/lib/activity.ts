@@ -1,10 +1,7 @@
-import type { Prisma, ActivityAction } from "@prisma/client";
+import type { ActivityAction } from "@prisma/client";
+import type { Tx } from "@/lib/prisma";
 
-
-type PrismaTransactionClient = Omit<
-  Prisma.TransactionClient,
-  "$connect" | "$disconnect" | "$on" | "$transaction" | "$use" | "$extends"
->;
+type PrismaTransactionClient = Tx;
 
 /**
  * Writes an ActivityLog row AND updates Ticket.lastActivityAt in the same transaction.

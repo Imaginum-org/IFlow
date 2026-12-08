@@ -8,13 +8,23 @@ import { formatDistanceToNow } from "date-fns";
 import { createNotebook, deleteNotebook } from "@/server/actions/wiki.actions";
 import { toast } from "sonner";
 import { useRouter } from "next/navigation";
-import type { Notebook } from "@prisma/client";
+/** The notebook fields the server sends (see NOTEBOOK_LIST_SELECT in src/lib/wiki.ts). */
+type NotebookRow = {
+  id: string;
+  title: string;
+  content: string | null;
+  projectId: string;
+  createdById: string;
+  createdAt: Date;
+  updatedAt: Date;
+  createdBy: { displayName: string };
+};
 
 export default function WikiClient({
   initialNotebooks,
   projectId,
 }: {
-  initialNotebooks: (Notebook & { createdBy: { displayName: string } })[];
+  initialNotebooks: NotebookRow[];
   projectId: string;
 }) {
   const [notebooks, setNotebooks] = useState(initialNotebooks);

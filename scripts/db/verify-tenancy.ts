@@ -1,0 +1,157 @@
+/**
+ * End-to-end check that one company can never see or change another's data,
+ * run against a real database with the seeded demo companies.
+ *
+ *   pnpm db:seed && pnpm tsx scripts/db/verify-tenancy.ts
+ *
+ * Writes a few rows and removes them again. Refuses to run in production.
+ */
+import assert from "node:assert/strict";
+import { Prisma } from "@prisma/client";
+import { basePrisma } from "@/lib/db/base";
+import { prismaFor, TenantScopeError } from "@/lib/prisma";
+import { seedWorkspace } from "@/server/auth/workspace";
+
+const A = process.argv[2] ?? "org_imaginum";
+const B = process.argv[3] ?? "org_acme_demo";
+
+let passed = 0;
+async function check(name: string, fn: () => Promise<void>) {
+  try {
+    await fn();
+    passed++;
+    console.log(`  ✓ ${name}`);
+  } catch (e) {
+    console.error(`  ✗ ${name}\n    ${e instanceof Error ? e.message : String(e)}`);
+    process.exitCode = 1;
+  }
+}
+
+async function rejects(p: Promise<unknown>, test: (e: unknown) => boolean, what: string) {
+  try {
+    await p;
+  } catch (e) {
+    assert.ok(test(e), `${what}: wrong error ${e instanceof Error ? e.message.slice(0, 160) : String(e)}`);
+    return;
+  }
+  assert.fail(`${what}: expected an error`);
+}
+
+const isTenantError = (e: unknown) => e instanceof TenantScopeError;
+const isNotFound = (e: unknown) => e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2025";
+const isGuard = (e: unknown) => e instanceof Error && /tenant guard|foreign key/i.test(e.message);
+
+async function main() {
+  if (process.env.NODE_ENV === "production") throw new Error("Refusing to run against production.");
+  const a = prismaFor(A);
+  const b = prismaFor(B);
+  const [ticketA, ticketB, columnB, userB] = await Promise.all([
+    basePrisma.ticket.findFirstOrThrow({ where: { organizationId: A } }),
+    basePrisma.ticket.findFirstOrThrow({ where: { organizationId: B } }),
+    basePrisma.column.findFirstOrThrow({ where: { organizationId: B } }),
+    basePrisma.user.findFirstOrThrow({ where: { organizationId: B } }),
+  ]);
+  console.log(`Checking ${A} against ${B}`);
+
+  await check("counts only its own rows", async () => {
+    assert.equal(await a.ticket.count(), await basePrisma.ticket.count({ where: { organizationId: A } }));
+    assert.equal(await b.user.count(), await basePrisma.user.count({ where: { organizationId: B } }));
+  });
+
+  await check("can't widen a filter to another company", async () => {
+    assert.deepEqual(await a.ticket.findMany({ where: { organizationId: B } }), []);
+    assert.deepEqual(await a.ticket.findMany({ where: { OR: [{ organizationId: B }, { id: ticketB.id }] } }), []);
+  });
+
+  await check("can't read another company's row by id", async () => {
+    assert.equal(await a.ticket.findUnique({ where: { id: ticketB.id } }), null);
+    assert.equal(await a.user.findFirst({ where: { username: userB.username } }), null);
+  });
+
+  await check("can't update or delete another company's row", async () => {
+    await rejects(a.ticket.update({ where: { id: ticketB.id }, data: { title: "hijacked" } }), isNotFound, "update");
+    await rejects(a.ticket.delete({ where: { id: ticketB.id } }), isNotFound, "delete");
+    const many = await a.ticket.updateMany({ where: { id: ticketB.id }, data: { title: "hijacked" } });
+    assert.equal(many.count, 0);
+    assert.notEqual((await basePrisma.ticket.findUniqueOrThrow({ where: { id: ticketB.id } })).title, "hijacked");
+  });
+
+  await check("creates land in the signed-in company, whatever the input says", async () => {
+    const t = await a.ticket.create({
+      data: {
+        organizationId: B, // ignored
+        boardId: ticketA.boardId,
+        columnId: ticketA.columnId,
+        title: "tenancy check",
+        department: ticketA.department,
+        order: 999,
+        createdById: ticketA.createdById,
+      },
+    });
+    try {
+      assert.equal((await basePrisma.ticket.findUniqueOrThrow({ where: { id: t.id } })).organizationId, A);
+    } finally {
+      await basePrisma.ticket.delete({ where: { id: t.id } });
+    }
+  });
+
+  await check("the database refuses links to another company's rows", async () => {
+    await rejects(
+      a.ticket.create({
+        data: { boardId: ticketA.boardId, columnId: columnB.id, title: "x", department: ticketA.department, order: 0, createdById: ticketA.createdById },
+      }),
+      isGuard,
+      "column of B",
+    );
+    await rejects(a.ticket.update({ where: { id: ticketA.id }, data: { assigneeId: userB.id } }), isGuard, "assignee of B");
+    await rejects(
+      a.board.update({ where: { id: ticketA.boardId }, data: { members: { connect: { id: userB.id } } } }),
+      (e) => isGuard(e) || isNotFound(e),
+      "board access for user of B",
+    );
+  });
+
+  await check("organization: own row only, plan and status can't be changed", async () => {
+    const org = await a.organization.findFirstOrThrow();
+    assert.equal(org.id, A);
+    const before = org.plan;
+    await a.organization.update({ where: { id: A }, data: { plan: "ENTERPRISE", name: org.name } });
+    assert.equal((await basePrisma.organization.findUniqueOrThrow({ where: { id: A } })).plan, before);
+    await rejects(a.organization.findMany(), isTenantError, "findMany");
+    assert.equal(await a.organization.findUnique({ where: { id: B } }), null);
+  });
+
+  await check("platform tables and raw SQL are refused", async () => {
+    await rejects(a.authToken.findMany(), isTenantError, "authToken");
+    await rejects(a.salesLead.count(), isTenantError, "salesLead");
+    await rejects(a.$queryRaw`SELECT 1`, isTenantError, "raw SQL");
+  });
+
+  await check("a new workspace gets its starter content, and deleting it removes everything", async () => {
+    const org = await basePrisma.organization.create({ data: { name: "Verify Co", slug: `verify-${Date.now().toString(36)}` } });
+    try {
+      const owner = await basePrisma.user.create({
+        data: { organizationId: org.id, username: `verify${Date.now().toString(36)}`, displayName: "Verify Owner", passwordHash: "x", role: "ADMIN", department: "GENERAL" },
+      });
+      await basePrisma.$transaction((tx) => seedWorkspace(tx, org.id, owner.id));
+      const v = prismaFor(org.id);
+      assert.equal(await v.project.count(), 1);
+      assert.equal(await v.column.count({ where: { category: "DONE" } }), 1);
+      assert.equal(await v.ticket.count(), 3);
+      assert.equal(await v.label.count(), 3);
+    } finally {
+      await basePrisma.organization.delete({ where: { id: org.id } });
+    }
+    assert.equal(await basePrisma.user.count({ where: { organizationId: org.id } }), 0);
+    assert.equal(await basePrisma.ticket.count({ where: { organizationId: org.id } }), 0);
+  });
+
+  console.log(process.exitCode ? "\nTENANCY CHECK FAILED" : `\nAll ${passed} tenancy checks passed`);
+}
+
+main()
+  .catch((e) => {
+    console.error(e);
+    process.exitCode = 1;
+  })
+  .finally(() => basePrisma.$disconnect());

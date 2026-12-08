@@ -42,11 +42,14 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 // ── connection & access token ───────────────────────────────────────────────
 
+/** The signed-in organization's Google connection (one per organization). */
 export async function getConnection() {
-  return prisma.googleConnection.findUnique({ where: { id: "workspace" } });
+  return prisma.googleConnection.findFirst();
 }
 
-const g = globalThis as unknown as { __iflowGoogleToken?: { key: string; token: string; exp: number } };
+// Short-lived Google access tokens, one per connection (so organizations never share or evict each other's).
+const g = globalThis as unknown as { __iflowGoogleTokens?: Map<string, { key: string; token: string; exp: number }> };
+const googleTokens = (g.__iflowGoogleTokens ??= new Map());
 
 export async function getAccessToken(): Promise<{ token: string; calendarId: string }> {
   const cfg = googleConfig();
@@ -57,24 +60,24 @@ export async function getAccessToken(): Promise<{ token: string; calendarId: str
     throw new MeetingError("Google access expired or was revoked. An admin needs to reconnect Google on the Meetings page.");
   }
 
-  const cached = g.__iflowGoogleToken;
+  const cached = googleTokens.get(conn.id);
   if (cached && cached.key === conn.refreshTokenEnc && cached.exp > Date.now() + 60_000) {
     return { token: cached.token, calendarId: conn.calendarId };
   }
 
   const refresh = decryptValue(conn.refreshTokenEnc);
   if (!refresh || refresh.includes("DECRYPTION_FAILED")) {
-    await prisma.googleConnection.update({ where: { id: "workspace" }, data: { status: "NEEDS_RECONNECT", lastError: "Stored credentials could not be decrypted (check ENCRYPTION_KEY)." } });
+    await prisma.googleConnection.update({ where: { id: conn.id }, data: { status: "NEEDS_RECONNECT", lastError: "Stored credentials could not be decrypted (check ENCRYPTION_KEY)." } });
     throw new MeetingError("Stored Google credentials could not be read. An admin needs to reconnect Google.");
   }
 
   try {
     const tr = await refreshAccessToken(cfg, refresh);
-    g.__iflowGoogleToken = { key: conn.refreshTokenEnc, token: tr.access_token, exp: Date.now() + tr.expires_in * 1000 };
+    googleTokens.set(conn.id, { key: conn.refreshTokenEnc, token: tr.access_token, exp: Date.now() + tr.expires_in * 1000 });
     return { token: tr.access_token, calendarId: conn.calendarId };
   } catch (e) {
     if (e instanceof GoogleApiError && e.kind === "AUTH") {
-      await prisma.googleConnection.update({ where: { id: "workspace" }, data: { status: "NEEDS_RECONNECT", lastError: e.message } });
+      await prisma.googleConnection.update({ where: { id: conn.id }, data: { status: "NEEDS_RECONNECT", lastError: e.message } });
     }
     throw new MeetingError(friendlyGoogleError(e));
   }

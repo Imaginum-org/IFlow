@@ -20,7 +20,7 @@ const PAGE = 25;
 const STAGE_ORDER: Stage[] = ["progress", "review", "todo", "backlog", "done"];
 const PRIORITY_ORDER: Record<Priority, number> = { URGENT: 0, HIGH: 1, MEDIUM: 2, LOW: 3 };
 
-const isDoneStatus = (columnName: string) => /done|complet/i.test(columnName);
+const isDoneStatus = (column: Parameters<typeof stageOf>[0]) => stageOf(column) === "done";
 const startOfToday = () => {
   const d = new Date();
   d.setHours(0, 0, 0, 0);
@@ -37,7 +37,7 @@ const daysUntil = (due: Date | string | null) => {
 function dueBucket(t: any): { key: string; label: string; order: number } {
   const n = daysUntil(t.dueDate);
   if (n === null) return { key: "none", label: "No due date", order: 4 };
-  if (n < 0 && !isDoneStatus(t.column.name)) return { key: "overdue", label: "Overdue", order: 0 };
+  if (n < 0 && !isDoneStatus(t.column)) return { key: "overdue", label: "Overdue", order: 0 };
   if (n <= 0) return { key: "today", label: "Today", order: 1 };
   if (n < 7) return { key: "week", label: "Next 7 days", order: 2 };
   return { key: "later", label: "Later", order: 3 };
@@ -46,7 +46,7 @@ function dueBucket(t: any): { key: string; label: string; order: number } {
 function DueText({ t }: { t: any }) {
   const n = daysUntil(t.dueDate);
   if (n === null) return <span className="text-muted-foreground/50">—</span>;
-  const done = isDoneStatus(t.column.name);
+  const done = isDoneStatus(t.column);
   const date = new Date(t.dueDate).toLocaleDateString("en-US", { month: "short", day: "numeric" });
   const tone = done ? "text-muted-foreground" : n < 0 ? "text-red-600 dark:text-red-400" : n === 0 ? "text-amber-600 dark:text-amber-400" : "text-muted-foreground";
   const rel = n === 0 ? "Today" : n === 1 ? "Tomorrow" : n === -1 ? "Yesterday" : null;
@@ -77,13 +77,13 @@ export function MyTasksClient({ initialTickets }: MyTasksClientProps) {
   // Scope counts are computed over everything, so the tabs always tell the truth.
   const scopeOf = useMemo(() => {
     const inScope: Record<Scope, (t: any) => boolean> = {
-      active: (t) => !isDoneStatus(t.column.name),
-      overdue: (t) => !isDoneStatus(t.column.name) && (daysUntil(t.dueDate) ?? 0) < 0,
+      active: (t) => !isDoneStatus(t.column),
+      overdue: (t) => !isDoneStatus(t.column) && (daysUntil(t.dueDate) ?? 0) < 0,
       week: (t) => {
         const n = daysUntil(t.dueDate);
-        return !isDoneStatus(t.column.name) && n !== null && n >= 0 && n < 7;
+        return !isDoneStatus(t.column) && n !== null && n >= 0 && n < 7;
       },
-      done: (t) => isDoneStatus(t.column.name),
+      done: (t) => isDoneStatus(t.column),
       all: () => true,
     };
     return inScope;
@@ -111,7 +111,7 @@ export function MyTasksClient({ initialTickets }: MyTasksClientProps) {
     for (const t of filtered) {
       let g: { key: string; label: string; order: number; glyph: React.ReactNode };
       if (groupBy === "status") {
-        const stage = stageOf(t.column.name);
+        const stage = stageOf(t.column);
         g = { key: t.column.name, label: t.column.name, order: STAGE_ORDER.indexOf(stage) * 100 + (t.column.order ?? 0), glyph: <StageIcon stage={stage} /> };
       } else if (groupBy === "board") {
         g = { key: t.board.name, label: t.board.name, order: 0, glyph: <span className="w-3.5 h-3.5 rounded bg-foreground/80 text-background text-[9px] font-semibold flex items-center justify-center">{t.board.name.charAt(0).toUpperCase()}</span> };
@@ -316,7 +316,7 @@ export function MyTasksClient({ initialTickets }: MyTasksClientProps) {
 }
 
 function TaskRow({ t, showStatus, showBoard }: { t: any; showStatus: boolean; showBoard: boolean }) {
-  const done = isDoneStatus(t.column.name);
+  const done = isDoneStatus(t.column);
   return (
     <li>
       <Link
@@ -329,7 +329,7 @@ function TaskRow({ t, showStatus, showBoard }: { t: any; showStatus: boolean; sh
         <span className="hidden sm:block w-[58px] shrink-0 font-mono text-[11.5px] text-muted-foreground">{t.id.slice(-6).toUpperCase()}</span>
         {showStatus && (
           <span title={t.column.name} className="shrink-0">
-            <StageIcon stage={stageOf(t.column.name)} />
+            <StageIcon stage={stageOf(t.column)} />
           </span>
         )}
         <span className={`min-w-0 truncate text-[13px] ${done ? "text-muted-foreground line-through decoration-muted-foreground/40" : "text-foreground font-medium"}`}>{t.title}</span>

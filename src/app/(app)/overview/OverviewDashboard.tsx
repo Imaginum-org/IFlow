@@ -121,11 +121,11 @@ export function OverviewDashboard({
     nextDay.setDate(nextDay.getDate() + 1);
     let created = 0, completed = 0, inProgress = 0, overdue = 0;
     chartTickets.forEach((t) => {
-      const col = t.column?.name.toLowerCase() ?? "";
+      const stage = t.column ? stageOf(t.column) : "todo";
       if (t.createdAt >= date && t.createdAt < nextDay) created++;
-      if (col.includes("done") && t.updatedAt >= date && t.updatedAt < nextDay) completed++;
-      if ((col.includes("progress") || col.includes("review")) && t.updatedAt >= date && t.updatedAt < nextDay) inProgress++;
-      if (t.dueDate && new Date(t.dueDate) < new Date() && !col.includes("done") && t.updatedAt >= date && t.updatedAt < nextDay) overdue++;
+      if (stage === "done" && t.updatedAt >= date && t.updatedAt < nextDay) completed++;
+      if ((stage === "progress" || stage === "review") && t.updatedAt >= date && t.updatedAt < nextDay) inProgress++;
+      if (t.dueDate && new Date(t.dueDate) < new Date() && stage !== "done" && t.updatedAt >= date && t.updatedAt < nextDay) overdue++;
     });
     return {
       fullDate: date.toLocaleDateString("en-US", { weekday: "short", day: "numeric", month: "short" }),
@@ -249,7 +249,7 @@ export function OverviewDashboard({
                         href={`/board/${t.boardId}?ticket=${t.id}`}
                         className="flex items-center gap-3 px-4 h-11 hover:bg-surface-hover/60 transition-colors"
                       >
-                        <StageIcon stage={stageOf(t.column.name)} />
+                        <StageIcon stage={stageOf(t.column)} />
                         <span className="text-[13px] text-foreground font-medium truncate flex-1 min-w-0">{t.title}</span>
                         <span className="hidden sm:inline text-[12px] text-muted-foreground truncate max-w-[140px]">{t.board.name}</span>
                         <span title={`Priority: ${t.priority.toLowerCase()}`}>

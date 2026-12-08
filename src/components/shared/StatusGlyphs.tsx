@@ -2,13 +2,25 @@
  * Status + priority glyphs — the small, consistent marks used on boards, lists and tables.
  * Shapes carry the meaning (fill level, bar count), colour only reinforces it.
  */
-import type { Ticket } from "@prisma/client";
+import type { ColumnCategory, Ticket } from "@prisma/client";
 
 export type Stage = "backlog" | "todo" | "progress" | "review" | "done";
 
-/** Map a free-form column name onto a workflow stage. */
-export function stageOf(name: string): Stage {
-  const n = name.toLowerCase();
+const STAGE_BY_CATEGORY: Record<ColumnCategory, Stage> = {
+  BACKLOG: "backlog",
+  TODO: "todo",
+  IN_PROGRESS: "progress",
+  IN_REVIEW: "review",
+  DONE: "done",
+};
+
+/**
+ * Workflow stage of a column. Uses the column's category (set by the team, so
+ * "Shipped" can mean done); a bare name falls back to a best guess.
+ */
+export function stageOf(column: string | { name: string; category?: ColumnCategory | null }): Stage {
+  if (typeof column !== "string" && column.category) return STAGE_BY_CATEGORY[column.category];
+  const n = (typeof column === "string" ? column : column.name).toLowerCase();
   if (n.includes("backlog")) return "backlog";
   if (n.includes("progress") || n.includes("doing")) return "progress";
   if (n.includes("review") || n.includes("qa") || n.includes("test")) return "review";

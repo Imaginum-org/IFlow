@@ -2,6 +2,7 @@ import { getCachedSession, getCachedActiveProject } from "@/lib/queries";
 import { prisma } from "@/lib/prisma";
 import type { Metadata } from "next";
 import { PeopleClient } from "./PeopleClient";
+import { getSeatUsage } from "@/lib/seats";
 
 export const metadata: Metadata = { title: "People - IFlow" };
 
@@ -142,10 +143,25 @@ export default async function PeoplePage() {
     boardIds: user.accessibleBoards.map(b => b.id)
   }));
 
+  const isAdmin = session.user.role === "ADMIN";
+  const [invites, seats] = isAdmin
+    ? await Promise.all([
+        prisma.invitation.findMany({
+          where: { acceptedAt: null, revokedAt: null },
+          orderBy: { createdAt: "desc" },
+          take: 200,
+          select: { id: true, email: true, role: true, expiresAt: true, invitedBy: { select: { displayName: true } } },
+        }),
+        getSeatUsage(),
+      ])
+    : [[], null];
+
   return (
-    <PeopleClient 
-      initialUsers={initialUsers} 
-      isAdmin={session.user.role === 'ADMIN'}
+    <PeopleClient
+      initialUsers={initialUsers}
+      pendingInvites={invites.map((i) => ({ id: i.id, email: i.email, role: i.role, expiresAt: i.expiresAt, invitedBy: i.invitedBy?.displayName ?? "IFlow" }))}
+      seatsFree={seats?.free ?? null}
+      isAdmin={isAdmin}
       currentUserId={session.user.id}
       boards={allBoards}
     />

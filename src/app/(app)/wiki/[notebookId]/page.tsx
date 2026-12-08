@@ -4,10 +4,11 @@ import { redirect } from "next/navigation";
 import WikiEditorWrapper from "./WikiEditorWrapper";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
+import { NOTEBOOK_PUBLIC_SELECT } from "@/lib/wiki";
 
 export async function generateMetadata({ params }: { params: Promise<{ notebookId: string }> }) {
   const { notebookId } = await params;
-  const nb = await prisma.notebook.findUnique({ where: { id: notebookId } });
+  const nb = await prisma.notebook.findUnique({ where: { id: notebookId }, select: { title: true } });
   return { title: nb ? `${nb.title} | Wiki` : "Notebook | Wiki" };
 }
 
@@ -16,15 +17,15 @@ export default async function NotebookPage({ params }: { params: Promise<{ noteb
 
   const notebook = await prisma.notebook.findUnique({
     where: { id: notebookId },
+    select: NOTEBOOK_PUBLIC_SELECT,
   });
 
   if (!notebook) {
     return <div className="p-8 text-muted-foreground">Notebook not found.</div>;
   }
 
-  // Get Supabase URL and Anon Key from env
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || "";
-  const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "";
+  // Live collaboration runs through services/realtime; without it the wiki still works for one editor at a time.
+  const realtimeUrl = process.env.NEXT_PUBLIC_REALTIME_URL || null;
 
   const session = await auth();
   const userName = session?.user?.displayName || session?.user?.username || "Anonymous";
@@ -54,8 +55,7 @@ export default async function NotebookPage({ params }: { params: Promise<{ noteb
           notebookId={notebook.id} 
           initialContent={notebook.content || ""} 
           currentUser={{ id: userId, name: userName, color: userColor }}
-          supabaseUrl={supabaseUrl}
-          supabaseAnonKey={supabaseAnonKey}
+          realtimeUrl={realtimeUrl}
         />
       </div>
     </div>

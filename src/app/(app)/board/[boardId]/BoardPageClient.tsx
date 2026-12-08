@@ -10,6 +10,7 @@ import { useState, useEffect, useRef } from "react";
 import { useSearchParams, useRouter, usePathname } from "next/navigation";
 import { pingPresence } from "@/server/actions/ping";
 import { Search, X } from "lucide-react";
+import { stageOf } from "@/components/shared/StatusGlyphs";
 import { Badge, Button, Input, Progress, Select } from "@/components/ui";
 import { getBoardFingerprint } from "@/server/actions/board.actions";
 import type { Board, Column, Ticket, User, Label } from "@prisma/client";
@@ -64,15 +65,16 @@ export function BoardPageClient({
   const router = useRouter();
   const pathname = usePathname();
 
-  // Presence ping only — no more router.refresh() polling every 8 seconds.
-  // The board canvas updates via optimistic state on drag-and-drop.
-  // Supabase Realtime handles live updates from other users.
+  // Presence ping while the tab is visible (the server writes at most once a minute).
   useEffect(() => {
-    pingPresence();
-    const interval = setInterval(() => {
-      pingPresence();
-    }, 30_000); // Ping every 30 seconds (presence only, no full page re-render)
-    return () => clearInterval(interval);
+    const ping = () => document.visibilityState === "visible" && pingPresence();
+    ping();
+    const interval = setInterval(ping, 60_000);
+    document.addEventListener("visibilitychange", ping);
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener("visibilitychange", ping);
+    };
   }, []);
 
   // Live updates: poll a tiny fingerprint every 10s; when a teammate creates,
@@ -174,7 +176,7 @@ export function BoardPageClient({
   const filterableUsers = allUsers.filter((u) => u.role !== "ADMIN" && u.isActive !== false);
 
   const totalTickets = columns.reduce((n, c) => n + c.tickets.length, 0);
-  const doneCol = columns.find((c) => /done|complet/i.test(c.name));
+  const doneCol = columns.find((c) => stageOf(c) === "done");
   const doneCount = doneCol ? doneCol.tickets.length : 0;
   const donePct = totalTickets > 0 ? Math.round((doneCount / totalTickets) * 100) : 0;
 
@@ -279,6 +281,7 @@ export function BoardPageClient({
           board={board}
           columns={columns}
           currentUserId={currentUserId}
+          canEditColumns={currentUserRole === "ADMIN" || currentUserRole === "MANAGER"}
         />
       </div>
 

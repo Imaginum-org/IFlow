@@ -105,10 +105,16 @@ export function NotificationBell() {
     });
   };
 
+  // Poll only while the tab is visible, and catch up as soon as it becomes visible again.
   useEffect(() => {
+    const tick = () => document.visibilityState === "visible" && fetchData();
     fetchData();
-    const id = setInterval(fetchData, 30_000);
-    return () => clearInterval(id);
+    const id = setInterval(tick, 30_000);
+    document.addEventListener("visibilitychange", tick);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener("visibilitychange", tick);
+    };
   }, []);
 
   useEffect(() => {

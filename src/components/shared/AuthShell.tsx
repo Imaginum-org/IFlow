@@ -9,7 +9,7 @@ export function AuthShell({ children }: { children: React.ReactNode }) {
       {/* Form column */}
       <div className="flex-1 flex flex-col min-w-0 px-6 sm:px-10 lg:px-14">
         <header className="h-20 flex items-center">
-          <a href="/login" className="flex items-center gap-2" aria-label="IFlow">
+          <a href="/" className="flex items-center gap-2" aria-label="IFlow home">
             <img src="/logo-large.png" alt="" className="h-6 w-auto object-contain" />
             <span className="text-[15px] font-semibold tracking-[-0.01em]">IFlow</span>
           </a>
@@ -23,9 +23,14 @@ export function AuthShell({ children }: { children: React.ReactNode }) {
 
         <footer className="h-16 flex items-center justify-between text-[12px] text-muted-foreground">
           <span>© {new Date().getFullYear()} Imaginum</span>
-          <a href="/privacy" className="hover:text-foreground transition-colors">
-            Privacy
-          </a>
+          <span className="flex items-center gap-4">
+            <a href="/terms" className="hover:text-foreground transition-colors">
+              Terms
+            </a>
+            <a href="/privacy" className="hover:text-foreground transition-colors">
+              Privacy
+            </a>
+          </span>
         </footer>
       </div>
 

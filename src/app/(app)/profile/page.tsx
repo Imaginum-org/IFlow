@@ -2,6 +2,7 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { notFound, redirect } from "next/navigation";
 import { ProfileClient } from "@/components/people/ProfileClient";
+import { AccountEmailCard } from "@/components/people/AccountEmailCard";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = { title: "My Profile — IFlow" };
@@ -23,6 +24,8 @@ export default async function MyProfilePage() {
       isActive: true,
       createdAt: true,
       lastSeenAt: true,
+      email: true,
+      emailVerifiedAt: true,
     },
   });
 
@@ -111,9 +114,11 @@ export default async function MyProfilePage() {
     heatmapData.set(key, (heatmapData.get(key) ?? 0) + 1);
   }
 
+  const { email, emailVerifiedAt, ...profileUser } = user;
   return (
     <ProfileClient
-      user={user}
+      accountSection={<AccountEmailCard email={email} verified={!!emailVerifiedAt} />}
+      user={profileUser}
       openTotal={openTotal}
       priorityMap={priorityMap}
       avgDaysInProgress={avgDaysInProgress}

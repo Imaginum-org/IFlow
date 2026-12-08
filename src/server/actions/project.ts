@@ -21,8 +21,8 @@ export async function deleteProject(projectId: string) {
       prisma.ticket.deleteMany({ where: { boardId: { in: boards.map((b) => b.id) } } }),
       prisma.project.delete({ where: { id: projectId } }),
     ]);
-    revalidateProjectsCache();
-    revalidateBoardsCache();
+    await revalidateProjectsCache();
+    await revalidateBoardsCache();
     return { success: true };
   } catch (error: any) {
     console.error("deleteProject error:", error);

@@ -10,7 +10,8 @@ export type UploadSignature =
     }
   | { success: false; error: string };
 
-const FOLDER = "iflow/attachments";
+/** One folder per company, so a company's files can be listed, exported or deleted together. */
+const folderFor = (orgId: string) => `iflow/${orgId}/attachments`;
 const ALLOWED_FORMATS = "png,jpg,jpeg,gif,webp";
 
 /**
@@ -29,10 +30,11 @@ export async function getImageUploadSignature(): Promise<UploadSignature> {
     return { success: false, error: "Image uploads aren't set up yet — an admin needs to add the Cloudinary keys." };
   }
 
+  const folder = folderFor(session.user.orgId);
   const timestamp = Math.floor(Date.now() / 1000);
   // Cloudinary signs the alphabetically-sorted params (excluding file, api_key, resource_type) + the secret.
-  const toSign = `allowed_formats=${ALLOWED_FORMATS}&folder=${FOLDER}&timestamp=${timestamp}`;
+  const toSign = `allowed_formats=${ALLOWED_FORMATS}&folder=${folder}&timestamp=${timestamp}`;
   const signature = createHash("sha1").update(toSign + apiSecret).digest("hex");
 
-  return { success: true, data: { cloudName, apiKey, timestamp, signature, folder: FOLDER, allowedFormats: ALLOWED_FORMATS } };
+  return { success: true, data: { cloudName, apiKey, timestamp, signature, folder, allowedFormats: ALLOWED_FORMATS } };
 }

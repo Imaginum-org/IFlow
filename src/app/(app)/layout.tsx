@@ -2,9 +2,15 @@ import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { Sidebar } from "@/components/shared/Sidebar";
 import { TopNav } from "@/components/shared/TopNav";
-import { getCachedSession, getCachedActiveProject, getCachedUsers } from "@/lib/queries";
-import { getHeavyCachedProjects, getHeavyCachedBoards } from "@/lib/cached";
+import {
+  getCachedSession,
+  getCachedActiveProject,
+  getCachedUsers,
+  getCachedProjects,
+  getCachedBoards,
+} from "@/lib/queries";
 import { getPendingReviewCount } from "@/lib/page-tracker/queries";
+import { AccountBanner } from "@/components/shared/AccountBanner";
 
 import { ThemeProvider } from "@/components/shared/ThemeProvider";
 import { TopLoader } from "@/components/shared/TopLoader";
@@ -32,53 +38,46 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   if (!activeProject) {
     return (
       <ThemeProvider attribute="class" defaultTheme="dark" enableSystem disableTransitionOnChange>
-        <div className="p-10 text-text-primary">No projects found. Please run seed script.</div>
+        <div className="min-h-screen flex items-center justify-center p-10 bg-background text-foreground">
+          <div className="max-w-md text-center">
+            <h1 className="text-[20px] font-semibold">{session.user.orgName} has no projects yet</h1>
+            <p className="mt-2 text-[14px] text-muted-foreground">
+              {session.user.role === "ADMIN"
+                ? "Create your first project from the Admin page to get boards, the page tracker and the wiki."
+                : "Ask an admin of your workspace to create the first project."}
+            </p>
+            {session.user.role === "ADMIN" && (
+              <a
+                href="/admin"
+                className="inline-flex mt-6 h-9 items-center rounded-lg bg-primary px-4 text-[13px] font-medium text-primary-foreground"
+              >
+                Open Admin
+              </a>
+            )}
+          </div>
+        </div>
       </ThemeProvider>
     );
   }
 
-  // Reference data comes from the cross-request cache (memory-fast);
-  // only the personal task count hits the DB per render.
-  const [projects, allBoards, users] = await Promise.all([
-    getHeavyCachedProjects(),
-    getHeavyCachedBoards(),
-    getCachedUsers(),
-  ]);
+  // Reference data comes from the per-organization data cache (memory-fast);
+  // only the personal counts hit the DB per render.
+  const [projects, allBoards, users] = await Promise.all([getCachedProjects(), getCachedBoards(), getCachedUsers()]);
   const boards = allBoards
     .filter((b) => b.projectId === activeProject.id)
     .map(({ id, name, slug }) => ({ id, name, slug }));
 
-  // Matches my-tasks page semantics: primary OR multi-assignee, and any
-  // non-done column (case-insensitive), so the badge never undercounts.
-  // Falls back to the legacy single-assignee count pre-migration.
-  // Independent of the task count — start it now so both run concurrently.
-  const pendingReviewsPromise = getPendingReviewCount(session.user.id);
-  let myTasksCount = 0;
-  try {
-    myTasksCount = await prisma.ticket.count({
+  // Same semantics as the My Tasks page: primary OR extra assignee, in any
+  // column whose category isn't "done" (renaming a column can't break it).
+  const [myTasksCount, pendingReviews] = await Promise.all([
+    prisma.ticket.count({
       where: {
-        OR: [
-          { assigneeId: session.user.id },
-          { extraAssignees: { some: { userId: session.user.id } } },
-        ],
-        NOT: [
-          { column: { name: { contains: "done", mode: "insensitive" } } },
-          { column: { name: { contains: "complet", mode: "insensitive" } } },
-        ],
-      }
-    });
-  } catch (error) {
-    console.error("myTasksCount fallback (non-blocking):", error);
-    myTasksCount = await prisma.ticket.count({
-      where: {
-        assigneeId: session.user.id,
-        column: { name: { notIn: ["Done", "Completed"] } }
-      }
-    });
-  }
-
-  // Page Tracker reviews waiting on me (fail-soft before the migration).
-  const pendingReviews = await pendingReviewsPromise;
+        OR: [{ assigneeId: session.user.id }, { extraAssignees: { some: { userId: session.user.id } } }],
+        column: { category: { not: "DONE" } },
+      },
+    }),
+    getPendingReviewCount(session.user.id),
+  ]);
 
   return (
     <ThemeProvider attribute="class" defaultTheme="dark" enableSystem disableTransitionOnChange themes={['light', 'dark', 'ocean', 'dracula', 'monokai', 'onedark', 'forest', 'sunset']}>
@@ -106,6 +105,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             teamMembersCount={users.length}
             boards={boards.map(({ id, name }) => ({ id, name }))}
           />
+          {!session.user.hasVerifiedEmail && <AccountBanner userId={session.user.id} />}
           <div className="flex-1 overflow-y-auto overflow-x-hidden overscroll-contain relative flex flex-col pb-[calc(3.5rem+env(safe-area-inset-bottom))] lg:pb-0">
             {children}
           </div>

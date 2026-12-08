@@ -1,6 +1,7 @@
-import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { redirect } from "next/navigation";
+import { getCachedActiveProject, getCachedSession } from "@/lib/queries";
+import { NOTEBOOK_LIST_SELECT } from "@/lib/wiki";
 import WikiClient from "./WikiClient";
 
 export const metadata = {
@@ -8,19 +9,17 @@ export const metadata = {
 };
 
 export default async function WikiPage() {
-  const session = await auth();
+  const [session, project] = await Promise.all([getCachedSession(), getCachedActiveProject()]);
   if (!session?.user) redirect("/login");
 
-  const projectId = (await prisma.project.findFirst())?.id;
+  const projectId = project?.id;
   if (!projectId) {
     return <div className="p-8 text-muted-foreground">No active project found.</div>;
   }
 
   const notebooks = await prisma.notebook.findMany({
     where: { projectId },
-    include: {
-      createdBy: { select: { displayName: true } },
-    },
+    select: NOTEBOOK_LIST_SELECT,
     orderBy: { updatedAt: "desc" },
   });
 

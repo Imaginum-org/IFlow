@@ -39,9 +39,11 @@ interface BoardCanvasProps {
   board: Board;
   columns: ColumnWithTickets[];
   currentUserId: string;
+  /** Admins and managers can rename columns and set what they count as. */
+  canEditColumns?: boolean;
 }
 
-export function BoardCanvas({ board, columns: initialColumns, currentUserId }: BoardCanvasProps) {
+export function BoardCanvas({ board, columns: initialColumns, currentUserId, canEditColumns = false }: BoardCanvasProps) {
   const router = useRouter();
   const [columns, setColumns] = useState(initialColumns);
   const [activeTicket, setActiveTicket] = useState<TicketWithRelations | null>(null);
@@ -193,6 +195,7 @@ export function BoardCanvas({ board, columns: initialColumns, currentUserId }: B
               board={board}
               currentUserId={currentUserId}
               savingTickets={savingTickets}
+              canEditColumns={canEditColumns}
             />
           ))}
       </div>

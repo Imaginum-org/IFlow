@@ -6,8 +6,8 @@ import Collaboration from "@tiptap/extension-collaboration";
 import CollaborationCursor from "@tiptap/extension-collaboration-cursor";
 import Placeholder from "@tiptap/extension-placeholder";
 import * as Y from "yjs";
-import { SupabaseProvider } from "@/lib/y-supabase-custom";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import type { CollabProvider } from "./WikiEditor";
 
 import { Trash2 } from "lucide-react";
 
@@ -15,7 +15,7 @@ interface PageEditorProps {
   pageId: string;
   isFirst: boolean;
   doc: Y.Doc;
-  provider: SupabaseProvider;
+  provider: CollabProvider;
   currentUser: { name: string; color: string };
   initialHtml: string;
   onUpdate: (pageId: string, html: string) => void;
@@ -56,7 +56,6 @@ export default function PageEditor({
         },
       }),
     ],
-    content: initialHtml, // Only used if no Yjs history exists
     editorProps: {
       attributes: {
         class: "prose prose-sm sm:prose lg:prose-lg xl:prose-xl focus:outline-none max-w-none w-full min-h-[800px]",
@@ -69,6 +68,18 @@ export default function PageEditor({
       onFocus(editor);
     },
   });
+
+  // Seed from the saved HTML once, only when the shared document has nothing for this page yet
+  // (e.g. a notebook created before live collaboration was switched on). Only the first person
+  // on the page does it; anyone already here would have seeded it, and two seeds would duplicate the text.
+  const seeded = useRef(false);
+  useEffect(() => {
+    if (!editor || seeded.current) return;
+    seeded.current = true;
+    const aw = provider.awareness;
+    const othersHere = aw ? [...aw.getStates().keys()].some((id) => id !== aw.clientID) : false;
+    if (initialHtml && !othersHere && doc.getXmlFragment(pageId).length === 0) editor.commands.setContent(initialHtml);
+  }, [editor, doc, pageId, initialHtml, provider]);
 
   // To set the initial active editor when the first page loads
   useEffect(() => {

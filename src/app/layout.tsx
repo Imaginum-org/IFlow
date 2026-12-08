@@ -23,8 +23,9 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "IFlow | Imaginum",
-  description: "Internal project and ticket tracker for Imaginum",
+  metadataBase: process.env.APP_URL ? new URL(process.env.APP_URL) : undefined,
+  title: "IFlow",
+  description: "Boards, page-by-page delivery tracking, meetings and a team wiki in one workspace.",
   icons: {
     icon: "/logo.png",
     shortcut: "/logo.png",

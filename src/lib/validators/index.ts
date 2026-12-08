@@ -109,6 +109,14 @@ export const createColumnSchema = z.object({
   boardId: z.string().cuid(),
   name: z.string().min(1, "Column name is required").max(50),
   wipLimit: z.number().int().min(1).optional(),
+  category: z.enum(["BACKLOG", "TODO", "IN_PROGRESS", "IN_REVIEW", "DONE"]).optional(),
+});
+
+export const updateColumnSchema = z.object({
+  columnId: z.string().cuid(),
+  name: z.string().trim().min(1, "Column name is required").max(50),
+  category: z.enum(["BACKLOG", "TODO", "IN_PROGRESS", "IN_REVIEW", "DONE"]),
+  wipLimit: z.number().int().min(1).max(999).nullable(),
 });
 
 export const reorderColumnSchema = z.object({
@@ -126,6 +134,44 @@ export const addCommentSchema = z.object({
 // --- Login schema ---
 
 export const loginSchema = z.object({
-  username: z.string().min(1, "Username is required"),
-  password: z.string().min(1, "Password is required"),
+  identifier: z.string().trim().min(1, "Enter your work email or username").max(254),
+  password: z.string().min(1, "Password is required").max(200),
+});
+
+// --- Account schemas (sign-up, invites, password reset, contact) ---
+// Passwords reuse `passwordSchema` above (8–72 chars: bcrypt ignores bytes past 72).
+
+export const emailSchema = z.string().trim().toLowerCase().email("Enter a valid email address").max(254);
+
+export const signupSchema = z.object({
+  companyName: z.string().trim().min(2, "Company name is too short").max(80),
+  displayName: z.string().trim().min(2, "Your name is too short").max(60),
+  email: emailSchema,
+  password: passwordSchema,
+});
+
+export const inviteSchema = z.object({
+  emails: z.array(emailSchema).min(1, "Add at least one email").max(50, "Invite up to 50 people at a time"),
+  role: z.enum(["ADMIN", "MANAGER", "MEMBER"]),
+  department: z.enum(["DEV", "DESIGN", "MARKETING", "GENERAL"]),
+});
+
+export const acceptInviteSchema = z.object({
+  token: z.string().min(20).max(200),
+  displayName: z.string().trim().min(2, "Your name is too short").max(60),
+  password: passwordSchema,
+});
+
+/** "Forgot password" link → choose a new password. (Admin resets use `resetPasswordSchema`.) */
+export const resetPasswordWithTokenSchema = z.object({
+  token: z.string().min(20).max(200),
+  password: passwordSchema,
+});
+
+export const contactSchema = z.object({
+  name: z.string().trim().min(2, "Your name is too short").max(80),
+  email: emailSchema,
+  company: z.string().trim().min(2, "Company name is too short").max(120),
+  teamSize: z.enum(["1-10", "11-50", "51-100", "101-250", "251-500", "500+"]).optional(),
+  message: z.string().trim().max(2000).optional(),
 });

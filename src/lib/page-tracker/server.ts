@@ -4,7 +4,7 @@
  */
 
 import { auth } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
+import { prisma, type Tx as ScopedTx } from "@/lib/prisma";
 import { logActivity } from "@/lib/activity";
 import type { Prisma } from "@prisma/client";
 import type { Actor, Decision } from "./policy";
@@ -19,10 +19,8 @@ import type { Role, Workstream, WorkItemStatus } from "./constants";
 
 export type Result<T> = { success: true; data: T } | { success: false; error: string };
 
-export type Tx = Omit<
-  Prisma.TransactionClient,
-  "$connect" | "$disconnect" | "$on" | "$transaction" | "$use" | "$extends"
->;
+/** Transaction client of the organization-scoped Prisma client. */
+export type Tx = ScopedTx;
 
 export interface SessionActor extends Actor {
   displayName: string;
@@ -218,7 +216,7 @@ export async function syncMirrorTicket(
   if (!ticketId) return;
   const ticket = await tx.ticket.findUnique({
     where: { id: ticketId },
-    include: { column: { select: { name: true } }, board: { include: { columns: true } } },
+    include: { column: { select: { name: true, category: true } }, board: { include: { columns: true } } },
   });
   if (!ticket) return;
 
@@ -235,8 +233,8 @@ export async function syncMirrorTicket(
       const max = await tx.ticket.aggregate({ where: { columnId: target.id }, _max: { order: true } });
       data.column = { connect: { id: target.id } };
       data.order = (max._max.order ?? -1) + 1;
-      const isDone = /done|complet/i.test(target.name);
-      const wasDone = /done|complet/i.test(ticket.column.name);
+      const isDone = target.category === "DONE";
+      const wasDone = ticket.column.category === "DONE";
       if (isDone && !wasDone) data.completedAt = new Date();
       if (!isDone && wasDone) data.completedAt = null;
       moved = { from: ticket.column.name, to: target.name };
@@ -312,7 +310,7 @@ export async function applyLinkedMove(
   actor: Actor,
   ticketId: string,
   fromColumnId: string,
-  toColumn: { id: string; name: string }
+  toColumn: { id: string; name: string; category?: string | null }
 ) {
   let wi;
   try {
@@ -322,7 +320,7 @@ export async function applyLinkedMove(
   }
   if (!wi || toColumn.id === fromColumnId) return;
 
-  const target = statusForColumnName(toColumn.name);
+  const target = statusForColumnName(toColumn.name, toColumn.category);
   if (target === wi.status) return; // lateral move between equivalent columns
 
   const edit = canEditWorkItem(actor, wi);

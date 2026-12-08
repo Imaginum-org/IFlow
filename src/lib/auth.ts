@@ -1,39 +1,24 @@
-import NextAuth from "next-auth";
+import NextAuth, { CredentialsSignin } from "next-auth";
 import CredentialsProvider from "next-auth/providers/credentials";
-import { prisma } from "@/lib/prisma";
 import bcrypt from "bcryptjs";
+import type { Department, OrgStatus, Role } from "@prisma/client";
+import { basePrisma } from "@/lib/db/base";
 import { authConfig } from "@/lib/auth.config";
-import type { Role, Department } from "@prisma/client";
+import { clientIp, rateLimit } from "@/lib/rate-limit";
 
-// Simple in-memory login rate limiter (reset on server restart, fine for 5–7 users)
-const loginAttempts = new Map<string, { count: number; lockedUntil: number }>();
-const MAX_ATTEMPTS = 10;
-const LOCKOUT_MS = 60 * 1000; // 1 minute
+// Sign-in runs before there is a session (so before there is an organization):
+// it uses the unscoped client and looks the user up by globally-unique email/username.
 
-function checkRateLimit(username: string): { allowed: boolean } {
-  const now = Date.now();
-  const entry = loginAttempts.get(username);
-  if (entry && entry.lockedUntil > now) {
-    return { allowed: false };
-  }
-  if (entry && entry.lockedUntil <= now) {
-    loginAttempts.delete(username);
-  }
-  return { allowed: true };
+class RateLimited extends CredentialsSignin {
+  code = "rate_limited";
+}
+class WorkspaceUnavailable extends CredentialsSignin {
+  code = "workspace_unavailable";
 }
 
-function recordFailedAttempt(username: string) {
-  const now = Date.now();
-  const entry = loginAttempts.get(username) ?? { count: 0, lockedUntil: 0 };
-  entry.count += 1;
-  if (entry.count >= MAX_ATTEMPTS) {
-    entry.lockedUntil = now + LOCKOUT_MS;
-  }
-  loginAttempts.set(username, entry);
-}
-
-function clearAttempts(username: string) {
-  loginAttempts.delete(username);
+/** Organizations whose members may sign in. */
+export function orgAllowsSignIn(status: OrgStatus): boolean {
+  return status === "ACTIVE" || status === "TRIAL";
 }
 
 type ProfileRow = {
@@ -43,6 +28,11 @@ type ProfileRow = {
   department: Department;
   avatarColor: string;
   displayName: string;
+  isPlatformAdmin: boolean;
+  emailVerifiedAt: Date | null;
+  sessionVersion: number;
+  organizationId: string;
+  organization: { slug: string; name: string; status: OrgStatus };
 };
 const PROFILE_TTL_MS = 30_000;
 // Stored on globalThis: Next compiles each route into its own bundle (and HMR
@@ -61,14 +51,26 @@ async function getProfile(id: string): Promise<ProfileRow | null> {
   // Collapse concurrent lookups (layout + page + actions render together).
   const pending = profileInflight.get(id);
   if (pending) return pending;
-  const p = prisma.user
+  const p = basePrisma.user
     .findUnique({
       where: { id },
-      select: { mustChangePassword: true, isActive: true, role: true, department: true, avatarColor: true, displayName: true },
+      select: {
+        mustChangePassword: true,
+        isActive: true,
+        role: true,
+        department: true,
+        avatarColor: true,
+        displayName: true,
+        isPlatformAdmin: true,
+        emailVerifiedAt: true,
+        sessionVersion: true,
+        organizationId: true,
+        organization: { select: { slug: true, name: true, status: true } },
+      },
     })
     .then((value) => {
       profileCache.set(id, { at: Date.now(), value });
-      if (profileCache.size > 500) profileCache.delete(profileCache.keys().next().value as string);
+      if (profileCache.size > 2000) profileCache.delete(profileCache.keys().next().value as string);
       return value;
     })
     .finally(() => profileInflight.delete(id));
@@ -76,7 +78,7 @@ async function getProfile(id: string): Promise<ProfileRow | null> {
   return p;
 }
 
-/** Drop a user's cached profile (call after password/role/active changes). */
+/** Drop a user's cached profile (call after password/role/active/org changes). */
 export function invalidateProfile(id: string) {
   profileCache.delete(id);
 }
@@ -87,52 +89,54 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     CredentialsProvider({
       name: "credentials",
       credentials: {
-        username: { label: "Username", type: "text" },
+        identifier: { label: "Email or username", type: "text" },
         password: { label: "Password", type: "password" },
       },
-      async authorize(credentials) {
-        if (!credentials?.username || !credentials?.password) return null;
-
-        const username = String(credentials.username).toLowerCase();
+      async authorize(credentials, request) {
+        // `username` is still accepted from older clients.
+        const raw = credentials?.identifier ?? (credentials as Record<string, unknown> | undefined)?.username;
+        if (!raw || !credentials?.password) return null;
+        const identifier = String(raw).trim().toLowerCase();
         const password = String(credentials.password);
+        if (identifier.length > 254 || password.length > 200) return null;
 
-        if (!checkRateLimit(username).allowed) return null;
+        const ip = request ? clientIp(request.headers) : "unknown";
+        const [perAccount, perIp] = await Promise.all([
+          rateLimit(`login:id:${identifier}`, 10, 15 * 60_000),
+          rateLimit(`login:ip:${ip}`, 50, 15 * 60_000),
+        ]);
+        if (!perAccount.ok || !perIp.ok) throw new RateLimited();
 
-        try {
-          const user = await prisma.user.findUnique({ where: { username } });
+        const user = await basePrisma.user.findUnique({
+          where: identifier.includes("@") ? { email: identifier } : { username: identifier },
+          include: { organization: { select: { id: true, slug: true, name: true, status: true } } },
+        });
 
-          if (!user) {
-            recordFailedAttempt(username);
-            return null;
-          }
+        // Same response for "no such user", "inactive" and "wrong password": no account probing.
+        // Hash anyway when the user is missing so response time doesn't leak which case it was.
+        const passwordMatch = await bcrypt.compare(
+          password,
+          user?.passwordHash ?? "$2a$12$CwTycUXWue0Thq9StjUM0uJ8n0pQ8b1Qn6cFq0b0lX9p6Qe7sZ2nS",
+        );
+        if (!user || !user.isActive || !passwordMatch) return null;
 
-          if (!user.isActive) {
-            recordFailedAttempt(username);
-            return null;
-          }
+        if (!orgAllowsSignIn(user.organization.status) && !user.isPlatformAdmin) throw new WorkspaceUnavailable();
 
-          const passwordMatch = await bcrypt.compare(password, user.passwordHash);
-
-          if (!passwordMatch) {
-            recordFailedAttempt(username);
-            return null;
-          }
-
-          clearAttempts(username);
-
-          return {
-            id: user.id,
-            username: user.username,
-            displayName: user.displayName,
-            role: user.role,
-            department: user.department,
-            avatarColor: user.avatarColor,
-            mustChangePassword: user.mustChangePassword,
-          };
-        } catch (error) {
-          console.error("Auth error:", error);
-          return null;
-        }
+        return {
+          id: user.id,
+          username: user.username,
+          displayName: user.displayName,
+          role: user.role,
+          department: user.department,
+          avatarColor: user.avatarColor,
+          mustChangePassword: user.mustChangePassword,
+          orgId: user.organization.id,
+          orgSlug: user.organization.slug,
+          orgName: user.organization.name,
+          isPlatformAdmin: user.isPlatformAdmin,
+          hasVerifiedEmail: !!user.emailVerifiedAt,
+          sv: user.sessionVersion,
+        };
       },
     }),
   ],
@@ -146,30 +150,44 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     async jwt({ token, user }) {
       if (user) {
         token.id = user.id as string;
-        token.username = (user as { username: string }).username;
-        token.displayName = (user as { displayName: string }).displayName;
-        token.role = (user as { role: Role }).role;
-        token.department = (user as { department: Department }).department;
-        token.avatarColor = (user as { avatarColor: string }).avatarColor;
-        token.mustChangePassword = (user as { mustChangePassword: boolean }).mustChangePassword;
+        token.username = user.username;
+        token.displayName = user.displayName;
+        token.role = user.role;
+        token.department = user.department;
+        token.avatarColor = user.avatarColor;
+        token.mustChangePassword = user.mustChangePassword;
+        token.orgId = user.orgId;
+        token.orgSlug = user.orgSlug;
+        token.orgName = user.orgName;
+        token.isPlatformAdmin = user.isPlatformAdmin;
+        token.hasVerifiedEmail = user.hasVerifiedEmail;
+        token.sv = user.sv ?? 0;
+        return token;
       }
-      // Refresh mutable profile fields from DB periodically.
-      // auth() runs on EVERY page render and server action, so the lookup is
-      // cached in-process for a short TTL (a deactivation or role change takes
-      // effect within PROFILE_TTL_MS instead of costing a DB round-trip per call).
-      if (token.id && !user) {
+      // auth() runs on every page render and server action, so the refresh is
+      // cached in-process for a short TTL: a deactivation, role change,
+      // password reset or workspace suspension takes effect within PROFILE_TTL_MS.
+      if (token.id) {
         try {
-          const dbUser = await getProfile(token.id as string);
-          if (!dbUser?.isActive) return null as unknown as typeof token;
-          token.mustChangePassword = dbUser?.mustChangePassword ?? false;
-          if (dbUser) {
-            token.role = dbUser.role;
-            token.department = dbUser.department;
-            token.avatarColor = dbUser.avatarColor;
-            token.displayName = dbUser.displayName;
-          }
+          const db = await getProfile(token.id);
+          if (!db?.isActive) return null;
+          if (!orgAllowsSignIn(db.organization.status) && !db.isPlatformAdmin) return null;
+          // Password changed/reset since this session started (also ends pre-v1 sessions, which carry no version).
+          if (token.sv !== db.sessionVersion) return null;
+          // A token minted for one organization is never re-pointed at another.
+          if (token.orgId !== db.organizationId) return null;
+          token.mustChangePassword = db.mustChangePassword;
+          token.role = db.role;
+          token.department = db.department;
+          token.avatarColor = db.avatarColor;
+          token.displayName = db.displayName;
+          token.orgId = db.organizationId;
+          token.orgSlug = db.organization.slug;
+          token.orgName = db.organization.name;
+          token.isPlatformAdmin = db.isPlatformAdmin;
+          token.hasVerifiedEmail = !!db.emailVerifiedAt;
         } catch {
-          // Silently continue with cached token data on DB errors
+          // Database briefly unreachable: keep the last known token rather than signing everyone out.
         }
       }
       return token;

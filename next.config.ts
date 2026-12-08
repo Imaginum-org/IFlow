@@ -3,10 +3,15 @@ import path from "path";
 
 const nextConfig: NextConfig = {
   serverExternalPackages: ["bcryptjs"],
-  transpilePackages: ["y-supabase", "@supabase/realtime-js"],
   experimental: {
     serverActions: {
-      allowedOrigins: ["localhost:3000", "iflow-imag.vercel.app", "iflow.unideals.in"],
+      // Hosts allowed to post server actions. Add your domains with APP_HOSTS="app.example.com,www.example.com".
+      allowedOrigins: [
+        "localhost:3000",
+        "iflow-imag.vercel.app",
+        "iflow.unideals.in",
+        ...(process.env.APP_HOSTS ?? "").split(",").map((h) => h.trim()).filter(Boolean),
+      ],
     },
     optimizePackageImports: ["lucide-react", "date-fns", "framer-motion", "recharts"],
     // Keep dynamic pages in the client router cache for 30s: back/forward
@@ -28,14 +33,24 @@ const nextConfig: NextConfig = {
   eslint: {
     ignoreDuringBuilds: true,
   },
-  async redirects() {
+  async headers() {
     return [
       {
-        source: '/',
-        destination: '/overview',
-        permanent: false,
+        source: "/:path*",
+        headers: [
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "X-Frame-Options", value: "DENY" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+          { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), payment=()" },
+          { key: "Strict-Transport-Security", value: "max-age=31536000" },
+        ],
       },
-    ]
+      {
+        // One-time links: never let the token leak through the Referer header.
+        source: "/(reset-password|verify-email|invite/.*)",
+        headers: [{ key: "Referrer-Policy", value: "no-referrer" }],
+      },
+    ];
   },
 };
 

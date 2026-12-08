@@ -10,6 +10,8 @@ import { updateUserBoards } from "@/server/actions/user.boards";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { CreateUserModal } from "./CreateUserModal";
+import { InviteModal } from "./InviteModal";
+import { PendingInvites, type PendingInvite } from "./PendingInvites";
 
 interface Board {
   id: string;
@@ -32,14 +34,18 @@ interface UserData {
 
 interface PeopleClientProps {
   initialUsers: UserData[];
+  pendingInvites: PendingInvite[];
+  /** Seats left on the plan (null = unlimited). */
+  seatsFree: number | null;
   isAdmin: boolean;
   currentUserId: string;
   boards: Board[];
 }
 
-export function PeopleClient({ initialUsers, isAdmin, currentUserId, boards }: PeopleClientProps) {
+export function PeopleClient({ initialUsers, pendingInvites, seatsFree, isAdmin, currentUserId, boards }: PeopleClientProps) {
   const [users, setUsers] = useState(initialUsers);
   const [showCreateDialog, setShowCreateDialog] = useState(false);
+  const [showInviteDialog, setShowInviteDialog] = useState(false);
   const [managingAccessFor, setManagingAccessFor] = useState<UserData | null>(null);
   const [selectedBoards, setSelectedBoards] = useState<Set<string>>(new Set());
   const [actionLoading, setActionLoading] = useState<string | null>(null);
@@ -253,12 +259,19 @@ export function PeopleClient({ initialUsers, isAdmin, currentUserId, boards }: P
             ]}
           />
           {isAdmin && (
-            <Button variant="primary" onClick={() => setShowCreateDialog(true)}>
-              <Plus size={15} /> Add member
-            </Button>
+            <>
+              <Button onClick={() => setShowCreateDialog(true)} title="Create an account with a username and temporary password">
+                Add with username
+              </Button>
+              <Button variant="primary" onClick={() => setShowInviteDialog(true)}>
+                <Plus size={15} /> Invite people
+              </Button>
+            </>
           )}
         </div>
       </div>
+
+      {isAdmin && <PendingInvites invites={pendingInvites} />}
 
       {filteredUsers.length === 0 ? (
         <EmptyState
@@ -385,6 +398,7 @@ export function PeopleClient({ initialUsers, isAdmin, currentUserId, boards }: P
       )}
 
       {showCreateDialog && <CreateUserModal onClose={() => { setShowCreateDialog(false); router.refresh(); }} />}
+      {showInviteDialog && <InviteModal seatsFree={seatsFree} onClose={() => { setShowInviteDialog(false); router.refresh(); }} />}
     </div>
   );
 }

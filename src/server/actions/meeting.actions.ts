@@ -1,6 +1,7 @@
 "use server";
 
 import { z } from "zod";
+import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { decryptValue } from "@/lib/encryption";
 import { getActiveProject } from "@/lib/project";
@@ -336,20 +337,30 @@ export async function refreshMeeting(input: { meetingId: string }): Promise<Resu
 
 // ── team member emails ──────────────────────────────────────────────────────
 
-/** Google invites need an email; users have none, so whoever schedules saves one here (once per person). */
+/**
+ * Google invites need an email. Whoever schedules may fill in a teammate's
+ * MISSING email; changing an existing one is admin-only, because email is also
+ * the sign-in identity. A changed email is unverified, and password-reset links
+ * only go to verified emails, so this can never be used to take over an account.
+ */
 export async function saveMemberEmail(input: { userId: string; email: string }): Promise<Result<void>> {
   try {
     const actor = await requireActor();
     const parsed = z.object({ userId: z.string().cuid(), email: z.string().trim().toLowerCase().max(254).regex(/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/, "Enter a valid email address") }).safeParse(input);
     if (!parsed.success) return fail(parsed.error.errors[0].message);
     await requireScheduler(actor);
-    const user = await prisma.user.findUnique({ where: { id: parsed.data.userId }, select: { id: true, isActive: true } });
+    const user = await prisma.user.findUnique({ where: { id: parsed.data.userId }, select: { id: true, isActive: true, email: true } });
     if (!user?.isActive) return fail("User not found");
-    await prisma.memberEmail.upsert({
-      where: { userId: parsed.data.userId },
-      create: { userId: parsed.data.userId, email: parsed.data.email },
-      update: { email: parsed.data.email },
-    });
+    if (user.email === parsed.data.email) return done(undefined);
+    if (user.email && actor.role !== "ADMIN") return fail("This person already has an email. Ask an admin to change it.");
+    try {
+      await prisma.user.update({ where: { id: user.id }, data: { email: parsed.data.email, emailVerifiedAt: null } });
+    } catch (err) {
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
+        return fail("That email is already used by another IFlow account.");
+      }
+      throw err;
+    }
     return done(undefined);
   } catch (e) {
     return toResult(e, "saveMemberEmail");
@@ -380,7 +391,9 @@ export async function setGoogleCalendar(input: { calendarId: string; calendarNam
     const { token } = await getAccessToken();
     const items = await listCalendars(token);
     if (!items.some((c) => c.id === parsed.data.calendarId)) return fail("The connected Google account can't write to that calendar");
-    await prisma.googleConnection.update({ where: { id: "workspace" }, data: { calendarId: parsed.data.calendarId, calendarName: parsed.data.calendarName } });
+    const conn = await getConnection();
+    if (!conn) return fail("Google isn't connected");
+    await prisma.googleConnection.update({ where: { id: conn.id }, data: { calendarId: parsed.data.calendarId, calendarName: parsed.data.calendarName } });
     return done(undefined);
   } catch (e) {
     if (e instanceof MeetingError) return fail(e.message);
@@ -396,7 +409,7 @@ export async function disconnectGoogle(): Promise<Result<void>> {
     if (conn) {
       const refresh = decryptValue(conn.refreshTokenEnc);
       if (refresh && !refresh.includes("DECRYPTION_FAILED")) await revokeToken(refresh);
-      await prisma.googleConnection.delete({ where: { id: "workspace" } });
+      await prisma.googleConnection.delete({ where: { id: conn.id } });
     }
     return done(undefined);
   } catch (e) {

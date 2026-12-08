@@ -9,14 +9,23 @@ import {
   updateOwnPasswordSchema,
 } from "@/lib/validators";
 import type { User } from "@prisma/client";
-import { Role } from "@prisma/client";
+import { Prisma, Role } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { revalidateUsersCache } from "@/lib/cached";
+import { getSeatUsage, seatLimitMessage } from "@/lib/seats";
+import { audit } from "@/lib/audit";
 
 type Result<T> = { success: true; data: T } | { success: false; error: string };
 
-type SafeUser = Omit<User, "passwordHash">;
+/** What the browser may see about a user: no password hash, no internal security fields. */
+type SafeUser = Omit<User, "passwordHash" | "sessionVersion" | "isPlatformAdmin">;
+
+function toSafeUser(user: User): SafeUser {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { passwordHash: _p, sessionVersion: _s, isPlatformAdmin: _a, ...safe } = user;
+  return safe;
+}
 
 const BCRYPT_COST = 12;
 
@@ -35,34 +44,41 @@ export async function createUser(input: {
   role: "ADMIN" | "MANAGER" | "MEMBER";
 }): Promise<Result<SafeUser>> {
   try {
-    await requireAdmin();
+    const session = await requireAdmin();
 
     const parsed = createUserSchema.safeParse(input);
     if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
 
     const { username, tempPassword, displayName, department, role } = parsed.data;
 
-    // Friendly username conflict check
-    const existing = await prisma.user.findUnique({ where: { username } });
-    if (existing) return { success: false, error: "That username's taken" };
+    const seats = await getSeatUsage();
+    if (seats.free === 0) return { success: false, error: seatLimitMessage(seats) };
 
     const passwordHash = await bcrypt.hash(tempPassword, BCRYPT_COST);
 
-    const user = await prisma.user.create({
-      data: {
-        username,
-        passwordHash,
-        displayName,
-        department,
-        role,
-        mustChangePassword: true,
-      },
-    });
+    let user;
+    try {
+      user = await prisma.user.create({
+        data: {
+          username,
+          passwordHash,
+          displayName,
+          department,
+          role,
+          mustChangePassword: true,
+        },
+      });
+    } catch (err) {
+      // Usernames are unique across all IFlow workspaces, so check the database's answer, not just this workspace.
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
+        return { success: false, error: "That username's taken. Try adding your company name, e.g. jane.acme" };
+      }
+      throw err;
+    }
 
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    const { passwordHash: _, ...safeUser } = user;
-    revalidateUsersCache();
-    return { success: true, data: safeUser };
+    await audit({ actorId: session.user.id, action: "member.created", targetType: "User", targetId: user.id, meta: { username, role } });
+    await revalidateUsersCache();
+    return { success: true, data: toSafeUser(user) };
   } catch (error) {
     if (error instanceof Error && error.message === "Admin only") {
       return { success: false, error: "Admin only" };
@@ -93,8 +109,9 @@ export async function deactivateUser(input: {
       data: { isActive: false },
     });
     invalidateProfile(userId);
+    await audit({ actorId: session.user.id, action: "member.deactivated", targetType: "User", targetId: userId });
 
-    revalidateUsersCache();
+    await revalidateUsersCache();
     return { success: true, data: undefined };
   } catch (error) {
     if (error instanceof Error && error.message === "Admin only") {
@@ -110,7 +127,7 @@ export async function resetPassword(input: {
   newTempPassword: string;
 }): Promise<Result<void>> {
   try {
-    await requireAdmin();
+    const session = await requireAdmin();
 
     const parsed = resetPasswordSchema.safeParse(input);
     if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
@@ -124,9 +141,12 @@ export async function resetPassword(input: {
       data: {
         passwordHash,
         mustChangePassword: true,
+        // Sign the user out everywhere: the old password may be compromised.
+        sessionVersion: { increment: 1 },
       },
     });
     invalidateProfile(userId);
+    await audit({ actorId: session.user.id, action: "member.password_reset_by_admin", targetType: "User", targetId: userId });
 
     return { success: true, data: undefined };
   } catch (error) {
@@ -177,8 +197,9 @@ export async function updateUserRole(input: {
       data: { role: newRole },
     });
     invalidateProfile(userId);
+    await audit({ actorId: session.user.id, action: "member.role_changed", targetType: "User", targetId: userId, meta: { from: target.role, to: newRole } });
 
-    revalidateUsersCache();
+    await revalidateUsersCache();
     return { success: true, data: undefined };
   } catch (error) {
     if (error instanceof Error && error.message === "Admin only") {
@@ -215,6 +236,8 @@ export async function updateOwnPassword(input: {
       data: {
         passwordHash,
         mustChangePassword: false,
+        // Ends every other session (the change-password page then signs in afresh).
+        sessionVersion: { increment: 1 },
       },
     });
     invalidateProfile(session.user.id);

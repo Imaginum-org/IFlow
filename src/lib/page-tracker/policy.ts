@@ -446,19 +446,39 @@ export const KANBAN_DRAGGABLE: WorkItemStatus[] = ["NOT_STARTED", "IN_PROGRESS"]
 
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z]/g, "");
 
-/** Which work-item status a Kanban column name represents (null = unknown). */
-export function statusForColumnName(name: string): WorkItemStatus | null {
+/** Explicit column categories that map to a status (TODO is the default category, so it stays "unknown"). */
+function statusForCategory(category: string | null | undefined): WorkItemStatus | null {
+  switch (category) {
+    case "DONE":
+      return "DONE";
+    case "IN_REVIEW":
+      return "READY_FOR_REVIEW";
+    case "IN_PROGRESS":
+      return "IN_PROGRESS";
+    case "BACKLOG":
+      return "NOT_STARTED";
+    default:
+      return null;
+  }
+}
+
+/**
+ * Which work-item status a Kanban column represents (null = unknown). The name
+ * decides first (it can say "Blocked"); the column's category is the fallback,
+ * so a renamed column ("Shipped 🚀" in the DONE category) still maps correctly.
+ */
+export function statusForColumnName(name: string, category?: string | null): WorkItemStatus | null {
   const n = norm(name);
   if (/done|complet/.test(n)) return "DONE";
   if (/review|qa|testing/.test(n)) return "READY_FOR_REVIEW";
   if (/block/.test(n)) return "BLOCKED";
   if (/progress|doing|develop|wip/.test(n)) return "IN_PROGRESS";
   if (/todo|backlog|open|new|queue|planned/.test(n)) return "NOT_STARTED";
-  return null;
+  return statusForCategory(category);
 }
 
-/** Best column for a status on a board (by name, ordered columns). */
-export function pickColumnForStatus<T extends { id: string; name: string; order: number }>(
+/** Best column for a status on a board (by name, then category; ordered columns). */
+export function pickColumnForStatus<T extends { id: string; name: string; order: number; category?: string | null }>(
   columns: T[],
   status: WorkItemStatus
 ): T | null {
@@ -466,10 +486,11 @@ export function pickColumnForStatus<T extends { id: string; name: string; order:
   if (sorted.length === 0) return null;
   const want: WorkItemStatus =
     status === "CHANGES_REQUESTED" ? "IN_PROGRESS" : status === "CANCELLED" ? "DONE" : status;
-  const exact = sorted.find((c) => statusForColumnName(c.name) === want);
+  const statusOf = (c: T) => statusForColumnName(c.name, c.category);
+  const exact = sorted.find((c) => statusOf(c) === want);
   if (exact) return exact;
   if (want === "NOT_STARTED") return sorted[0];
-  if (want === "BLOCKED") return sorted.find((c) => statusForColumnName(c.name) === "IN_PROGRESS") ?? null;
-  if (want === "READY_FOR_REVIEW") return sorted.find((c) => statusForColumnName(c.name) === "IN_PROGRESS") ?? null;
+  if (want === "BLOCKED") return sorted.find((c) => statusOf(c) === "IN_PROGRESS") ?? null;
+  if (want === "READY_FOR_REVIEW") return sorted.find((c) => statusOf(c) === "IN_PROGRESS") ?? null;
   return null;
 }

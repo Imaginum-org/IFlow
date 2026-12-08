@@ -62,7 +62,7 @@ export default async function OverviewPage(props: { searchParams: Promise<{ rang
     }),
     prisma.column.findMany({
       where: projectId ? { board: { projectId } } : {},
-      select: { id: true, name: true, order: true },
+      select: { id: true, name: true, order: true, category: true },
     }),
     prisma.ticket.groupBy({
       by: ["columnId"],
@@ -94,17 +94,14 @@ export default async function OverviewPage(props: { searchParams: Promise<{ rang
         board: boardWhere,
         OR: [{ createdAt: { gte: rangeStart } }, { updatedAt: { gte: rangeStart } }]
       },
-      select: { createdAt: true, updatedAt: true, dueDate: true, column: { select: { name: true, order: true } } },
+      select: { createdAt: true, updatedAt: true, dueDate: true, column: { select: { name: true, order: true, category: true } } },
       take: 2000,
     }),
     prisma.ticket.findMany({
       where: {
         board: boardWhere,
         dueDate: { gte: startOfToday() },
-        NOT: [
-          { column: { name: { contains: "done", mode: "insensitive" } } },
-          { column: { name: { contains: "complet", mode: "insensitive" } } },
-        ],
+        column: { category: { not: "DONE" } },
       },
       select: {
         id: true,
@@ -126,10 +123,7 @@ export default async function OverviewPage(props: { searchParams: Promise<{ rang
           { assigneeId: session.user.id },
           { extraAssignees: { some: { userId: session.user.id } } },
         ],
-        NOT: [
-          { column: { name: { contains: "done", mode: "insensitive" } } },
-          { column: { name: { contains: "complet", mode: "insensitive" } } },
-        ],
+        column: { category: { not: "DONE" } },
       },
       select: {
         id: true,
@@ -138,7 +132,7 @@ export default async function OverviewPage(props: { searchParams: Promise<{ rang
         priority: true,
         boardId: true,
         board: { select: { name: true } },
-        column: { select: { name: true } },
+        column: { select: { name: true, category: true } },
       },
       orderBy: [{ dueDate: { sort: "asc", nulls: "last" } }, { updatedAt: "desc" }],
       take: 6,
@@ -151,24 +145,21 @@ export default async function OverviewPage(props: { searchParams: Promise<{ rang
   const allColumnIds = statusGroups.map(g => g.columnId);
   const columnDetails = await prisma.column.findMany({
     where: { id: { in: allColumnIds } },
-    select: { id: true, name: true, order: true },
+    select: { id: true, name: true, order: true, category: true },
   });
   const columnMap = new Map(columnDetails.map(c => [c.id, c]));
 
-  const openTasksCount = statusGroups
-    .filter(g => (columnMap.get(g.columnId)?.order ?? 99) < 2)
-    .reduce((sum, g) => sum + g._count.id, 0);
-    
-  const inProgressCount = statusGroups
-    .filter(g => {
-      const col = columnMap.get(g.columnId);
-      return col?.order === 2 || col?.name.toLowerCase().includes("progress");
-    })
-    .reduce((sum, g) => sum + g._count.id, 0);
-    
-  const completedCount = statusGroups
-    .filter(g => columnMap.get(g.columnId)?.name.toLowerCase().includes("done"))
-    .reduce((sum, g) => sum + g._count.id, 0);
+  // Buckets come from each column's category, so renamed columns still count correctly.
+  type Cat = (typeof columnDetails)[number]["category"];
+  const isOpen = (c?: Cat) => c === "BACKLOG" || c === "TODO";
+  const isActive = (c?: Cat) => c === "IN_PROGRESS" || c === "IN_REVIEW";
+  const isDone = (c?: Cat) => c === "DONE";
+  const sumWhere = (pred: (c?: Cat) => boolean) =>
+    statusGroups.filter(g => pred(columnMap.get(g.columnId)?.category)).reduce((sum, g) => sum + g._count.id, 0);
+
+  const openTasksCount = sumWhere(isOpen);
+  const inProgressCount = sumWhere(isActive);
+  const completedCount = sumWhere(isDone);
 
   const boardProject = new Map(boardRows.map(b => [b.id, b.projectId]));
   // Resolve the top-3 active user ids to display info (skip the admin account)
@@ -184,7 +175,8 @@ export default async function OverviewPage(props: { searchParams: Promise<{ rang
       };
     })
     .filter((x): x is { id: string; displayName: string; avatarColor: string; count: number } => x !== null)
-    .slice(0, 3);  const columnName = new Map(columnRows.map(c => [c.id, c.name]));
+    .slice(0, 3);
+  const columnCategory = new Map(columnRows.map(c => [c.id, c.category]));
   const boardsPerProject = new Map<string, number>();
   boardRows.forEach(b => boardsPerProject.set(b.projectId, (boardsPerProject.get(b.projectId) ?? 0) + 1));
 
@@ -196,7 +188,7 @@ export default async function OverviewPage(props: { searchParams: Promise<{ rang
     ticketCounts.forEach(tc => {
       if (boardProject.get(tc.boardId) !== p.id) return;
       totalTasks += tc._count.id;
-      if ((columnName.get(tc.columnId) ?? "").toLowerCase().includes("done")) {
+      if (isDone(columnCategory.get(tc.columnId))) {
         completedTasks += tc._count.id;
       } else {
         openTasks += tc._count.id;
@@ -241,8 +233,8 @@ export default async function OverviewPage(props: { searchParams: Promise<{ rang
     chartTickets.forEach(t => {
       if (t.createdAt >= date && t.createdAt < nextDay) created++;
       if (t.updatedAt >= date && t.updatedAt < nextDay) {
-        if (t.column?.name.toLowerCase().includes("done")) done++;
-        if (t.column?.name.toLowerCase().includes("progress")) inProg++;
+        if (isDone(t.column?.category)) done++;
+        if (isActive(t.column?.category)) inProg++;
       }
     });
 
@@ -256,9 +248,9 @@ export default async function OverviewPage(props: { searchParams: Promise<{ rang
 
   const recentProjects = projectRows.filter(p => p.createdAt >= rangeStart).length;
 
-  const recentOpen = chartTickets.filter(t => t.createdAt >= rangeStart && (t.column?.order ?? 99) < 2).length;
-  const recentInProgress = chartTickets.filter(t => t.updatedAt >= rangeStart && (t.column?.order === 2 || t.column?.name.toLowerCase().includes("progress"))).length;
-  const recentCompleted = chartTickets.filter(t => t.updatedAt >= rangeStart && t.column?.name.toLowerCase().includes("done")).length;
+  const recentOpen = chartTickets.filter(t => t.createdAt >= rangeStart && isOpen(t.column?.category)).length;
+  const recentInProgress = chartTickets.filter(t => t.updatedAt >= rangeStart && isActive(t.column?.category)).length;
+  const recentCompleted = chartTickets.filter(t => t.updatedAt >= rangeStart && isDone(t.column?.category)).length;
 
   const topStats = {
     totalProjects: projectRows.length,
@@ -281,10 +273,7 @@ export default async function OverviewPage(props: { searchParams: Promise<{ rang
   const openAssignedTickets = await prisma.ticket.findMany({
     where: {
        board: boardWhere,
-       NOT: [
-         { column: { name: { contains: "done", mode: "insensitive" } } },
-         { column: { name: { contains: "complet", mode: "insensitive" } } },
-       ],
+       column: { category: { not: "DONE" } },
        assigneeId: { not: null }
     },
     select: { assigneeId: true }

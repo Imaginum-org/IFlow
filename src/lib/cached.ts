@@ -1,66 +1,71 @@
 import { unstable_cache, revalidateTag } from "next/cache";
-import { prisma } from "@/lib/prisma";
+import { currentOrgId, prismaFor } from "@/lib/prisma";
 
 /**
- * Cross-request cache for quasi-static reference data.
+ * Cross-request cache for quasi-static reference data, kept PER ORGANIZATION.
  *
- * The app layout refetches users/labels/projects/boards on EVERY navigation
- * and every router.refresh(). These tables change rarely, so serving them
- * from memory (with tag-based invalidation on every mutation) turns most
- * navigations from ~200ms of DB round-trips into ~1ms cache hits.
+ * The app layout needs users/labels/projects/boards on every navigation. These
+ * tables change rarely, so they are served from Next's data cache and dropped
+ * by tag whenever a server action changes them.
  *
- * Rule: every server action that mutates one of these tables MUST call the
+ * Every entry is keyed and tagged with the organization id, and the query runs
+ * on a client fixed to that organization (cached functions cannot read the
+ * session cookie), so one company's cached data can never be served to another.
+ *
+ * Rule: every server action that mutates one of these tables MUST await the
  * matching revalidate*() helper below, otherwise the UI shows stale data.
  */
 
-export const TAG_USERS = "ref:users";
-export const TAG_LABELS = "ref:labels";
-export const TAG_PROJECTS = "ref:projects";
-export const TAG_BOARDS = "ref:boards";
+type Kind = "users" | "labels" | "projects" | "boards";
+const tagFor = (kind: Kind, orgId: string) => `org:${orgId}:ref:${kind}`;
 
-export const revalidateUsersCache = () => revalidateTag(TAG_USERS);
-export const revalidateLabelsCache = () => revalidateTag(TAG_LABELS);
-export const revalidateProjectsCache = () => revalidateTag(TAG_PROJECTS);
-export const revalidateBoardsCache = () => revalidateTag(TAG_BOARDS);
+async function dropForCurrentOrg(kind: Kind) {
+  revalidateTag(tagFor(kind, await currentOrgId()));
+}
 
-export const getHeavyCachedUsers = unstable_cache(
-  async () =>
-    prisma.user.findMany({
-      where: { isActive: true },
-      select: {
-        id: true,
-        username: true,
-        displayName: true,
-        avatarColor: true,
-        role: true,
-        lastSeenAt: true,
-        isActive: true,
-        createdAt: true,
-      },
-      orderBy: { displayName: "asc" },
-    }),
-  ["ref-users"],
-  { tags: [TAG_USERS], revalidate: 60 }
+export const revalidateUsersCache = () => dropForCurrentOrg("users");
+export const revalidateLabelsCache = () => dropForCurrentOrg("labels");
+export const revalidateProjectsCache = () => dropForCurrentOrg("projects");
+export const revalidateBoardsCache = () => dropForCurrentOrg("boards");
+
+/** Drop every reference cache of one organization (platform actions, imports). */
+export function revalidateOrgCaches(orgId: string) {
+  for (const kind of ["users", "labels", "projects", "boards"] as const) revalidateTag(tagFor(kind, orgId));
+}
+
+function cachedForOrg<T>(kind: Kind, revalidate: number, load: (orgId: string) => Promise<T>) {
+  return (orgId: string): Promise<T> =>
+    unstable_cache(() => load(orgId), ["ref", kind, orgId], { tags: [tagFor(kind, orgId)], revalidate })();
+}
+
+export const getHeavyCachedUsers = cachedForOrg("users", 60, (orgId) =>
+  prismaFor(orgId).user.findMany({
+    where: { isActive: true },
+    select: {
+      id: true,
+      username: true,
+      displayName: true,
+      avatarColor: true,
+      role: true,
+      lastSeenAt: true,
+      isActive: true,
+      createdAt: true,
+    },
+    orderBy: { displayName: "asc" },
+  }),
 );
 
-export const getHeavyCachedLabels = unstable_cache(
-  async () => prisma.label.findMany({ orderBy: { name: "asc" } }),
-  ["ref-labels"],
-  { tags: [TAG_LABELS], revalidate: 120 }
+export const getHeavyCachedLabels = cachedForOrg("labels", 120, (orgId) =>
+  prismaFor(orgId).label.findMany({ orderBy: { name: "asc" } }),
 );
 
-export const getHeavyCachedProjects = unstable_cache(
-  async () => prisma.project.findMany({ orderBy: { name: "asc" } }),
-  ["ref-projects"],
-  { tags: [TAG_PROJECTS], revalidate: 120 }
+export const getHeavyCachedProjects = cachedForOrg("projects", 120, (orgId) =>
+  prismaFor(orgId).project.findMany({ orderBy: { name: "asc" } }),
 );
 
-export const getHeavyCachedBoards = unstable_cache(
-  async () =>
-    prisma.board.findMany({
-      select: { id: true, name: true, slug: true, projectId: true },
-      orderBy: { createdAt: "asc" },
-    }),
-  ["ref-boards"],
-  { tags: [TAG_BOARDS], revalidate: 60 }
+export const getHeavyCachedBoards = cachedForOrg("boards", 60, (orgId) =>
+  prismaFor(orgId).board.findMany({
+    select: { id: true, name: true, slug: true, projectId: true },
+    orderBy: { createdAt: "asc" },
+  }),
 );
