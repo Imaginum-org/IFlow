@@ -5,6 +5,7 @@
 
 import { cache } from "react";
 import { prisma } from "@/lib/prisma";
+import { linkedTicketView, ticketHrefsFor, type BoardViewer } from "@/lib/authz/boards";
 import { derivePageLifecycle, isBugResolved } from "./policy";
 import type { WorkItemStatus } from "./constants";
 import { REVIEW_SLA_DAYS } from "./review-sla";
@@ -116,7 +117,7 @@ export async function getTrackerOverview(projectId: string) {
   };
 }
 
-export async function getPageDetail(pageId: string, projectId: string) {
+export async function getPageDetail(pageId: string, projectId: string, viewer: BoardViewer) {
   const activityPromise = prisma.trackerAudit.findMany({
     where: { pageId },
     orderBy: { createdAt: "desc" },
@@ -160,11 +161,24 @@ export async function getPageDetail(pageId: string, projectId: string) {
     return null;
   }
 
-  const activity = await activityPromise;
+  const [activity, hrefs] = await Promise.all([
+    activityPromise,
+    ticketHrefsFor(
+      viewer,
+      page.workItems.flatMap((i) => (i.ticket ? [i.ticket] : [])),
+    ),
+  ]);
+  // Board-ticket links are decided here, not in the browser: the board, My
+  // Tasks for an assignee without board access, or null (no link, and no
+  // board/column names) otherwise.
+  const workItems = page.workItems.map((i) => ({
+    ...i,
+    ticket: i.ticket ? linkedTicketView(i.ticket, hrefs.get(i.ticket.id) ?? null) : null,
+  }));
 
-  const activeItems = page.workItems.filter((i) => !i.archivedAt);
+  const activeItems = workItems.filter((i) => !i.archivedAt);
   const life = derivePageLifecycle(page, activeItems, page.bugs);
-  return { page, activity, life };
+  return { page: { ...page, workItems }, activity, life };
 }
 
 export async function getMyWork(userId: string, projectId: string) {

@@ -6,8 +6,12 @@ import { logActivity } from "@/lib/activity";
 import { z } from "zod";
 import type { Ticket } from "@prisma/client";
 import { TRACKER_MANAGED_MESSAGE, isTrackerManaged } from "@/lib/page-tracker/server";
+import { assertTicketAccess, BoardAccessError, usersWithBoardAccessWhere, viewerOf } from "@/lib/authz/boards";
+import { log, logId } from "@/lib/log";
 
 type Result<T> = { success: true; data: T } | { success: false; error: string };
+
+const NO_BOARD_ACCESS_MESSAGE = "Someone you picked can't open this board. An admin can add them in People → Manage access.";
 
 const setAssigneesSchema = z.object({
   ticketId: z.string().cuid(),
@@ -32,16 +36,20 @@ export async function setTicketAssignees(input: {
       return { success: false, error: parsed.error.errors[0].message };
 
     const { ticketId, assigneeIds } = parsed.data;
+    await assertTicketAccess(viewerOf(session.user), ticketId);
     if (await isTrackerManaged(ticketId)) return { success: false, error: TRACKER_MANAGED_MESSAGE };
     const uniqueIds = Array.from(new Set(assigneeIds));
 
     const ticket = await prisma.ticket.findUnique({
       where: { id: ticketId },
-      include: { assignee: { select: { displayName: true } } },
+      include: {
+        assignee: { select: { displayName: true } },
+        extraAssignees: { select: { userId: true } },
+      },
     });
     if (!ticket) return { success: false, error: "Ticket not found" };
 
-    // Validate all users exist & active
+    // Every assignee must be an active user (QA-13).
     if (uniqueIds.length > 0) {
       const users = await prisma.user.findMany({
         where: { id: { in: uniqueIds }, isActive: true },
@@ -52,6 +60,17 @@ export async function setTicketAssignees(input: {
       // The admin account is never assigned work
       if (users.some((u) => u.role === "ADMIN"))
         return { success: false, error: "Cannot assign to the admin account" };
+
+      // NEW assignees must be able to open the board (QA-14): assigning work
+      // would otherwise hand the ticket to someone outside the board. People
+      // already assigned keep their place even if their board access ended.
+      const current = new Set([ticket.assigneeId, ...ticket.extraAssignees.map((a) => a.userId)].filter(Boolean));
+      const added = uniqueIds.filter((id) => !current.has(id));
+      if (added.length > 0) {
+        const allowed = await prisma.user.count({ where: { id: { in: added }, ...usersWithBoardAccessWhere(ticket.boardId) } });
+        if (allowed !== added.length)
+          return { success: false, error: NO_BOARD_ACCESS_MESSAGE };
+      }
     }
 
     const primaryId = uniqueIds[0] ?? null;
@@ -89,10 +108,10 @@ export async function setTicketAssignees(input: {
         txError?.code === "P2021" ||
         String(txError?.message ?? "").includes("TicketAssignee");
       if (!isMissingTable) {
-        console.error("setTicketAssignees error:", txError);
+        log.error("ticket.assignees_update_failed", { error: txError, ticketId });
         return { success: false, error: "Failed to update assignees" };
       }
-      console.error("setTicketAssignees multi fallback (non-blocking):", txError);
+      log.error("ticket.assignees_single_fallback", { error: txError, ticketId });
       const fallback = await prisma.$transaction(async (tx) => {
         const t = await tx.ticket.update({
           where: { id: ticketId },
@@ -109,7 +128,8 @@ export async function setTicketAssignees(input: {
       return { success: true, data: fallback };
     }
   } catch (error) {
-    console.error("setTicketAssignees error:", error);
+    if (error instanceof BoardAccessError) return { success: false, error: error.message };
+    log.error("ticket.assignees_update_failed", { error, ticketId: logId(input?.ticketId) });
     return { success: false, error: "Failed to update assignees" };
   }
 }

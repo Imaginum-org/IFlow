@@ -1,5 +1,6 @@
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { log, logId } from "@/lib/log";
 
 /**
  * Company-level audit trail for admin actions (invites, role changes,
@@ -25,6 +26,13 @@ export async function audit(entry: {
       },
     });
   } catch (e) {
-    console.error("[audit] failed to record", entry.action, e);
+    // Never `meta`: it can hold emails (invites).
+    log.error("audit.write_failed", {
+      error: e,
+      action: entry.action,
+      actorId: logId(entry.actorId),
+      targetType: entry.targetType,
+      targetId: logId(entry.targetId),
+    });
   }
 }

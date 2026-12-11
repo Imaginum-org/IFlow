@@ -1,12 +1,15 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { parseRepo } from "@/lib/github";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import { Role } from "@prisma/client";
 import type { Project } from "@prisma/client";
 import { revalidateProjectsCache, revalidateBoardsCache } from "@/lib/cached";
 import { SIMPLE_COLUMNS } from "@/lib/columns";
+import { isId } from "@/lib/validators";
+import { log, logId } from "@/lib/log";
 
 type Result<T> = { success: true; data: T } | { success: false; error: string };
 
@@ -33,6 +36,10 @@ export async function createProject(data: { name: string; description?: string }
     const existing = await prisma.project.findFirst({ where: { slug }, select: { id: true } });
     if (existing) slug = `${slug}-${Date.now()}`;
 
+    // New boards are open to every active member (board access is enforced on the server);
+    // admins narrow it afterwards in People → Manage access.
+    const everyone = await prisma.user.findMany({ where: { isActive: true }, select: { id: true } });
+
     const project = await prisma.project.create({
       data: {
         name,
@@ -45,12 +52,14 @@ export async function createProject(data: { name: string; description?: string }
               slug: `${slug}-dev`,
               department: "DEV",
               columns: { create: SIMPLE_COLUMNS.map((c) => ({ ...c })) },
+              members: { connect: everyone },
             },
             {
               name: "Design Board",
               slug: `${slug}-design`,
               department: "DESIGN",
               columns: { create: SIMPLE_COLUMNS.map((c) => ({ ...c })) },
+              members: { connect: everyone },
             },
           ],
         },
@@ -62,7 +71,7 @@ export async function createProject(data: { name: string; description?: string }
     await revalidateBoardsCache();
     return { success: true, data: project };
   } catch (error) {
-    console.error("createProject error:", error);
+    log.error("project.create_failed", { error });
     return { success: false, error: "Failed to create project" };
   }
 }
@@ -72,10 +81,12 @@ export async function updateGithubRepo(projectId: string, githubRepo: string | n
     const session = await auth();
     if (!session?.user?.id) return { success: false, error: "Unauthorized" };
     if (session.user.role !== Role.ADMIN) return { success: false, error: "Admin only" };
+    if (!isId(projectId)) return { success: false, error: "Project not found" };
+    if (githubRepo !== null && typeof githubRepo !== "string") return { success: false, error: "Repo must look like owner/name" };
 
     if (githubRepo !== null) {
       const repo = githubRepo.trim();
-      if (repo && !/^[\w.-]+\/[\w.-]+$/.test(repo)) {
+      if (repo && !parseRepo(repo)) {
         return { success: false, error: "Repo must look like owner/name" };
       }
       githubRepo = repo || null;
@@ -89,7 +100,7 @@ export async function updateGithubRepo(projectId: string, githubRepo: string | n
     await revalidateProjectsCache();
     return { success: true, data: project };
   } catch (error: any) {
-    console.error("Failed to update github repo:", error);
+    log.error("project.github_repo_update_failed", { error, projectId: logId(projectId) });
     return { success: false, error: "Failed to update repository" };
   }
 }

@@ -3,6 +3,8 @@
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import { z } from "zod";
+import { assertCanManageUser, StaffTargetError } from "@/lib/authz/staff";
+import { log } from "@/lib/log";
 
 const updateUserBoardsSchema = z.object({
   userId: z.string().cuid(),
@@ -24,8 +26,7 @@ export async function updateUserBoards({ userId, boardIds }: { userId: string, b
       where: { id: { in: Array.from(new Set(parsed.data.boardIds)) } },
       select: { id: true },
     });
-    const target = await prisma.user.findUnique({ where: { id: parsed.data.userId }, select: { id: true } });
-    if (!target) return { success: false, error: "User not found" };
+    if (!(await assertCanManageUser(session.user.id!, parsed.data.userId))) return { success: false, error: "User not found" };
 
     // We want to set the exact board ids for this user.
     // In prisma, we can update the user's boards relation.
@@ -40,7 +41,8 @@ export async function updateUserBoards({ userId, boardIds }: { userId: string, b
 
     return { success: true };
   } catch (error: any) {
-    console.error("updateUserBoards error:", error);
+    if (error instanceof StaffTargetError) return { success: false, error: error.message };
+    log.error("user.boards_update_failed", { error, actorId: session.user.id, targetUserId: parsed.data.userId });
     return { success: false, error: "Failed to update board access" };
   }
 }

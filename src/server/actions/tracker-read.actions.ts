@@ -2,13 +2,14 @@
 
 import { z } from "zod";
 import { done, fail, prisma, requireActor, toResult } from "@/lib/page-tracker/server";
+import { linkedTicketView, ticketHrefsFor, viewerOf } from "@/lib/authz/boards";
 
 const userSelect = { id: true, displayName: true, avatarColor: true } as const;
 
 /** Everything the work-item drawer shows. Read-only; any active user may call it. */
 export async function getWorkItemDetail(input: { workItemId: string }) {
   try {
-    await requireActor();
+    const actor = await requireActor();
     const id = z.string().cuid().safeParse(input?.workItemId);
     if (!id.success) return fail("Invalid request");
 
@@ -49,7 +50,11 @@ export async function getWorkItemDetail(input: { workItemId: string }) {
     });
     const audits = await auditsPromise;
     if (!item) return fail("Work item not found");
-    return done({ item, audits });
+    // Server-decided link to the board ticket (board, My Tasks, or null = no
+    // link, and no board/column names).
+    const hrefs = await ticketHrefsFor(viewerOf(actor), item.ticket ? [item.ticket] : []);
+    const ticket = item.ticket ? linkedTicketView(item.ticket, hrefs.get(item.ticket.id) ?? null) : null;
+    return done({ item: { ...item, ticket }, audits });
   } catch (e) {
     return toResult(e, "getWorkItemDetail");
   }

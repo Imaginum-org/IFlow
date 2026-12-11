@@ -168,10 +168,10 @@ export function ExpensesClient({ expenses, allUsers, currentUserId, currentUserR
         <Card className="p-4 sm:p-5">
           <div className="flex items-center justify-between">
             <SectionLabel>Settled</SectionLabel>
-            <span className="text-[12.5px] font-semibold tabular-nums">{paidShare}%</span>
+            <span className="text-sm font-semibold tabular-nums">{paidShare}%</span>
           </div>
           <Progress value={paidShare} tone="success" className="mt-4" />
-          <p className="text-[12px] text-muted-foreground mt-3">Share of total spend that has been paid back</p>
+          <p className="text-xs text-muted-foreground mt-3">Share of total spend that has been paid back</p>
         </Card>
       </StatGroup>
 
@@ -188,7 +188,7 @@ export function ExpensesClient({ expenses, allUsers, currentUserId, currentUserR
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-[13px] whitespace-nowrap">
+            <table className="w-full text-left text-sm whitespace-nowrap">
               <thead>
                 <tr className="border-b border-surface-border">
                   <th className="px-5 py-3"><SectionLabel>Expense</SectionLabel></th>
@@ -198,7 +198,7 @@ export function ExpensesClient({ expenses, allUsers, currentUserId, currentUserR
                     <th key={m.id} className="px-5 py-3">
                       <div className="flex items-center gap-1.5 normal-case">
                         <Avatar displayName={m.displayName} avatarColor={m.avatarColor} size="sm" />
-                        <span className="text-[12px] font-semibold text-muted-foreground">{m.displayName}</span>
+                        <span className="text-xs font-semibold text-muted-foreground">{m.displayName}</span>
                       </div>
                     </th>
                   ))}
@@ -210,7 +210,7 @@ export function ExpensesClient({ expenses, allUsers, currentUserId, currentUserR
                   <tr key={expense.id} className="hover:bg-surface-hover/60 transition-colors">
                     <td className="px-5 py-3">
                       <p className="font-semibold text-foreground">{expense.name}</p>
-                      <p className="text-[12px] text-muted-foreground">{new Date(expense.date).toLocaleDateString()}</p>
+                      <p className="text-xs text-muted-foreground">{new Date(expense.date).toLocaleDateString()}</p>
                     </td>
                     <td className="px-5 py-3 font-semibold tabular-nums">₹{expense.amount.toFixed(2)}</td>
                     <td className="px-5 py-3 text-muted-foreground">{expense.payer.displayName}</td>
@@ -223,12 +223,12 @@ export function ExpensesClient({ expenses, allUsers, currentUserId, currentUserR
                               <button
                                 onClick={() => handleTogglePaid(split.id, split.isPaid)}
                                 disabled={!canEdit}
-                                className={`flex-shrink-0 transition-colors ${canEdit ? "cursor-pointer" : "cursor-default opacity-70"} ${split.isPaid ? "text-emerald-500" : "text-muted-foreground/50 hover:text-muted-foreground"}`}
+                                className={`flex-shrink-0 transition-colors ${canEdit ? "cursor-pointer" : "cursor-default opacity-70"} ${split.isPaid ? "text-emerald-500" : "text-tertiary hover:text-muted-foreground"}`}
                                 aria-label={split.isPaid ? "Mark as unpaid" : "Mark as paid"}
                               >
                                 {split.isPaid ? <CheckSquare size={16} /> : <Square size={16} />}
                               </button>
-                              <span className={`font-mono font-medium tabular-nums ${split.isPaid ? "text-muted-foreground/60 line-through" : "text-foreground"}`}>₹{split.amountOwed.toFixed(2)}</span>
+                              <span className={`font-mono font-medium tabular-nums ${split.isPaid ? "text-tertiary line-through" : "text-foreground"}`}>₹{split.amountOwed.toFixed(2)}</span>
                             </div>
                           ) : (
                             <span className="text-muted-foreground/40">—</span>
@@ -251,7 +251,7 @@ export function ExpensesClient({ expenses, allUsers, currentUserId, currentUserR
                   <td colSpan={3} className="px-5 py-4 text-right"><SectionLabel>Total owed</SectionLabel></td>
                   {teamMembers.map((m) => (
                     <td key={m.id} className="px-5 py-4">
-                      <Badge tone={totals[m.id] > 0 ? "warning" : "success"} className="!h-6 !text-[12px] tabular-nums">
+                      <Badge tone={totals[m.id] > 0 ? "warning" : "success"} className="!h-6 !text-xs tabular-nums">
                         ₹{fmt(totals[m.id])}
                       </Badge>
                     </td>
@@ -299,8 +299,8 @@ export function ExpensesClient({ expenses, allUsers, currentUserId, currentUserR
             </Field>
             <div>
               <div className="flex items-center justify-between mb-1.5">
-                <label className="text-[12px] font-semibold text-foreground/80">Split among</label>
-                <button type="button" onClick={handleSelectAll} className="text-[12px] font-semibold text-primary hover:underline">
+                <label className="text-xs font-semibold text-foreground/80">Split among</label>
+                <button type="button" onClick={handleSelectAll} className="text-xs font-semibold text-primary hover:underline">
                   {involvedUserIds.size === teamMembers.length ? "Deselect all" : "Select all"}
                 </button>
               </div>
@@ -313,7 +313,7 @@ export function ExpensesClient({ expenses, allUsers, currentUserId, currentUserR
                       type="button"
                       onClick={() => handleToggleInvolved(member.id)}
                       aria-pressed={isSelected}
-                      className={`flex items-center gap-2 pl-1.5 pr-3 h-9 rounded-full border text-[13px] font-medium transition-colors ${
+                      className={`flex items-center gap-2 pl-1.5 pr-3 h-9 rounded-full border text-sm font-medium transition-colors ${
                         isSelected ? "border-foreground/25 bg-surface-hover text-foreground" : "border-surface-border bg-surface-base text-muted-foreground hover:text-foreground hover:border-muted-foreground/40"
                       }`}
                     >
@@ -324,7 +324,7 @@ export function ExpensesClient({ expenses, allUsers, currentUserId, currentUserR
                 })}
               </div>
               {involvedUserIds.size > 0 && amount && (
-                <p className="text-[12px] text-muted-foreground mt-2.5">
+                <p className="text-xs text-muted-foreground mt-2.5">
                   ₹{fmt((parseFloat(amount) || 0) / involvedUserIds.size)} each · {involvedUserIds.size} {involvedUserIds.size === 1 ? "person" : "people"}
                 </p>
               )}

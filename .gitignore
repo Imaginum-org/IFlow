@@ -54,3 +54,11 @@ test-envs.ts
 *.stackdump
 
 /teaser/
+
+# local build output dirs (verification builds)
+/.next-*/
+.neon
+
+# local AI tooling (personal settings and installed skills)
+.claude/settings.local.json
+.claude/*.lock

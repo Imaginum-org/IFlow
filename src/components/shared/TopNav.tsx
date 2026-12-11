@@ -2,8 +2,7 @@
 
 import { KeyRound, LogOut, User as UserIcon, Search } from "lucide-react";
 import { usePathname } from "next/navigation";
-import { useState, useRef, useEffect, useMemo } from "react";
-import Link from "next/link";
+import { useState, useEffect, useMemo } from "react";
 import { signOut } from "next-auth/react";
 import type { Project } from "@prisma/client";
 import { ThemeToggle } from "./ThemeToggle";
@@ -11,13 +10,17 @@ import { NotificationBell } from "./NotificationBell";
 import { DeploymentIndicator } from "./DeploymentIndicator";
 import { CommandPalette } from "./CommandPalette";
 import { NAV_GROUPS } from "./nav-config";
+import { useViewer } from "./ViewerContext";
 import { setOffline } from "@/server/actions/ping";
-import { Button, Dialog, Kbd } from "@/components/ui";
+import { Button, Dialog, Kbd, Menu, MenuItem, MenuLabel, MenuSeparator } from "@/components/ui";
+import { avatarTextColor } from "./avatar-text";
 
 interface TopNavProps {
   displayName: string;
   avatarColor: string;
   isAdmin: boolean;
+  /** Workspace role, shown in the account menu. Falls back to Admin/Member from isAdmin. */
+  role?: "ADMIN" | "MANAGER" | "MEMBER";
   projects: Project[];
   activeProject: Project;
   teamMembersCount?: number;
@@ -30,14 +33,15 @@ const TRACKER_SUBTITLES: Record<string, string> = {
   "/page-tracker/workload": "Where open work sits across the team",
 };
 
-export function TopNav({ displayName, avatarColor, isAdmin, projects, activeProject, teamMembersCount = 0, boards = [] }: TopNavProps) {
+const ROLE_LABEL = { ADMIN: "Admin", MANAGER: "Manager", MEMBER: "Member" } as const;
+
+export function TopNav({ displayName, avatarColor, isAdmin, role, projects, activeProject, teamMembersCount = 0, boards = [] }: TopNavProps) {
   const pathname = usePathname() ?? "";
-  const [profileOpen, setProfileOpen] = useState(false);
+  const { isPlatformAdmin } = useViewer();
   const [logoutModalOpen, setLogoutModalOpen] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [isMac, setIsMac] = useState(false);
-  const profileRef = useRef<HTMLDivElement>(null);
 
   const initials = displayName
     .split(" ")
@@ -54,14 +58,9 @@ export function TopNav({ displayName, avatarColor, isAdmin, projects, activeProj
         setPaletteOpen((o) => !o);
       }
     };
-    const onClickOutside = (e: MouseEvent) => {
-      if (profileRef.current && !profileRef.current.contains(e.target as Node)) setProfileOpen(false);
-    };
     document.addEventListener("keydown", onKey);
-    document.addEventListener("mousedown", onClickOutside);
     return () => {
       document.removeEventListener("keydown", onKey);
-      document.removeEventListener("mousedown", onClickOutside);
     };
   }, []);
 
@@ -75,7 +74,10 @@ export function TopNav({ displayName, avatarColor, isAdmin, projects, activeProj
   const { title, subtitle } = useMemo(() => {
     const flat = NAV_GROUPS.flatMap((g) => g.items);
     const match = flat.find((i) => pathname === i.href || pathname.startsWith(i.href + "/"));
-    if (pathname.startsWith("/board")) return { title: "Kanban Board", subtitle: "Manage and track your tasks seamlessly" };
+    if (pathname.startsWith("/board/")) {
+      const boardId = pathname.split("/")[2];
+      return { title: boards.find((b) => b.id === boardId)?.name ?? "Board", subtitle: "" };
+    }
     if (pathname.startsWith("/profile")) return { title: "Profile", subtitle: "Manage your account settings" };
     if (pathname.startsWith("/people")) {
       return { title: "People", subtitle: `${teamMembersCount} active team member${teamMembersCount !== 1 ? "s" : ""}` };
@@ -84,15 +86,15 @@ export function TopNav({ displayName, avatarColor, isAdmin, projects, activeProj
       return { title: "Page Tracker", subtitle: TRACKER_SUBTITLES[pathname] ?? match?.subtitle ?? "" };
     }
     return { title: match?.label ?? "Overview", subtitle: match?.subtitle ?? "" };
-  }, [pathname, teamMembersCount]);
+  }, [pathname, teamMembersCount, boards]);
 
   return (
     <>
-      <header className="flex items-center justify-between gap-3 pl-4 pr-2 sm:pr-3 lg:pl-6 lg:pr-4 h-14 shrink-0 pt-[env(safe-area-inset-top)] box-content border-b border-surface-border bg-background/90 backdrop-blur supports-[backdrop-filter]:bg-background/75 sticky top-0 z-30">
+      <header className="flex items-center justify-between gap-3 pl-4 pr-2 sm:pr-3 lg:pl-6 lg:pr-4 h-14 shrink-0 pt-[env(safe-area-inset-top)] box-content border-b border-surface-border bg-background/90 backdrop-blur supports-[backdrop-filter]:bg-background/75 sticky top-0 z-sticky">
         <div className="min-w-0 flex items-center gap-2.5">
           <img src="/logo-large.png" alt="" className="lg:hidden h-6 w-auto shrink-0" />
-          <h1 className="text-[15px] font-semibold text-foreground tracking-[-0.01em] truncate">{title}</h1>
-          {subtitle && <p className="text-[12.5px] text-muted-foreground truncate hidden xl:block self-end pb-px">{subtitle}</p>}
+          <h1 className="text-md font-semibold text-foreground tracking-[-0.01em] truncate">{title}</h1>
+          {subtitle && <p className="text-sm text-muted-foreground truncate hidden xl:block self-end pb-px">{subtitle}</p>}
         </div>
 
         <div className="flex items-center gap-1">
@@ -103,7 +105,7 @@ export function TopNav({ displayName, avatarColor, isAdmin, projects, activeProj
             aria-label="Open command palette"
           >
             <Search size={14} />
-            <span className="text-[13px] flex-1 text-left">Search or jump to…</span>
+            <span className="text-sm flex-1 text-left">Search or jump to…</span>
             <Kbd>{isMac ? "⌘" : "Ctrl"} K</Kbd>
           </button>
           <button
@@ -116,71 +118,56 @@ export function TopNav({ displayName, avatarColor, isAdmin, projects, activeProj
 
           <ThemeToggle />
 
-          <span className="hidden md:contents">
-            <DeploymentIndicator />
-          </span>
+          {/* IFlow's own infrastructure: IFlow staff only. */}
+          {isPlatformAdmin && (
+            <span className="hidden md:contents">
+              <DeploymentIndicator />
+            </span>
+          )}
           <NotificationBell />
 
           {/* Profile */}
-          <div className="relative ml-1.5" ref={profileRef}>
-            <button
-              onClick={() => setProfileOpen(!profileOpen)}
-              className="relative rounded-full focus-visible:outline-none focus-visible:shadow-ring"
-              aria-label="Account menu"
-              aria-expanded={profileOpen}
-            >
-              <div
-                className="w-7 h-7 rounded-full flex items-center justify-center text-white text-[11px] font-semibold ring-2 ring-transparent hover:ring-foreground/15 transition-shadow"
-                style={{ background: avatarColor }}
+          <Menu
+            label="Account"
+            wrapperClassName="ml-1.5"
+            className="w-60 p-0 overflow-hidden"
+            trigger={(props) => (
+              <button {...props} className="relative rounded-full focus-visible:outline-none focus-visible:shadow-focus" aria-label="Account menu">
+                <span
+                  className="w-7 h-7 rounded-full flex items-center justify-center text-white text-2xs font-semibold ring-2 ring-transparent hover:ring-foreground/15 transition-shadow"
+                  style={{ background: avatarColor, color: avatarTextColor(avatarColor) }}
+                >
+                  {initials}
+                </span>
+              </button>
+            )}
+          >
+            <MenuLabel className="px-3 py-3 border-b border-surface-border flex items-center gap-2.5">
+              <span
+                className="w-8 h-8 rounded-full flex items-center justify-center text-white text-xs font-semibold flex-shrink-0"
+                style={{ background: avatarColor, color: avatarTextColor(avatarColor) }}
+                aria-hidden="true"
               >
                 {initials}
-              </div>
-              <span className="absolute -bottom-px -right-px w-2.5 h-2.5 bg-emerald-500 rounded-full border-2 border-background" />
-            </button>
-
-            {profileOpen && (
-              <div className="absolute top-full right-0 mt-2 w-60 bg-popover rounded-xl shadow-pop overflow-hidden flex flex-col z-50 animate-in fade-in zoom-in-95 duration-150">
-                <div className="px-3 py-3 border-b border-surface-border flex items-center gap-2.5">
-                  <div
-                    className="w-8 h-8 rounded-full flex items-center justify-center text-white text-[12px] font-semibold flex-shrink-0"
-                    style={{ background: avatarColor }}
-                  >
-                    {initials}
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-[13px] font-semibold text-foreground truncate">{displayName}</p>
-                    <p className="text-[12px] text-muted-foreground truncate">{isAdmin ? "Admin" : "Member"}</p>
-                  </div>
-                </div>
-                <div className="p-1.5 space-y-0.5">
-                  <Link
-                    href="/profile"
-                    onClick={() => setProfileOpen(false)}
-                    className="flex items-center gap-2.5 px-2 h-8 text-[13px] text-foreground/85 hover:text-foreground hover:bg-surface-hover rounded-md transition-colors"
-                  >
-                    <UserIcon size={15} /> Profile
-                  </Link>
-                  <Link
-                    href="/change-password"
-                    onClick={() => setProfileOpen(false)}
-                    className="flex items-center gap-2.5 px-2 h-8 text-[13px] text-foreground/85 hover:text-foreground hover:bg-surface-hover rounded-md transition-colors"
-                  >
-                    <KeyRound size={15} /> Change password
-                  </Link>
-                  <div className="h-px bg-surface-border mx-1 my-1" />
-                  <button
-                    onClick={() => {
-                      setProfileOpen(false);
-                      setLogoutModalOpen(true);
-                    }}
-                    className="w-full flex items-center gap-2.5 px-2 h-8 text-[13px] text-foreground/85 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-500/10 rounded-md transition-colors text-left"
-                  >
-                    <LogOut size={15} /> Log out
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
+              </span>
+              <span className="min-w-0">
+                <span className="block text-sm font-semibold text-foreground truncate">{displayName}</span>
+                <span className="block text-xs font-normal text-muted-foreground truncate">{ROLE_LABEL[role ?? (isAdmin ? "ADMIN" : "MEMBER")]}</span>
+              </span>
+            </MenuLabel>
+            <div className="p-1.5 space-y-0.5">
+              <MenuItem href="/profile" icon={<UserIcon size={15} />}>
+                Profile
+              </MenuItem>
+              <MenuItem href="/change-password" icon={<KeyRound size={15} />}>
+                Change password
+              </MenuItem>
+              <MenuSeparator />
+              <MenuItem danger icon={<LogOut size={15} />} onSelect={() => setLogoutModalOpen(true)}>
+                Log out
+              </MenuItem>
+            </div>
+          </Menu>
         </div>
       </header>
 
@@ -210,7 +197,7 @@ export function TopNav({ displayName, avatarColor, isAdmin, projects, activeProj
             </>
           }
         >
-          <p className="text-[13px] text-muted-foreground leading-relaxed">Any unsaved changes in open panels will be lost.</p>
+          <p className="text-sm text-muted-foreground leading-relaxed">Any unsaved changes in open panels will be lost.</p>
         </Dialog>
       )}
     </>

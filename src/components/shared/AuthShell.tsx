@@ -11,7 +11,7 @@ export function AuthShell({ children }: { children: React.ReactNode }) {
         <header className="h-20 flex items-center">
           <a href="/" className="flex items-center gap-2" aria-label="IFlow home">
             <img src="/logo-large.png" alt="" className="h-6 w-auto object-contain" />
-            <span className="text-[15px] font-semibold tracking-[-0.01em]">IFlow</span>
+            <span className="text-md font-semibold tracking-[-0.01em]">IFlow</span>
           </a>
         </header>
 
@@ -21,7 +21,7 @@ export function AuthShell({ children }: { children: React.ReactNode }) {
           </div>
         </main>
 
-        <footer className="h-16 flex items-center justify-between text-[12px] text-muted-foreground">
+        <footer className="h-16 flex items-center justify-between text-xs text-muted-foreground">
           <span>© {new Date().getFullYear()} Imaginum</span>
           <span className="flex items-center gap-4">
             <a href="/terms" className="hover:text-foreground transition-colors">
@@ -51,13 +51,13 @@ export function AuthShell({ children }: { children: React.ReactNode }) {
           />
 
           <div className="relative">
-            <p className="text-[12px] font-medium text-muted-foreground">IFlow by Imaginum</p>
+            <p className="text-xs font-medium text-muted-foreground">IFlow by Imaginum</p>
             <h2 className="text-display text-[56px] xl:text-[64px] mt-5 text-foreground">
               Ship every page,
               <br />
               <em className="text-muted-foreground">with a name on it.</em>
             </h2>
-            <p className="text-[14px] text-muted-foreground mt-6 max-w-[400px] leading-relaxed">
+            <p className="text-base text-muted-foreground mt-6 max-w-[400px] leading-relaxed">
               Boards for the day-to-day, a page-by-page tracker for delivery, and a wiki the team keeps current —
               in one place.
             </p>
@@ -87,10 +87,10 @@ function WorkPreview() {
       <div className="relative rounded-xl border border-surface-border bg-surface-elevated shadow-lg">
         <div className="flex items-center justify-between px-5 h-12 border-b border-surface-border">
           <div className="flex items-center gap-2.5 min-w-0">
-            <span className="text-[12px] font-mono text-muted-foreground">PG-214</span>
-            <span className="text-[13.5px] font-semibold truncate">Checkout · payment step</span>
+            <span className="text-xs font-mono text-muted-foreground">PG-214</span>
+            <span className="text-base font-semibold truncate">Checkout · payment step</span>
           </div>
-          <span className="inline-flex items-center gap-1.5 h-5 px-1.5 rounded-md text-[11.5px] font-medium bg-amber-500/10 text-amber-600 dark:text-amber-400">
+          <span className="inline-flex items-center gap-1.5 h-5 px-1.5 rounded-md text-xs font-medium bg-amber-500/10 text-warning">
             <span className="w-1.5 h-1.5 rounded-full bg-current" />
             In progress
           </span>
@@ -116,22 +116,22 @@ function WorkPreview() {
                   )}
                   {i === 1 && <span className="w-1.5 h-1.5 rounded-full bg-foreground" />}
                 </span>
-                <span className="text-[12.5px] font-medium">{s.name}</span>
+                <span className="text-sm font-medium">{s.name}</span>
               </div>
               <div className="flex items-center gap-2 mt-3">
                 <span
-                  className="w-5 h-5 rounded-full text-[9.5px] font-semibold text-white flex items-center justify-center"
+                  className="w-5 h-5 rounded-full text-2xs font-semibold text-white flex items-center justify-center"
                   style={{ background: s.color }}
                 >
                   {s.owner}
                 </span>
-                <span className="text-[12px] text-muted-foreground">{s.state}</span>
+                <span className="text-xs text-muted-foreground">{s.state}</span>
               </div>
             </li>
           ))}
         </ol>
 
-        <div className="flex items-center gap-2 px-5 h-10 border-t border-surface-border text-[12px] text-muted-foreground">
+        <div className="flex items-center gap-2 px-5 h-10 border-t border-surface-border text-xs text-muted-foreground">
           <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
           Design approved by reviewer · 2h ago
         </div>

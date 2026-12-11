@@ -4,7 +4,9 @@ import bcrypt from "bcryptjs";
 import type { Department, OrgStatus, Role } from "@prisma/client";
 import { basePrisma } from "@/lib/db/base";
 import { authConfig } from "@/lib/auth.config";
-import { clientIp, rateLimit } from "@/lib/rate-limit";
+import { clientIp } from "@/lib/rate-limit";
+import { reserveLoginAttempt } from "@/lib/login-limit";
+import { log } from "@/lib/log";
 
 // Sign-in runs before there is a session (so before there is an organization):
 // it uses the unscoped client and looks the user up by globally-unique email/username.
@@ -35,6 +37,8 @@ type ProfileRow = {
   organization: { slug: string; name: string; status: OrgStatus };
 };
 const PROFILE_TTL_MS = 30_000;
+/** If the database can't be reached, a session is kept on its last check for at most this long. */
+const MAX_UNCHECKED_MS = 5 * 60_000;
 // Stored on globalThis: Next compiles each route into its own bundle (and HMR
 // reloads modules), so a plain module-level Map would be duplicated and never hit.
 const g = globalThis as unknown as {
@@ -101,11 +105,14 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         if (identifier.length > 254 || password.length > 200) return null;
 
         const ip = request ? clientIp(request.headers) : "unknown";
-        const [perAccount, perIp] = await Promise.all([
-          rateLimit(`login:id:${identifier}`, 10, 15 * 60_000),
-          rateLimit(`login:ip:${ip}`, 50, 15 * 60_000),
-        ]);
-        if (!perAccount.ok || !perIp.ok) throw new RateLimited();
+        // Limits (lib/login-limit.ts): only failed sign-ins count against an account. The
+        // failure slot is taken before bcrypt, so parallel guesses can't all get through,
+        // and handed back below when the password is right.
+        const attempt = await reserveLoginAttempt(identifier, ip);
+        if (!attempt.ok) {
+          log.warn("auth.login.rate_limited", { ip }); // never the identifier (an email) or the password
+          throw new RateLimited();
+        }
 
         const user = await basePrisma.user.findUnique({
           where: identifier.includes("@") ? { email: identifier } : { username: identifier },
@@ -118,7 +125,8 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           password,
           user?.passwordHash ?? "$2a$12$CwTycUXWue0Thq9StjUM0uJ8n0pQ8b1Qn6cFq0b0lX9p6Qe7sZ2nS",
         );
-        if (!user || !user.isActive || !passwordMatch) return null;
+        if (!user || !user.isActive || !passwordMatch) return null; // the failure stays counted
+        await attempt.release(); // right password: successful sign-ins don't count
 
         if (!orgAllowsSignIn(user.organization.status) && !user.isPlatformAdmin) throw new WorkspaceUnavailable();
 
@@ -162,6 +170,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         token.isPlatformAdmin = user.isPlatformAdmin;
         token.hasVerifiedEmail = user.hasVerifiedEmail;
         token.sv = user.sv ?? 0;
+        (token as { checkedAt?: number }).checkedAt = Date.now();
         return token;
       }
       // auth() runs on every page render and server action, so the refresh is
@@ -186,8 +195,13 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           token.orgName = db.organization.name;
           token.isPlatformAdmin = db.isPlatformAdmin;
           token.hasVerifiedEmail = !!db.emailVerifiedAt;
-        } catch {
-          // Database briefly unreachable: keep the last known token rather than signing everyone out.
+          (token as { checkedAt?: number }).checkedAt = Date.now();
+        } catch (error) {
+          log.warn("auth.session.recheck_failed", { userId: token.id, error });
+          // Database briefly unreachable: keep the last known token rather than signing everyone
+          // out, but only for a few minutes, so a deactivation can't be outlived by an outage.
+          const checkedAt = (token as { checkedAt?: number }).checkedAt;
+          if (typeof checkedAt !== "number" || Date.now() - checkedAt > MAX_UNCHECKED_MS) return null;
         }
       }
       return token;

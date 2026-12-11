@@ -55,8 +55,8 @@ export function LoginForm({ callbackUrl, notice, defaultIdentifier }: { callback
 
   return (
     <div>
-      <h1 className="text-[24px] font-semibold tracking-[-0.02em]">Sign in to IFlow</h1>
-      <p className="text-[14px] text-muted-foreground mt-1.5">Use your work email, or the username your admin gave you.</p>
+      <h1 className="text-4xl font-semibold tracking-[-0.02em]">Sign in to IFlow</h1>
+      <p className="text-base text-muted-foreground mt-1.5">Use your work email, or the username your admin gave you.</p>
 
       {notice && (
         <div className="mt-6">
@@ -81,17 +81,22 @@ export function LoginForm({ callbackUrl, notice, defaultIdentifier }: { callback
           />
         </Field>
 
-        <Field label="Password" error={errors.password?.message}>
+        <Field
+          label="Password"
+          error={errors.password?.message}
+          after={
+            <div className="mt-1.5 text-right">
+              <Link href="/forgot-password" className="text-xs text-muted-foreground hover:text-foreground">
+                Forgot password?
+              </Link>
+            </div>
+          }
+        >
           <PasswordInput id="password" autoComplete="current-password" autoFocus={!!defaultIdentifier} aria-invalid={!!errors.password} {...register("password")} />
-          <div className="mt-1.5 text-right">
-            <Link href="/forgot-password" className="text-[12px] text-muted-foreground hover:text-foreground">
-              Forgot password?
-            </Link>
-          </div>
         </Field>
 
         {authError && (
-          <div className="flex items-start gap-2 text-[13px] text-red-600 dark:text-red-400" role="alert">
+          <div className="flex items-start gap-2 text-sm text-danger" role="alert">
             <CircleAlert size={15} className="mt-px shrink-0" />
             {authError}
           </div>
@@ -109,7 +114,7 @@ export function LoginForm({ callbackUrl, notice, defaultIdentifier }: { callback
         </Button>
       </form>
 
-      <p className="mt-8 pt-6 border-t border-surface-border text-[13px] text-muted-foreground">
+      <p className="mt-8 pt-6 border-t border-surface-border text-sm text-muted-foreground">
         New to IFlow?{" "}
         <Link href="/signup" className="font-medium text-foreground hover:underline">
           Create a workspace for your team

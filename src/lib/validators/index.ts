@@ -1,6 +1,14 @@
 import { z } from "zod";
 import { Priority, Department, Role } from "@prisma/client";
 
+/**
+ * A record id (Prisma cuid). Server actions accept any JSON from the browser, so every
+ * id an action receives is checked: a crafted object like {"not": ""} must never reach
+ * a `where` and widen a one-row filter.
+ */
+export const idSchema = z.string().cuid("Invalid id");
+export const isId = (v: unknown): v is string => idSchema.safeParse(v).success;
+
 export const usernameSchema = z
   .string()
   .min(3, "Username must be at least 3 characters")
@@ -78,7 +86,7 @@ export const updateTicketSchema = z.object({
 export const moveTicketSchema = z.object({
   ticketId: z.string().cuid(),
   toColumnId: z.string().cuid(),
-  toOrder: z.number().int().min(0),
+  toOrder: z.number().int().min(0).max(1_000_000),
 });
 
 export const assignTicketSchema = z.object({
@@ -121,7 +129,7 @@ export const updateColumnSchema = z.object({
 
 export const reorderColumnSchema = z.object({
   columnId: z.string().cuid(),
-  toOrder: z.number().int().min(0),
+  toOrder: z.number().int().min(0).max(1_000_000),
 });
 
 // --- Comment schemas ---

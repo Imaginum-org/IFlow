@@ -80,7 +80,7 @@ export function WorkspaceSettingsForm({ org }: { org: Org }) {
           <Input type="date" value={trialEnds} onChange={(e) => setTrialEnds(e.target.value)} />
         </Field>
       </div>
-      <p className="text-[12px] text-muted-foreground">Suspended and closed workspaces can&apos;t sign in. Data is kept.</p>
+      <p className="text-xs text-muted-foreground">Suspended and closed workspaces can&apos;t sign in. Data is kept.</p>
       <Button variant="primary" loading={busy} onClick={save} className="w-full">
         Save changes
       </Button>

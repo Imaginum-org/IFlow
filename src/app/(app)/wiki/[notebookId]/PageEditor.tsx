@@ -6,10 +6,11 @@ import Collaboration from "@tiptap/extension-collaboration";
 import CollaborationCursor from "@tiptap/extension-collaboration-cursor";
 import Placeholder from "@tiptap/extension-placeholder";
 import * as Y from "yjs";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import type { CollabProvider } from "./WikiEditor";
 
 import { Trash2 } from "lucide-react";
+import { useConfirm } from "@/components/ui";
 
 interface PageEditorProps {
   pageId: string;
@@ -34,7 +35,7 @@ export default function PageEditor({
   onFocus,
   onDelete,
 }: PageEditorProps) {
-  const [showDeleteDialog, setShowDeleteDialog] = useState(false);
+  const { confirm: ask, dialog: confirmDialog } = useConfirm();
 
   const editor = useEditor({
     extensions: [
@@ -89,18 +90,18 @@ export default function PageEditor({
     }
   }, [editor, isFirst, onFocus]);
 
-  const handleDelete = () => {
+  const handleDelete = async () => {
     if (!editor) return;
     const text = editor.getText().trim();
     if (text.length > 0) {
-      setShowDeleteDialog(true);
-    } else {
-      onDelete(pageId);
+      const ok = await ask({
+        title: "Delete this page?",
+        description: "It has content. This can't be undone.",
+        confirmLabel: "Delete page",
+        danger: true,
+      });
+      if (!ok) return;
     }
-  };
-
-  const confirmDelete = () => {
-    setShowDeleteDialog(false);
     onDelete(pageId);
   };
 
@@ -110,8 +111,9 @@ export default function PageEditor({
       {!isFirst && (
         <button 
           onClick={handleDelete}
-          className="absolute top-4 right-4 p-2 text-muted-foreground hover:text-red-500 hover:bg-red-500/10 rounded-lg opacity-0 group-hover:opacity-100 transition-opacity"
-          title="Delete Page"
+          className="absolute top-4 right-4 p-2 text-muted-foreground hover:text-red-500 hover:bg-red-500/10 rounded-lg opacity-0 group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100 transition-opacity"
+          title="Delete page"
+          aria-label="Delete page"
         >
           <Trash2 size={18} />
         </button>
@@ -128,30 +130,7 @@ export default function PageEditor({
         </div>
       )}
 
-      {showDeleteDialog && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="bg-surface-elevated border border-surface-border rounded-xl shadow-2xl w-full max-w-sm p-6 animate-in fade-in zoom-in duration-200">
-            <h3 className="text-lg font-semibold text-text-primary mb-2">Delete Page?</h3>
-            <p className="text-text-secondary text-sm mb-6">
-              This page has content. Are you sure you want to delete it? This action cannot be undone.
-            </p>
-            <div className="flex justify-end gap-3">
-              <button 
-                onClick={() => setShowDeleteDialog(false)}
-                className="px-4 py-2 text-sm font-medium text-text-secondary hover:text-text-primary transition-colors"
-              >
-                Cancel
-              </button>
-              <button 
-                onClick={confirmDelete}
-                className="px-4 py-2 text-sm font-medium bg-red-500 hover:bg-red-600 text-white rounded-lg transition-colors shadow-sm"
-              >
-                Delete
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      {confirmDialog}
     </div>
   );
 }

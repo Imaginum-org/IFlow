@@ -66,7 +66,7 @@ export function QuickAddInput({ boardId, columnId, onClose }: QuickAddInputProps
           if (!title.trim()) onClose();
         }}
         placeholder="Issue title — Enter to create, Esc to cancel"
-        className="w-full bg-transparent text-[13px] text-foreground placeholder:text-muted-foreground/70 outline-none"
+        className="w-full bg-transparent text-sm text-foreground placeholder:text-tertiary outline-none"
         disabled={isSubmitting}
         aria-label="New ticket title"
       />

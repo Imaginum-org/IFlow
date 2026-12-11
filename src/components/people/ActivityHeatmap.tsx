@@ -83,7 +83,7 @@ export function ActivityHeatmap({ data }: ActivityHeatmapProps) {
           {monthLabels.map(({ label, weekIndex }, i) => (
             <span
               key={i}
-              className="text-[10px] text-muted-foreground absolute font-mono"
+              className="text-2xs text-muted-foreground absolute font-mono"
               style={{ left: `${weekIndex * (cellSize + gap)}px` }}
             >
               {label}
@@ -97,7 +97,7 @@ export function ActivityHeatmap({ data }: ActivityHeatmapProps) {
             {DAYS.map((day, i) => (
               <div
                 key={i}
-                className="text-[10px] text-muted-foreground font-mono flex items-center"
+                className="text-2xs text-muted-foreground font-mono flex items-center"
                 style={{ height: cellSize }}
               >
                 {day}
@@ -128,7 +128,7 @@ export function ActivityHeatmap({ data }: ActivityHeatmapProps) {
 
         {/* Legend */}
         <div className="flex items-center gap-1.5 mt-3 justify-end">
-          <span className="text-[10px] text-muted-foreground font-mono">Less</span>
+          <span className="text-2xs text-muted-foreground font-mono">Less</span>
           {[0, 1, 3, 5, 7].map((count) => (
             <div
               key={count}
@@ -136,7 +136,7 @@ export function ActivityHeatmap({ data }: ActivityHeatmapProps) {
               style={{ width: cellSize, height: cellSize, background: getColor(count) }}
             />
           ))}
-          <span className="text-[10px] text-muted-foreground font-mono">More</span>
+          <span className="text-2xs text-muted-foreground font-mono">More</span>
         </div>
       </div>
     </div>

@@ -104,6 +104,7 @@ export function BugsPanel({
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Segmented
+          aria-label="Filter bugs"
           value={filter}
           onChange={setFilter}
           options={[
@@ -186,16 +187,16 @@ export function BugCard({
         />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-            <p className={`text-[14px] font-medium ${resolved ? "text-muted-foreground" : "text-foreground"}`}>{bug.title}</p>
-            <span className="flex items-center gap-2 text-[12.5px] whitespace-nowrap">
-              {bug.releaseBlocking && !resolved && <span className="text-red-600 dark:text-red-400 font-medium">Release-blocking</span>}
+            <p className={`text-base font-medium ${resolved ? "text-muted-foreground" : "text-foreground"}`}>{bug.title}</p>
+            <span className="flex items-center gap-2 text-sm whitespace-nowrap">
+              {bug.releaseBlocking && !resolved && <span className="text-danger font-medium">Release-blocking</span>}
               <span className="inline-flex items-center gap-1.5 text-foreground/85">
                 <span className="w-1.5 h-1.5 rounded-full" style={{ background: BUG_STATUS_COLOR[status] }} />
                 {BUG_STATUS_LABEL[status]}
               </span>
             </span>
           </div>
-          <p className="mt-1 text-[12.5px] text-muted-foreground">
+          <p className="mt-1 text-sm text-muted-foreground">
             {bug.severity[0] + bug.severity.slice(1).toLowerCase()} · Dev: <span className="text-foreground/85">{bug.assignee?.displayName ?? "unassigned"}</span> · Reported by{" "}
             <span className="text-foreground/85">{bug.reporter.displayName}</span> · {fmtDate(bug.createdAt)}
             {bug.testCase && (
@@ -206,7 +207,7 @@ export function BugCard({
             )}
           </p>
           {onOpenItem && (bug.devWorkItem || bug.testWorkItem) && (
-            <p className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-[12.5px]">
+            <p className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-sm">
               {bug.devWorkItem && (
                 <button type="button" className="text-muted-foreground hover:text-foreground hover:underline underline-offset-2" onClick={() => onOpenItem(bug.devWorkItem!.id)}>
                   Fix in: {bug.devWorkItem.title}
@@ -221,7 +222,7 @@ export function BugCard({
           )}
 
           {expanded && (
-            <div className="mt-3 grid gap-3 sm:grid-cols-2 text-[13px] rounded-lg bg-surface-base border border-surface-border p-3">
+            <div className="mt-3 grid gap-3 sm:grid-cols-2 text-sm rounded-lg bg-surface-base border border-surface-border p-3">
               {([
                 ["Description", bug.description],
                 ["Steps to reproduce", bug.stepsToReproduce],
@@ -232,7 +233,7 @@ export function BugCard({
                 .filter(([, v]) => v)
                 .map(([k, v]) => (
                   <div key={k} className={k === "Description" || k === "Steps to reproduce" ? "sm:col-span-2" : ""}>
-                    <p className="text-[12px] text-muted-foreground">{k}</p>
+                    <p className="text-xs text-muted-foreground">{k}</p>
                     <RichText text={v} className="text-foreground/90 mt-0.5" />
                   </div>
                 ))}
@@ -245,7 +246,7 @@ export function BugCard({
           )}
 
           <div className="flex flex-wrap items-center gap-2 mt-2.5">
-            <button type="button" className="text-[12.5px] text-muted-foreground hover:text-foreground" onClick={() => setExpanded((v) => !v)}>
+            <button type="button" className="text-sm text-muted-foreground hover:text-foreground" onClick={() => setExpanded((v) => !v)}>
               {expanded ? "Hide details" : "Show details"}
             </button>
             {((isAssignee && ["OPEN", "TRIAGED", "ASSIGNED", "RETEST_FAILED", "IN_PROGRESS"].includes(status)) || (isTester && status === "READY_FOR_RETEST") || (lead && (!resolved || status === "VERIFIED"))) && (
@@ -366,7 +367,7 @@ function TriageModal({
                 </select>
               </div>
             </div>
-            <label className="flex items-center gap-2.5 text-[12.5px] cursor-pointer">
+            <label className="flex items-center gap-2.5 text-sm cursor-pointer">
               <input type="checkbox" className="accent-[hsl(var(--primary))]" checked={f.releaseBlocking} onChange={(e) => set("releaseBlocking", e.target.checked)} />
               Blocks the page from being completed
             </label>
@@ -406,14 +407,14 @@ function RetestModal({ bugId, onClose, onSaved }: { bugId: string; onClose: () =
   return (
     <Modal title="Record retest" onClose={onClose}>
       <div className="space-y-3.5">
-        <p className="text-[12.5px] text-muted-foreground">Run the failed scenario again, then record what happened.</p>
+        <p className="text-sm text-muted-foreground">Run the failed scenario again, then record what happened.</p>
         <div>
           <label className={labelCls}>Notes (required if it still fails)</label>
           <ImageTextarea minHeight={90} value={note} maxLength={2000} onValueChange={(v) => setNote(v)} />
         </div>
         <div className="flex justify-end gap-2">
           <button className={btnGhost} onClick={onClose}>Cancel</button>
-          <button className="inline-flex items-center px-4 py-2 rounded-xl border border-red-500/30 bg-red-500/10 text-red-500 text-[13px] font-semibold disabled:opacity-50" disabled={busy} onClick={() => send(false)}>
+          <button className="inline-flex items-center px-4 py-2 rounded-xl border border-red-500/30 bg-red-500/10 text-red-500 text-sm font-semibold disabled:opacity-50" disabled={busy} onClick={() => send(false)}>
             Still fails
           </button>
           <button className={btnPrimary} disabled={busy} onClick={() => send(true)}>Passes — verify</button>
@@ -483,7 +484,7 @@ export function CreateBugModal({
   return (
     <Modal title={testCase ? "File bug from failed test" : "Report a bug"} onClose={onClose} wide>
       <form onSubmit={submit} className="space-y-3.5">
-        <div className="flex items-center gap-2 text-[12px] text-muted-foreground">
+        <div className="flex items-center gap-2 text-xs text-muted-foreground">
           <Bug size={14} /> {testCase ? <>Linked to test case <b className="text-foreground/80">{testCase.title}</b></> : "Standalone bug on this page"}
         </div>
         <div>

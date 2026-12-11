@@ -65,7 +65,7 @@ export function CreateBoardModal({ projectId, users, onClose }: CreateBoardModal
       }
     >
       <form id="create-board-form" onSubmit={handleSubmit} className="space-y-4">
-        {error && <div className="text-[13px] text-red-500 px-3 py-2.5 bg-red-500/10 border border-red-500/20 rounded-xl">{error}</div>}
+        {error && <div className="text-sm text-red-500 px-3 py-2.5 bg-red-500/10 border border-red-500/20 rounded-xl">{error}</div>}
 
         <Field label="Name">
           <Input name="name" required autoFocus placeholder="e.g. Frontend Team" />
@@ -85,15 +85,15 @@ export function CreateBoardModal({ projectId, users, onClose }: CreateBoardModal
         </Field>
 
         <div>
-          <label className="flex items-center gap-1.5 text-[12px] font-semibold text-foreground/80 mb-1">
+          <label className="flex items-center gap-1.5 text-xs font-semibold text-foreground/80 mb-1">
             <Users size={13} /> Who can see it
           </label>
-          <p className="text-[12px] text-muted-foreground mb-2">Select members with access. Admins always have access.</p>
+          <p className="text-xs text-muted-foreground mb-2">Select members with access. Admins always have access.</p>
           <div className="grid grid-cols-2 gap-2">
             {users.map((u) => (
               <label
                 key={u.id}
-                className={`flex items-center gap-2 text-[13px] px-3 h-9 rounded-xl border cursor-pointer transition-colors ${
+                className={`flex items-center gap-2 text-sm px-3 h-9 rounded-xl border cursor-pointer transition-colors ${
                   selectedUsers.has(u.id) ? "border-primary/50 bg-primary/5 text-foreground" : "border-surface-border bg-surface-base text-foreground/90 hover:border-muted-foreground/40"
                 }`}
               >

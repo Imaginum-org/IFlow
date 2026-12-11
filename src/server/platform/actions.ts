@@ -6,7 +6,7 @@ import { z } from "zod";
 import { Prisma } from "@prisma/client";
 import { basePrisma } from "@/lib/db/base";
 import { revalidateOrgCaches } from "@/lib/cached";
-import { appUrl } from "@/lib/app-url";
+import { APP_URL_UNAVAILABLE, appUrlOrNull } from "@/lib/app-url";
 import { DAY, newToken } from "@/lib/tokens";
 import { emailSchema } from "@/lib/validators";
 import { emailConfigured, sendEmail } from "@/lib/email/send";
@@ -38,6 +38,8 @@ export async function createWorkspace(input: z.input<typeof createSchema>): Prom
   const taken = await basePrisma.user.findUnique({ where: { email: adminEmail }, select: { id: true } });
   if (taken) return { success: false, error: "That email already has an IFlow account (one workspace per account in v1)." };
 
+  const base = await appUrlOrNull();
+  if (!base) return { success: false, error: APP_URL_UNAVAILABLE };
   const slug = await uniqueOrgSlug(name);
   const { token, hash } = newToken();
   const org = await basePrisma.$transaction(async (tx) => {
@@ -61,7 +63,7 @@ export async function createWorkspace(input: z.input<typeof createSchema>): Prom
     return org;
   });
 
-  const inviteLink = `${await appUrl()}/invite/${token}`;
+  const inviteLink = `${base}/invite/${token}`;
   const emailed = emailConfigured();
   if (emailed) after(() => sendEmail(inviteMessage({ to: adminEmail, inviterName: "The IFlow team", orgName: name, url: inviteLink })));
   revalidatePath("/platform");
@@ -110,6 +112,8 @@ export async function createAdminInvite(input: { orgId: string; email: string })
   if (!email.success) return { success: false, error: "Enter a valid email" };
   const org = await basePrisma.organization.findUnique({ where: { id: input.orgId }, select: { id: true, name: true } });
   if (!org) return { success: false, error: "Workspace not found" };
+  const base = await appUrlOrNull();
+  if (!base) return { success: false, error: APP_URL_UNAVAILABLE };
   if (await basePrisma.user.findUnique({ where: { email: email.data }, select: { id: true } })) {
     return { success: false, error: "That email already has an IFlow account." };
   }
@@ -121,7 +125,7 @@ export async function createAdminInvite(input: { orgId: string; email: string })
     }),
     basePrisma.auditLog.create({ data: { organizationId: org.id, actorId: null, action: "member.invited_by_staff", meta: { staffUserId: session.user.id, email: email.data } } }),
   ]);
-  const link = `${await appUrl()}/invite/${token}`;
+  const link = `${base}/invite/${token}`;
   const emailed = emailConfigured();
   if (emailed) after(() => sendEmail(inviteMessage({ to: email.data, inviterName: "The IFlow team", orgName: org.name, url: link })));
   revalidatePath(`/platform/orgs/${org.id}`);

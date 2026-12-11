@@ -28,6 +28,7 @@ export function DepartmentTag({ department, className = "" }: DepartmentTagProps
 import { ArrowDown, ArrowUp } from "lucide-react";
 
 import { PriorityIcon } from "./StatusGlyphs";
+import { avatarTextColor } from "./avatar-text";
 
 interface PriorityChipProps {
   priority: Priority;
@@ -44,7 +45,7 @@ const PRIORITY_CONFIG: Record<Priority, { color: string; bg: string; label: stri
 export function PriorityChip({ priority, className = "" }: PriorityChipProps) {
   const config = PRIORITY_CONFIG[priority];
   return (
-    <span className={`inline-flex items-center gap-1.5 text-[12.5px] text-foreground/85 ${className}`}>
+    <span className={`inline-flex items-center gap-1.5 text-sm text-foreground/85 ${className}`}>
       <PriorityIcon priority={priority} size={13} />
       {config.label}
     </span>
@@ -61,9 +62,9 @@ interface AvatarProps {
 
 export function Avatar({ displayName, avatarColor, size = "md", className = "", isOnline }: AvatarProps) {
   const sizeClasses = {
-    sm: "w-6 h-6 text-[10px]",
-    md: "w-8 h-8 text-[12px]",
-    lg: "w-10 h-10 text-[14px]",
+    sm: "w-6 h-6 text-2xs",
+    md: "w-8 h-8 text-xs",
+    lg: "w-10 h-10 text-base",
     xl: "w-full h-full text-[32px]",
   };
 
@@ -71,7 +72,7 @@ export function Avatar({ displayName, avatarColor, size = "md", className = "", 
     <div className="relative group">
       <div
         className={`rounded-full flex items-center justify-center text-white font-semibold flex-shrink-0 ${sizeClasses[size]} ${className}`}
-        style={{ background: avatarColor }}
+        style={{ background: avatarColor, color: avatarTextColor(avatarColor) }}
         title={displayName}
       >
         {displayName.charAt(0).toUpperCase()}
@@ -97,38 +98,8 @@ export function EmptyState({ message, description }: EmptyStateProps) {
   );
 }
 
-interface RelativeTimeProps {
-  date: Date | string;
-  className?: string;
-}
-
-export function RelativeTime({ date, className = "" }: RelativeTimeProps) {
-  const d = typeof date === "string" ? new Date(date) : date;
-  const now = new Date();
-  const diffMs = now.getTime() - d.getTime();
-  const diffSecs = Math.floor(diffMs / 1000);
-  const diffMins = Math.floor(diffSecs / 60);
-  const diffHours = Math.floor(diffMins / 60);
-  const diffDays = Math.floor(diffHours / 24);
-
-  let label: string;
-  if (diffSecs < 60) label = "just now";
-  else if (diffMins < 60) label = `${diffMins}m ago`;
-  else if (diffHours < 24) label = `${diffHours}h ago`;
-  else if (diffDays === 1) label = "yesterday";
-  else if (diffDays < 7) label = `${diffDays}d ago`;
-  else label = d.toLocaleDateString();
-
-  return (
-    <time
-      dateTime={d.toISOString()}
-      className={`font-mono text-xs text-muted-foreground ${className}`}
-      title={d.toLocaleString()}
-    >
-      {label}
-    </time>
-  );
-}
+// Client component: its text depends on the clock (see ./clock).
+export { RelativeTime } from "./RelativeTime";
 
 export * from "./Sidebar";
 export * from "./TopNav";

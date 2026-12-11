@@ -7,7 +7,7 @@ import { HocuspocusProvider } from "@hocuspocus/provider";
 import { updateNotebookContent } from "@/server/actions/wiki.actions";
 import Toolbar from "./Toolbar";
 import PageEditor from "./PageEditor";
-import { Plus } from "lucide-react";
+import { Plus, RotateCw } from "lucide-react";
 import { type Editor } from "@tiptap/react";
 
 interface WikiEditorProps {
@@ -37,6 +37,13 @@ export default function WikiEditor({
 }: WikiEditorProps) {
   const [status, setStatus] = useState<"connecting" | "connected" | "disconnected" | "offline">(realtimeUrl ? "connecting" : "offline");
   const saveTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  // Save pipeline (FE-12): one request at a time; edits made while saving trigger another
+  // save; failures keep the edits dirty and offer a retry.
+  const [saveState, setSaveState] = useState<"saved" | "pending" | "saving" | "error">("saved");
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const dirtyRef = useRef(false);
+  const inFlightRef = useRef(false);
+  const mountedRef = useRef(true);
 
   const [setup, setSetup] = useState<{ doc: Y.Doc; provider: CollabProvider } | null>(null);
   // Editors are created only after the first sync, so they start from the shared state, not a blank one.
@@ -79,6 +86,77 @@ export default function WikiEditor({
 
   const [initialHtmlArray, setInitialHtmlArray] = useState<Record<string, string>>(() => parseInitialContent(initialContent));
   const latestHtmlRef = useRef<Record<string, string>>(initialHtmlArray);
+
+  const setSave = (state: "saved" | "pending" | "saving" | "error", error: string | null = null) => {
+    if (!mountedRef.current) return;
+    setSaveState(state);
+    setSaveError(error);
+  };
+
+  /** Write the latest HTML now. Safe to call any time; coalesces with an in-flight save. */
+  const saveNow = useCallback(async (): Promise<void> => {
+    if (saveTimeoutRef.current) {
+      clearTimeout(saveTimeoutRef.current);
+      saveTimeoutRef.current = null;
+    }
+    if (!dirtyRef.current) return;
+    if (inFlightRef.current) return; // the running save re-checks dirtyRef when it finishes
+    inFlightRef.current = true;
+    dirtyRef.current = false;
+    setSave("saving");
+    let failed: string | null = null;
+    try {
+      const r = await updateNotebookContent(notebookId, JSON.stringify(latestHtmlRef.current), { live: !!realtimeUrl });
+      if (!r.success) failed = r.error || "Couldn't save.";
+    } catch {
+      failed = "You're offline or the server didn't answer.";
+    }
+    inFlightRef.current = false;
+    if (failed) {
+      dirtyRef.current = true;
+      setSave("error", failed);
+      return;
+    }
+    if (dirtyRef.current) {
+      // Edited while the request was running: save again.
+      void saveNow();
+    } else {
+      setSave("saved");
+    }
+  }, [notebookId, realtimeUrl]);
+
+  const saveNowRef = useRef(saveNow);
+  saveNowRef.current = saveNow;
+
+  // Flush when the tab is hidden or the page is being left, and warn before unloading with
+  // unsaved edits (a request started during unload may not complete).
+  useEffect(() => {
+    mountedRef.current = true;
+    const flush = () => {
+      if (dirtyRef.current) void saveNowRef.current();
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") flush();
+    };
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      if (dirtyRef.current || inFlightRef.current) {
+        flush();
+        e.preventDefault();
+        e.returnValue = "";
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("pagehide", flush);
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("pagehide", flush);
+      window.removeEventListener("beforeunload", onBeforeUnload);
+      // Unmount (client-side navigation): send what's pending; the request outlives the component.
+      mountedRef.current = false;
+      flush();
+    };
+  }, []);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -141,12 +219,8 @@ export default function WikiEditor({
     setSetup({ doc, provider });
 
     return () => {
-      // Flush any pending debounced save so navigating away never loses edits
-      if (saveTimeoutRef.current) {
-        clearTimeout(saveTimeoutRef.current);
-        saveTimeoutRef.current = null;
-        updateNotebookContent(notebookId, JSON.stringify(latestHtmlRef.current), { live: !!realtimeUrl }).catch(() => {});
-      }
+      // Switching notebooks: send pending edits for this one before tearing down.
+      if (dirtyRef.current) void saveNowRef.current();
       metadata.unobserve(syncPageIds);
       provider.destroy();
       doc.destroy();
@@ -159,13 +233,11 @@ export default function WikiEditor({
       [pageId]: html
     };
 
+    dirtyRef.current = true;
+    if (!inFlightRef.current) setSaveState((s) => (s === "error" ? s : "pending"));
     if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
-    saveTimeoutRef.current = setTimeout(() => {
-      updateNotebookContent(notebookId, JSON.stringify(latestHtmlRef.current), { live: !!realtimeUrl }).catch((err) => {
-        console.error("Wiki autosave failed:", err);
-      });
-    }, 2000);
-  }, [notebookId, realtimeUrl]);
+    saveTimeoutRef.current = setTimeout(() => void saveNowRef.current(), 2000);
+  }, []);
 
   const handleAddPage = () => {
     if (!setup || pageIds.length >= 5) return;
@@ -194,7 +266,8 @@ export default function WikiEditor({
     delete updatedHtml[pageId];
     latestHtmlRef.current = updatedHtml;
 
-    updateNotebookContent(notebookId, JSON.stringify(updatedHtml), { live: !!realtimeUrl }).catch(() => {});
+    dirtyRef.current = true;
+    void saveNow();
   };
 
   return (
@@ -245,18 +318,58 @@ export default function WikiEditor({
         </div>
       </div>
       
-      {/* Collaboration Status Bar */}
-      <div className="absolute bottom-4 right-6 flex items-center gap-2 text-xs font-medium px-3 py-1.5 rounded-full bg-surface-elevated border border-surface-border shadow-sm">
-        <div className={`w-2 h-2 rounded-full ${
-          status === "connected" ? "bg-emerald-500 animate-pulse" :
-          status === "connecting" ? "bg-amber-500 animate-pulse" :
-          status === "offline" ? "bg-muted-foreground" : "bg-red-500"
-        }`} />
-        <span className="text-muted-foreground">
-          {status === "offline" ? "Saved automatically · live editing off" : status === "connected" ? "Live" : status === "connecting" ? "Connecting…" : "Reconnecting…"}
-        </span>
+      {/* Save + collaboration status */}
+      <div
+        className="absolute bottom-4 right-6 flex items-center gap-2 text-xs font-medium px-3 py-1.5 rounded-full bg-surface-elevated border border-surface-border shadow-sm"
+        role="status"
+        aria-live="polite"
+      >
+        {saveState === "error" ? (
+          <>
+            <span className="w-2 h-2 rounded-full bg-red-500" aria-hidden="true" />
+            <span className="text-danger" title={saveError ?? undefined}>
+              Not saved
+            </span>
+            <button
+              onClick={() => void saveNow()}
+              className="inline-flex items-center gap-1 text-foreground hover:underline focus-visible:outline-none focus-visible:shadow-focus rounded"
+            >
+              <RotateCw size={11} aria-hidden="true" /> Retry
+            </button>
+          </>
+        ) : (
+          <>
+            <span
+              aria-hidden="true"
+              className={`w-2 h-2 rounded-full ${
+                saveState !== "saved"
+                  ? "bg-amber-500"
+                  : status === "connected"
+                    ? "bg-emerald-500"
+                    : status === "connecting"
+                      ? "bg-amber-500"
+                      : status === "offline"
+                        ? "bg-muted-foreground"
+                        : "bg-red-500"
+              }`}
+            />
+            <span className="text-muted-foreground">
+              {saveState === "saving"
+                ? "Saving…"
+                : saveState === "pending"
+                  ? "Unsaved changes"
+                  : status === "offline"
+                    ? "Saved · live editing off"
+                    : status === "connected"
+                      ? "Saved · Live"
+                      : status === "connecting"
+                        ? "Saved · Connecting…"
+                        : "Saved · Reconnecting…"}
+            </span>
+          </>
+        )}
       </div>
-      
+
       {/* CSS for Cursors */}
       <style dangerouslySetInnerHTML={{__html: `
         .collaboration-cursor__caret {

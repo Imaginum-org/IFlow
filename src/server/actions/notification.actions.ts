@@ -2,6 +2,8 @@
 
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { isId } from "@/lib/validators";
+import { log, logId } from "@/lib/log";
 
 type Result<T> = { success: true; data: T } | { success: false; error: string };
 
@@ -65,7 +67,7 @@ export async function getNotifications(input?: {
   } catch (error) {
     // Table may not exist until the additive migration is applied — fail soft
     // so the navbar never breaks for the team.
-    console.error("getNotifications error:", error);
+    log.error("notification.list_failed", { error });
     return { success: true, data: { items: [], unreadCount: 0 } };
   }
 }
@@ -76,6 +78,7 @@ export async function markNotificationRead(input: {
   try {
     const session = await auth();
     if (!session?.user?.id) return { success: false, error: "Unauthorized" };
+    if (!isId(input?.notificationId)) return { success: false, error: "Notification not found" };
 
     await prisma.notification.updateMany({
       where: { id: input.notificationId, userId: session.user.id },
@@ -83,7 +86,7 @@ export async function markNotificationRead(input: {
     });
     return { success: true, data: undefined };
   } catch (error) {
-    console.error("markNotificationRead error:", error);
+    log.error("notification.mark_read_failed", { error, notificationId: logId(input?.notificationId) });
     return { success: false, error: "Failed to mark notification" };
   }
 }
@@ -99,7 +102,7 @@ export async function markAllNotificationsRead(): Promise<Result<void>> {
     });
     return { success: true, data: undefined };
   } catch (error) {
-    console.error("markAllNotificationsRead error:", error);
+    log.error("notification.mark_all_read_failed", { error });
     return { success: false, error: "Failed to mark notifications" };
   }
 }

@@ -10,7 +10,7 @@ import { emailSchema, resetPasswordWithTokenSchema, signupSchema } from "@/lib/v
 import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { DAY, HOUR, hashToken, newToken } from "@/lib/tokens";
 import { usernameFromEmail } from "@/lib/slug";
-import { appUrl } from "@/lib/app-url";
+import { APP_URL_UNAVAILABLE, appUrlOrNull } from "@/lib/app-url";
 import { sendEmail } from "@/lib/email/send";
 import { resetPasswordMessage, verifyEmailMessage } from "@/lib/email/templates";
 import { signupsOpen, TRIAL_DAYS } from "@/lib/signup-mode";
@@ -47,6 +47,10 @@ export async function signupAction(input: unknown): Promise<AccountResult> {
 
   const taken = await basePrisma.user.findUnique({ where: { email }, select: { id: true } });
   if (taken) return { ok: false, field: "email", error: "An account with this email already exists. Sign in instead." };
+
+  // Checked before anything is created: the welcome email needs a trustworthy link base.
+  const base = await appUrlOrNull();
+  if (!base) return { ok: false, error: APP_URL_UNAVAILABLE };
 
   const [passwordHash, slug, username] = await Promise.all([
     bcrypt.hash(password, BCRYPT_COST),
@@ -92,7 +96,6 @@ export async function signupAction(input: unknown): Promise<AccountResult> {
     throw e;
   }
 
-  const base = await appUrl();
   const token = await issueVerifyToken(userId, email);
   after(() => sendEmail(verifyEmailMessage({ to: email, name: displayName, url: `${base}/verify-email?token=${token}`, welcomeOrg: companyName })));
   return { ok: true };
@@ -114,7 +117,8 @@ export async function requestPasswordReset(input: { email: string }): Promise<Ac
   const [perIp, perEmail] = await Promise.all([rateLimit(`reset:ip:${ip}`, 10, HOUR), rateLimit(`reset:email:${email}`, 3, HOUR)]);
   if (!perIp.ok || !perEmail.ok) return { ok: true };
 
-  const base = await appUrl();
+  const base = await appUrlOrNull();
+  if (!base) return { ok: false, error: APP_URL_UNAVAILABLE };
   // The lookup and send happen after the response, so timing doesn't reveal whether the account exists.
   after(async () => {
     const user = await basePrisma.user.findUnique({
@@ -214,6 +218,8 @@ export async function updateOwnEmail(input: { email: string; currentPassword: st
   if (!parsed.success) return { ok: false, field: "email", error: "Enter a valid email address" };
   const email = parsed.data;
   const currentPassword = typeof input?.currentPassword === "string" ? input.currentPassword : "";
+  const base = await appUrlOrNull();
+  if (!base) return { ok: false, error: APP_URL_UNAVAILABLE };
   if (!currentPassword || currentPassword.length > 200) return { ok: false, field: "currentPassword", error: "Enter your current password" };
 
   if (!(await rateLimit(`email-change:user:${session.user.id}`, 5, HOUR)).ok) return { ok: false, error: "Too many attempts. Try again in an hour." };
@@ -238,7 +244,6 @@ export async function updateOwnEmail(input: { email: string; currentPassword: st
   await basePrisma.authToken.updateMany({ where: { userId: session.user.id, usedAt: null }, data: { usedAt: new Date() } });
   invalidateProfile(session.user.id);
 
-  const base = await appUrl();
   const token = await issueVerifyToken(session.user.id, email);
   after(() => sendEmail(verifyEmailMessage({ to: email, name: user.displayName, url: `${base}/verify-email?token=${token}` })));
   return { ok: true };
@@ -257,7 +262,8 @@ export async function sendVerificationEmail(): Promise<AccountResult> {
   if (!user?.email) return { ok: false, error: "Add an email address on your profile first." };
   if (user.emailVerifiedAt) return { ok: true };
 
-  const base = await appUrl();
+  const base = await appUrlOrNull();
+  if (!base) return { ok: false, error: APP_URL_UNAVAILABLE };
   const token = await issueVerifyToken(session.user.id, user.email);
   const to = user.email;
   after(() => sendEmail(verifyEmailMessage({ to, name: user.displayName, url: `${base}/verify-email?token=${token}` })));

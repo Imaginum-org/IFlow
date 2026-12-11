@@ -4,7 +4,7 @@ import { ImageTextarea, RichText } from "@/components/shared/ImageAttachments";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Bug, ChevronDown, ChevronRight, Pencil, Plus, Trash2 } from "lucide-react";
-import { Button } from "@/components/ui";
+import { Button, useConfirm } from "@/components/ui";
 import {
   TEST_RESULT_COLOR,
   TEST_RESULT_LABEL,
@@ -100,6 +100,7 @@ export function TestCasesPanel({
   const [editing, setEditing] = useState<TestCaseRow | null>(null);
   const [bugFor, setBugFor] = useState<TestCaseRow | null>(null);
   const [open, setOpen] = useState<Record<string, boolean>>({});
+  const { confirm: ask, dialog: confirmDialog } = useConfirm();
 
   const counts = cases.reduce(
     (a, c) => ({ ...a, [c.result]: (a[c.result as TestResult] ?? 0) + 1 }),
@@ -111,9 +112,10 @@ export function TestCasesPanel({
 
   return (
     <div className="space-y-4">
+      {confirmDialog}
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-[220px] flex-1 max-w-md">
-          <p className="text-[12.5px] text-muted-foreground tabular-nums">
+          <p className="text-sm text-muted-foreground tabular-nums">
             {total === 0
               ? "No test cases yet"
               : order
@@ -152,15 +154,15 @@ export function TestCasesPanel({
                   aria-expanded={!!isOpen}
                 >
                   <ResultIcon result={result} />
-                  <span className="flex-1 min-w-0 text-[13.5px] text-foreground truncate">{c.title}</span>
-                  {!c.isMandatory && <span className="text-[11px] text-muted-foreground border border-surface-border rounded px-1.5 h-5 inline-flex items-center">Optional</span>}
+                  <span className="flex-1 min-w-0 text-base text-foreground truncate">{c.title}</span>
+                  {!c.isMandatory && <span className="text-2xs text-muted-foreground border border-surface-border rounded px-1.5 h-5 inline-flex items-center">Optional</span>}
                   {openBugCaseIds.has(c.id) && <Bug size={13} className="text-orange-500 shrink-0" aria-label="Open bug" />}
-                  <span className="hidden sm:block w-16 text-right text-[12.5px] text-muted-foreground">{TEST_RESULT_LABEL[result]}</span>
+                  <span className="hidden sm:block w-16 text-right text-sm text-muted-foreground">{TEST_RESULT_LABEL[result]}</span>
                   <ChevronDown size={14} className={`text-muted-foreground shrink-0 transition-transform ${isOpen ? "rotate-180" : ""}`} />
                 </button>
                 {isOpen && (
                   <div className="px-4 pb-4 pt-1 space-y-4">
-                    <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2 text-[13px]">
+                    <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2 text-sm">
                       {([
                         ["Preconditions", c.preconditions],
                         ["Steps", c.steps],
@@ -170,13 +172,13 @@ export function TestCasesPanel({
                         .filter(([, v]) => v)
                         .map(([k, v]) => (
                           <div key={k}>
-                            <dt className="text-[12px] text-muted-foreground">{k}</dt>
+                            <dt className="text-xs text-muted-foreground">{k}</dt>
                             <dd className="text-foreground/90 mt-0.5"><RichText text={v} /></dd>
                           </div>
                         ))}
                     </dl>
                     {(c.environment || c.buildVersion || c.testedAt || c.evidenceUrl) && (
-                      <p className="text-[12.5px] text-muted-foreground">
+                      <p className="text-sm text-muted-foreground">
                         {[c.environment, c.buildVersion && `build ${c.buildVersion}`, c.testedAt && `tested ${fmtDateTime(c.testedAt)}`].filter(Boolean).join(" · ")}
                         {c.evidenceUrl && (
                           <>
@@ -195,7 +197,7 @@ export function TestCasesPanel({
                         {isTester &&
                           result === "FAIL" &&
                           (openBugCaseIds.has(c.id) ? (
-                            <span className="text-[12.5px] text-orange-600 dark:text-orange-400 inline-flex items-center gap-1.5">
+                            <span className="text-sm text-warning inline-flex items-center gap-1.5">
                               <Bug size={13} /> A bug is open for this failure
                             </span>
                           ) : (
@@ -213,7 +215,7 @@ export function TestCasesPanel({
                               variant="ghost"
                               aria-label="Remove test case"
                               onClick={async () => {
-                                if (!confirm("Remove this test case?")) return;
+                                if (!(await ask({ title: "Remove this test case?", confirmLabel: "Remove test case", danger: true }))) return;
                                 const r = await deleteTestCase({ testCaseId: c.id });
                                 if (!r.success) return toast.error(r.error);
                                 onChanged();
@@ -329,7 +331,7 @@ function TestCaseForm({
           <label className={labelCls}>Expected result</label>
           <ImageTextarea minHeight={52} value={f.expected} maxLength={2000} onValueChange={(v) => set("expected", v)} />
         </div>
-        <label className="flex items-center gap-2.5 text-[12.5px] cursor-pointer">
+        <label className="flex items-center gap-2.5 text-sm cursor-pointer">
           <input type="checkbox" className="accent-[hsl(var(--primary))]" checked={f.isMandatory} onChange={(e) => set("isMandatory", e.target.checked)} />
           Mandatory — must pass before the testing item can be approved
         </label>
@@ -387,7 +389,7 @@ function RecordResult({ testCase, onChanged }: { testCase: TestCaseRow; onChange
                     type="button"
                     key={r}
                     onClick={() => set("result", r)}
-                    className="px-2 py-2 rounded-xl text-[12px] font-semibold border transition-colors"
+                    className="px-2 py-2 rounded-xl text-xs font-semibold border transition-colors"
                     style={
                       f.result === r
                         ? { color: "#fff", background: TEST_RESULT_COLOR[r], borderColor: TEST_RESULT_COLOR[r] }
@@ -400,7 +402,7 @@ function RecordResult({ testCase, onChanged }: { testCase: TestCaseRow; onChange
               </div>
             </div>
             {testCase.expected && (
-              <p className="text-[12px] text-muted-foreground">
+              <p className="text-xs text-muted-foreground">
                 <b>Expected:</b> {testCase.expected}
               </p>
             )}

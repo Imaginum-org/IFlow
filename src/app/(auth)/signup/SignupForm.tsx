@@ -48,8 +48,8 @@ export function SignupForm({ trialDays }: { trialDays: number }) {
 
   return (
     <div>
-      <h1 className="text-[24px] font-semibold tracking-[-0.02em]">Create your team&apos;s workspace</h1>
-      <p className="text-[14px] text-muted-foreground mt-1.5">
+      <h1 className="text-4xl font-semibold tracking-[-0.02em]">Create your team&apos;s workspace</h1>
+      <p className="text-base text-muted-foreground mt-1.5">
         Free for {trialDays} days. No card needed. You&apos;ll be the workspace admin.
       </p>
 
@@ -76,7 +76,7 @@ export function SignupForm({ trialDays }: { trialDays: number }) {
         </Field>
 
         {error && (
-          <div className="flex items-start gap-2 text-[13px] text-red-600 dark:text-red-400" role="alert">
+          <div className="flex items-start gap-2 text-sm text-danger" role="alert">
             <CircleAlert size={15} className="mt-px shrink-0" />
             {error}
           </div>
@@ -92,7 +92,7 @@ export function SignupForm({ trialDays }: { trialDays: number }) {
             </>
           )}
         </Button>
-        <p className="text-[12px] text-muted-foreground leading-relaxed">
+        <p className="text-xs text-muted-foreground leading-relaxed">
           By creating a workspace you agree to the{" "}
           <Link href="/terms" className="underline hover:text-foreground">
             Terms
@@ -105,7 +105,7 @@ export function SignupForm({ trialDays }: { trialDays: number }) {
         </p>
       </form>
 
-      <p className="mt-8 pt-6 border-t border-surface-border text-[13px] text-muted-foreground">
+      <p className="mt-8 pt-6 border-t border-surface-border text-sm text-muted-foreground">
         Already using IFlow?{" "}
         <Link href="/login" className="font-medium text-foreground hover:underline">
           Sign in

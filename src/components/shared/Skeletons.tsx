@@ -4,7 +4,7 @@
  * Every skeleton reuses the SAME outer container classes as the page it stands
  * in for (padding, max-width, grid), so nothing jumps when the real content
  * arrives. The big animated IFlow loader is reserved for the very first load
- * of the app (see AppBootLoader); in-app navigation always shows one of these.
+ * route (src/app/loading.tsx); in-app navigation always shows one of these.
  */
 
 function Bar({ className = "" }: { className?: string }) {

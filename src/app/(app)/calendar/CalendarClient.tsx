@@ -2,7 +2,8 @@
 
 import { useState, useEffect } from "react";
 import { ChevronLeft, ChevronRight, Plus, Search, Check } from "lucide-react";
-import { Input, SectionLabel, buttonStyles } from "@/components/ui";
+import { Dialog, Input, SectionLabel, buttonStyles } from "@/components/ui";
+import { seriesColor } from "@/components/ui/chart-colors";
 import Link from "next/link";
 
 interface Board {
@@ -15,6 +16,8 @@ interface Ticket {
   title: string;
   boardId: string;
   dueDate: Date | null;
+  /** From the server: the ticket's board, or My Tasks when that board is closed to you. */
+  href?: string;
 }
 
 interface CalendarClientProps {
@@ -31,18 +34,8 @@ interface CalendarClientProps {
   todayYear: number;
 }
 
-const BOARD_COLORS = [
-  "bg-blue-500/10 text-blue-500 dark:text-blue-400 border border-blue-500/20",
-  "bg-purple-500/10 text-purple-500 dark:text-purple-400 border border-purple-500/20",
-  "bg-green-500/10 text-green-500 dark:text-green-400 border border-green-500/20",
-  "bg-amber-500/10 text-amber-500 dark:text-amber-400 border border-amber-500/20",
-  "bg-pink-500/10 text-pink-500 dark:text-pink-400 border border-pink-500/20",
-  "bg-red-500/10 text-red-500 dark:text-red-400 border border-red-500/20",
-  "bg-cyan-500/10 text-cyan-500 dark:text-cyan-400 border border-cyan-500/20",
-];
-
-// Fixed palette (data colours) — index-aligned with BOARD_COLORS so the chips and the filter dots agree.
-const BOARD_HEX = ["#3B82F6", "#A855F7", "#22C55E", "#F59E0B", "#EC4899", "#EF4444", "#06B6D4"];
+/** Most chips shown in a day cell before the "+N more" button. */
+const MAX_CHIPS = 3;
 
 export default function CalendarClient({
   boards,
@@ -65,6 +58,8 @@ export default function CalendarClient({
     return initial;
   });
   const [searchQuery, setSearchQuery] = useState("");
+  // Day whose full list is open ("+N more").
+  const [openDay, setOpenDay] = useState<number | null>(null);
 
   // Keep the filter in sync if the board list changes (new board → visible)
   useEffect(() => {
@@ -91,10 +86,13 @@ export default function CalendarClient({
   
   const daysOfWeek = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
   
-  // Assign a stable color to each board based on index
-  const boardColorMap: Record<string, string> = {};
+  // Each board keeps one colour (its position in the board list); past 8 boards they share
+  // the neutral "Other" colour and are told apart by name (tooltip and the board list).
+  const boardColor: Record<string, string> = {};
+  const boardName: Record<string, string> = {};
   boards.forEach((board, index) => {
-    boardColorMap[board.id] = BOARD_COLORS[index % BOARD_COLORS.length];
+    boardColor[board.id] = seriesColor(index);
+    boardName[board.id] = board.name;
   });
   
   // Map tickets to calendar events, filtering out unchecked boards + search
@@ -108,8 +106,9 @@ export default function CalendarClient({
         id: ticket.id,
         title: ticket.title,
         date: date.getDate(),
-        color: boardColorMap[ticket.boardId] || "bg-zinc-500/10 text-zinc-600 dark:text-zinc-300 border border-zinc-500/20",
-        boardId: ticket.boardId
+        color: boardColor[ticket.boardId] ?? seriesColor(-1),
+        boardId: ticket.boardId,
+        href: ticket.href ?? `/board/${ticket.boardId}?ticket=${ticket.id}`,
       }
     });
 
@@ -134,7 +133,7 @@ export default function CalendarClient({
 
         <div>
           <div className="flex items-center justify-between mb-3">
-            <h3 className="text-[13.5px] font-semibold text-foreground">
+            <h3 className="text-base font-semibold text-foreground">
               {monthName} {year}
             </h3>
             <div className="flex gap-0.5">
@@ -146,12 +145,12 @@ export default function CalendarClient({
               </Link>
             </div>
           </div>
-          <div className="grid grid-cols-7 text-center text-[10.5px] mb-1">
+          <div className="grid grid-cols-7 text-center text-2xs mb-1">
             {["S", "M", "T", "W", "T", "F", "S"].map((d, i) => (
-              <div key={i} className="text-muted-foreground/80 font-semibold py-1">{d}</div>
+              <div key={i} className="text-tertiary font-semibold py-1">{d}</div>
             ))}
           </div>
-          <div className="grid grid-cols-7 gap-y-0.5 text-center text-[12px]">
+          <div className="grid grid-cols-7 gap-y-0.5 text-center text-xs">
             {Array.from({ length: totalCells }).map((_, i) => {
               const date = i - firstDayOfMonth + 1;
               const inMonth = date > 0 && date <= daysInMonth;
@@ -161,7 +160,7 @@ export default function CalendarClient({
                 <div
                   key={i}
                   className={`relative mx-auto w-8 h-8 flex items-center justify-center rounded-full ${
-                    isToday ? "bg-primary text-primary-foreground font-semibold" : inMonth ? "text-foreground" : "text-muted-foreground/30"
+                    isToday ? "bg-primary text-primary-foreground font-semibold" : inMonth ? "text-foreground" : "text-tertiary"
                   }`}
                 >
                   {inMonth ? date : date <= 0 ? new Date(year, month - 1, 0).getDate() + date : date - daysInMonth}
@@ -175,12 +174,12 @@ export default function CalendarClient({
         <div>
           <SectionLabel className="mb-3">Boards</SectionLabel>
           {boards.length === 0 ? (
-            <p className="text-[12.5px] text-muted-foreground">No boards yet.</p>
+            <p className="text-sm text-muted-foreground">No boards yet.</p>
           ) : (
             <div className="space-y-1">
               {boards.map((board, idx) => {
                 const isChecked = checkedBoards[board.id];
-                const hex = BOARD_HEX[idx % BOARD_HEX.length];
+                const hex = seriesColor(idx);
                 return (
                   <button
                     key={board.id}
@@ -191,10 +190,11 @@ export default function CalendarClient({
                     <span
                       className="w-4 h-4 rounded-[5px] border flex items-center justify-center transition-colors"
                       style={isChecked ? { backgroundColor: hex, borderColor: hex } : { borderColor: "hsl(var(--border))" }}
+                      aria-hidden="true"
                     >
-                      {isChecked && <Check size={11} strokeWidth={3.5} className="text-white" />}
+                      {isChecked && <Check size={11} strokeWidth={3.5} className="text-white drop-shadow-[0_0_1px_rgba(0,0,0,0.6)]" />}
                     </span>
-                    <span className={`text-[13px] truncate ${isChecked ? "text-foreground font-medium" : "text-muted-foreground"}`}>{board.name}</span>
+                    <span className={`text-sm truncate ${isChecked ? "text-foreground font-medium" : "text-muted-foreground"}`}>{board.name}</span>
                   </button>
                 );
               })}
@@ -207,14 +207,14 @@ export default function CalendarClient({
       <div className="flex-1 flex flex-col min-w-0">
         <header className="flex flex-wrap items-center gap-3 px-4 md:px-6 py-3 border-b border-surface-border shrink-0">
           <div className="flex items-center gap-2">
-            <h2 className="text-[20px] font-semibold text-foreground tracking-[-0.02em]">
+            <h2 className="text-2xl font-semibold text-foreground tracking-[-0.02em]">
               <span className="hidden sm:inline">{monthName} {year}</span>
               <span className="sm:hidden">{shortMonthName} {year}</span>
             </h2>
-            <span className="text-[12.5px] text-muted-foreground tabular-nums">· {eventsThisMonth} due</span>
+            <span className="text-sm text-muted-foreground tabular-nums">· {eventsThisMonth} due</span>
           </div>
           <div className="flex items-center gap-0.5 rounded-lg border border-surface-border bg-surface-elevated p-0.5">
-            <Link href="/calendar" className={`h-8 px-3 flex items-center text-[12.5px] font-semibold rounded-md transition-colors ${isThisMonth ? "text-muted-foreground" : "text-foreground hover:bg-surface-base"}`}>
+            <Link href="/calendar" className={`h-8 px-3 flex items-center text-sm font-semibold rounded-md transition-colors ${isThisMonth ? "text-muted-foreground" : "text-foreground hover:bg-surface-base"}`}>
               Today
             </Link>
             <span className="w-px h-4 bg-surface-border" />
@@ -231,13 +231,36 @@ export default function CalendarClient({
           </div>
         </header>
 
+        {/* Phones and tablets: the board list doubles as the colour key and the filter. */}
+        {boards.length > 0 && (
+          <div className="lg:hidden flex gap-1.5 overflow-x-auto no-scrollbar px-4 md:px-6 py-2 border-b border-surface-border" role="group" aria-label="Boards shown">
+            {boards.map((board, idx) => {
+              const on = checkedBoards[board.id];
+              return (
+                <button
+                  key={board.id}
+                  type="button"
+                  onClick={() => toggleBoard(board.id)}
+                  aria-pressed={on}
+                  className={`shrink-0 inline-flex items-center gap-1.5 h-7 px-2.5 rounded-full border text-xs transition-colors ${
+                    on ? "border-foreground/20 text-foreground bg-surface-elevated" : "border-surface-border text-muted-foreground"
+                  }`}
+                >
+                  <span className="w-2 h-2 rounded-full" style={{ background: on ? seriesColor(idx) : "transparent", boxShadow: `inset 0 0 0 1.5px ${seriesColor(idx)}` }} aria-hidden="true" />
+                  {board.name}
+                </button>
+              );
+            })}
+          </div>
+        )}
+
         <div className="flex-1 flex flex-col p-3 md:p-5 overflow-hidden">
           <div
             className="grid grid-cols-7 gap-px bg-surface-border border border-surface-border rounded-xl overflow-hidden flex-1 shadow-card"
             style={{ gridTemplateRows: `auto repeat(${gridRows}, minmax(0, 1fr))` }}
           >
             {daysOfWeek.map((day) => (
-              <div key={day} className="bg-surface-elevated py-2 text-center text-[12px] font-medium text-muted-foreground">
+              <div key={day} className="bg-surface-elevated py-2 text-center text-xs font-medium text-muted-foreground">
                 <span className="hidden md:inline">{day}</span>
                 <span className="md:hidden">{day.charAt(0)}</span>
               </div>
@@ -252,33 +275,85 @@ export default function CalendarClient({
               return (
                 <div key={i} className={`p-1 md:p-2 flex flex-col overflow-hidden transition-colors ${isCurrentMonth ? "bg-surface-base hover:bg-surface-elevated/60" : "bg-surface-base/50"}`}>
                   <span
-                    className={`w-6 h-6 md:w-7 md:h-7 mb-1 flex items-center justify-center rounded-full text-[11px] md:text-[12.5px] font-semibold ${
-                      isToday ? "bg-primary text-primary-foreground" : isCurrentMonth ? "text-foreground" : "text-muted-foreground/30"
+                    className={`w-6 h-6 md:w-7 md:h-7 mb-1 flex items-center justify-center rounded-full text-2xs md:text-sm font-semibold ${
+                      isToday ? "bg-primary text-primary-foreground" : isCurrentMonth ? "text-foreground" : "text-muted-foreground"
                     }`}
                   >
                     {isCurrentMonth ? date : date <= 0 ? new Date(year, month - 1, 0).getDate() + date : date - daysInMonth}
                   </span>
 
                   <div className="flex-1 overflow-y-auto space-y-1 custom-scrollbar min-h-0">
-                    {cellEvents.slice(0, 3).map((event) => (
-                      <Link
-                        href={`/board/${event.boardId}?ticket=${event.id}`}
-                        key={event.id}
-                        title={event.title}
-                        className={`block px-1.5 py-1 rounded-md text-[10px] md:text-[11.5px] font-semibold truncate hover:shadow-md transition-shadow ${event.color}`}
-                      >
-                        {event.title}
-                      </Link>
+                    {cellEvents.slice(0, MAX_CHIPS).map((event) => (
+                      <EventChip key={event.id} event={event} board={boardName[event.boardId]} />
                     ))}
                   </div>
 
-                  {cellEvents.length > 3 && <p className="mt-0.5 text-[10px] text-muted-foreground font-medium text-center">+{cellEvents.length - 3} more</p>}
+                  {cellEvents.length > MAX_CHIPS && (
+                    <button
+                      type="button"
+                      onClick={() => setOpenDay(date)}
+                      className="mt-0.5 w-full rounded px-1 py-0.5 text-2xs font-medium text-muted-foreground hover:text-foreground hover:bg-surface-hover transition-colors text-left md:text-center focus-visible:outline-none focus-visible:shadow-focus"
+                      aria-label={`Show all ${cellEvents.length} tasks due ${monthName} ${date}`}
+                    >
+                      +{cellEvents.length - MAX_CHIPS} more
+                    </button>
+                  )}
                 </div>
               );
             })}
           </div>
         </div>
       </div>
+
+      {openDay !== null && (
+        <Dialog
+          size="sm"
+          title={`Due ${new Date(year, month - 1, openDay).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })}`}
+          description={`${calendarEvents.filter((e) => e.date === openDay).length} tasks`}
+          onClose={() => setOpenDay(null)}
+        >
+          <ul className="space-y-1.5">
+            {calendarEvents
+              .filter((e) => e.date === openDay)
+              .map((event) => (
+                <li key={event.id}>
+                  <EventChip event={event} board={boardName[event.boardId]} large />
+                </li>
+              ))}
+          </ul>
+        </Dialog>
+      )}
     </div>
+  );
+}
+
+/**
+ * A task on the calendar. The board colour is a bar beside the text, never the text
+ * colour, so titles stay readable in every theme; the board name is in the label.
+ */
+function EventChip({
+  event,
+  board,
+  large = false,
+}: {
+  event: { id: string; title: string; boardId: string; color: string; href: string };
+  board?: string;
+  large?: boolean;
+}) {
+  return (
+    <Link
+      href={event.href}
+      title={board ? `${event.title} (${board})` : event.title}
+      aria-label={board ? `${event.title}, on ${board}` : event.title}
+      className={`group/chip flex items-stretch gap-1.5 rounded-md border border-surface-border bg-surface-elevated hover:border-foreground/25 transition-colors overflow-hidden focus-visible:outline-none focus-visible:shadow-focus ${
+        large ? "min-h-9 pr-2" : "min-h-[22px] pr-1.5"
+      }`}
+    >
+      <span className="w-[3px] shrink-0" style={{ background: event.color }} aria-hidden="true" />
+      <span className={`flex-1 min-w-0 self-center ${large ? "py-1.5" : "py-0.5"}`}>
+        <span className={`block truncate font-medium text-foreground ${large ? "text-sm" : "text-2xs md:text-xs"}`}>{event.title}</span>
+        {large && board && <span className="block truncate text-xs text-muted-foreground">{board}</span>}
+      </span>
+    </Link>
   );
 }

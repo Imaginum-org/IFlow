@@ -31,7 +31,7 @@ export function AdminInviteForm({ orgId }: { orgId: string }) {
       >
         Create admin invite
       </Button>
-      {link && <Input readOnly value={link} className="font-mono text-[11.5px]" />}
+      {link && <Input readOnly value={link} className="font-mono text-xs" />}
     </Card>
   );
 }

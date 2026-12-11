@@ -1,8 +1,9 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { Server, ExternalLink, Loader2 } from "lucide-react";
 import Link from "next/link";
+import { useVisibleInterval } from "./use-visible-interval";
 import { getDeploymentStatuses, DeploymentHealth } from "@/server/actions/deployments.actions";
 
 export function DeploymentDashboardWidget() {
@@ -20,11 +21,8 @@ export function DeploymentDashboardWidget() {
     setLoading(false);
   };
 
-  useEffect(() => {
-    fetchHealth();
-    const interval = setInterval(fetchHealth, 30000);
-    return () => clearInterval(interval);
-  }, []);
+  // Staff-only widget; polls every 30 s, and not at all while the tab is hidden.
+  useVisibleInterval(fetchHealth, 30_000);
 
   const formatTimeAgo = (dateString: string) => {
     const diff = Date.now() - new Date(dateString).getTime();
@@ -36,10 +34,10 @@ export function DeploymentDashboardWidget() {
 
   const getStatusColor = (status?: string) => {
     switch (status) {
-      case 'READY': return 'bg-emerald-500 text-emerald-500';
-      case 'BUILDING': return 'bg-orange-500 text-orange-500';
-      case 'ERROR': return 'bg-red-500 text-red-500';
-      default: return 'bg-zinc-500 text-zinc-500';
+      case 'READY': return 'bg-emerald-500 text-success';
+      case 'BUILDING': return 'bg-orange-500 text-warning';
+      case 'ERROR': return 'bg-red-500 text-danger';
+      default: return 'bg-zinc-500 text-muted-foreground';
     }
   };
 
@@ -55,12 +53,12 @@ export function DeploymentDashboardWidget() {
   return (
     <div className="surface-card flex flex-col h-[380px] lg:h-auto overflow-hidden">
       <div className="flex items-center justify-between px-4 min-h-12 border-b border-surface-border">
-        <h2 className="text-[13px] font-semibold text-foreground">System health</h2>
+        <h2 className="text-sm font-semibold text-foreground">System health</h2>
         {loading && <Loader2 size={16} className="animate-spin text-muted-foreground" />}
       </div>
       
       {!health?.configured && (
-        <div className="bg-orange-500/10 border border-orange-500/20 text-orange-500 text-[12px] p-3 rounded-lg m-4 mb-0">
+        <div className="bg-orange-500/10 border border-orange-500/20 text-warning text-xs p-3 rounded-lg m-4 mb-0">
           <strong>Demo Mode:</strong> Add VERCEL_TOKEN and RAILWAY_TOKEN to .env
         </div>
       )}
@@ -74,23 +72,23 @@ export function DeploymentDashboardWidget() {
                 <Server size={16} />
               </div>
               <div>
-                <h3 className="text-[13px] font-semibold text-foreground">Frontend</h3>
-                <p className="text-[11px] text-muted-foreground">Vercel Edge</p>
+                <h3 className="text-sm font-semibold text-foreground">Frontend</h3>
+                <p className="text-2xs text-muted-foreground">Vercel Edge</p>
               </div>
             </div>
             <div className="flex flex-col items-end">
-              <span className={`text-[12px] font-medium ${getStatusColor(health?.frontend?.status).split(' ')[1]}`}>
+              <span className={`text-xs font-medium ${getStatusColor(health?.frontend?.status).split(' ')[1]}`}>
                 {getStatusText(health?.frontend?.status)}
               </span>
-              <span className="text-[11px] font-medium text-muted-foreground">
+              <span className="text-2xs font-medium text-muted-foreground">
                 {health?.frontend ? formatTimeAgo(health.frontend.createdAt) : ''}
               </span>
             </div>
           </div>
           <div className="bg-surface-base rounded-md px-3 py-2.5">
-            <p className="text-[12px] font-medium text-foreground line-clamp-1 mb-1">{health?.frontend?.commitMessage}</p>
+            <p className="text-xs font-medium text-foreground line-clamp-1 mb-1">{health?.frontend?.commitMessage}</p>
             <div className="flex items-center justify-between">
-              <span className="text-[11px] text-muted-foreground">by {health?.frontend?.authorName}</span>
+              <span className="text-2xs text-muted-foreground">by {health?.frontend?.authorName}</span>
             </div>
           </div>
         </div>
@@ -103,29 +101,29 @@ export function DeploymentDashboardWidget() {
                 <Server size={16} />
               </div>
               <div>
-                <h3 className="text-[13px] font-semibold text-foreground">Backend</h3>
-                <p className="text-[11px] text-muted-foreground">Railway Container</p>
+                <h3 className="text-sm font-semibold text-foreground">Backend</h3>
+                <p className="text-2xs text-muted-foreground">Railway Container</p>
               </div>
             </div>
             <div className="flex flex-col items-end">
-              <span className={`text-[12px] font-medium ${getStatusColor(health?.backend?.status).split(' ')[1]}`}>
+              <span className={`text-xs font-medium ${getStatusColor(health?.backend?.status).split(' ')[1]}`}>
                 {getStatusText(health?.backend?.status)}
               </span>
-              <span className="text-[11px] font-medium text-muted-foreground">
+              <span className="text-2xs font-medium text-muted-foreground">
                 {health?.backend ? formatTimeAgo(health.backend.createdAt) : ''}
               </span>
             </div>
           </div>
           <div className="bg-surface-base rounded-md px-3 py-2.5">
-            <p className="text-[12px] font-medium text-foreground line-clamp-1 mb-1">{health?.backend?.commitMessage}</p>
+            <p className="text-xs font-medium text-foreground line-clamp-1 mb-1">{health?.backend?.commitMessage}</p>
             <div className="flex items-center justify-between">
-              <span className="text-[11px] text-muted-foreground">by {health?.backend?.authorName}</span>
+              <span className="text-2xs text-muted-foreground">by {health?.backend?.authorName}</span>
             </div>
           </div>
         </div>
       </div>
       
-      <Link href="/deployments" className="text-[13px] font-semibold text-primary mt-6 inline-block hover:underline text-center w-full">
+      <Link href="/deployments" className="text-sm font-semibold text-primary mt-6 inline-block hover:underline text-center w-full">
         View All Deployments &rarr;
       </Link>
     </div>

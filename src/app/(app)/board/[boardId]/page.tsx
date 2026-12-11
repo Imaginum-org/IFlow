@@ -3,7 +3,6 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { BoardPageClient } from "./BoardPageClient";
 import { BoardSkeleton } from "@/components/shared/Skeletons";
-import { startOfDay } from "date-fns";
 import type { Metadata } from "next";
 
 interface BoardPageProps {
@@ -16,8 +15,6 @@ export async function generateMetadata({ params }: BoardPageProps): Promise<Meta
   const board = await getCachedBoard(boardId);
   return { title: board ? `${board.name} — IFlow` : "Board — IFlow" };
 }
-
-import { prisma } from "@/lib/prisma";
 
 export default async function BoardPage({ params }: BoardPageProps) {
   const { boardId } = await params;
@@ -35,33 +32,8 @@ export default async function BoardPage({ params }: BoardPageProps) {
   ]);
   if (!board) notFound();
 
-  // Auto-move overdue To Do tickets to Backlog
-  const todoCol = board.columns.find(c => c.name.toLowerCase().replace(/\s+/g, '') === 'todo');
-  const backlogCol = board.columns.find(c => c.name.toLowerCase().replace(/\s+/g, '') === 'backlog');
-  if (todoCol && backlogCol) {
-    const todayStart = startOfDay(new Date());
-
-    // Only overdue if the due date is strictly before today
-    const overdueTickets = todoCol.tickets.filter(t => t.dueDate && startOfDay(new Date(t.dueDate)) < todayStart);
-
-    if (overdueTickets.length > 0) {
-      try {
-        await prisma.ticket.updateMany({
-          where: { id: { in: overdueTickets.map(t => t.id) } },
-          data: { columnId: backlogCol.id }
-        });
-
-        todoCol.tickets = todoCol.tickets.filter(t => !t.dueDate || startOfDay(new Date(t.dueDate)) >= todayStart);
-        // Keep the in-memory objects consistent with the DB write above
-        backlogCol.tickets = [
-          ...backlogCol.tickets,
-          ...overdueTickets.map(t => ({ ...t, columnId: backlogCol.id })),
-        ];
-      } catch (error) {
-        console.error("Failed to auto-move overdue tickets:", error);
-      }
-    }
-  }
+  // Overdue To-do tickets are moved to Backlog by the sweepOverdueTickets
+  // action, which the client calls once on open (BE-02), not during render.
 
   return (
     <Suspense fallback={<BoardSkeleton />}>

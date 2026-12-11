@@ -1,7 +1,9 @@
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { notFound, redirect } from "next/navigation";
+import { accessibleBoardIds, ticketAccessWhere, ticketHref, viewerOf } from "@/lib/authz/boards";
 import { ProfileClient } from "@/components/people/ProfileClient";
+import { averageCycleDays } from "@/lib/dashboard/report";
 import { AccountEmailCard } from "@/components/people/AccountEmailCard";
 import type { Metadata } from "next";
 
@@ -31,6 +33,10 @@ export default async function MyProfilePage() {
 
   if (!user) notFound();
 
+  // Your own history, minus tickets on boards you no longer have access to
+  // (unless you're still assigned). Admins see everything.
+  const visibleTickets = ticketAccessWhere(viewerOf(session.user));
+
   const now = new Date();
   const oneYearAgo = new Date(now.getTime() - 365 * 24 * 60 * 60 * 1000);
 
@@ -39,8 +45,9 @@ export default async function MyProfilePage() {
     currentOpenTickets,
     lastActivity,
     activityLogsForHeatmap,
-    recentActivity,
+    recentActivityRows,
     inProgressLogs,
+    accessible,
   ] = await Promise.all([
     // Current open tickets by priority
     prisma.ticket.groupBy({
@@ -48,12 +55,13 @@ export default async function MyProfilePage() {
       where: {
         assigneeId: userId,
         completedAt: null,
+        ...visibleTickets,
       },
       _count: { id: true },
     }),
     // Last activity
     prisma.activityLog.findFirst({
-      where: { userId },
+      where: { userId, ticket: visibleTickets },
       orderBy: { createdAt: "desc" },
       select: { createdAt: true },
     }),
@@ -62,13 +70,14 @@ export default async function MyProfilePage() {
       where: {
         userId,
         createdAt: { gte: oneYearAgo },
+        ticket: visibleTickets,
       },
       select: { createdAt: true },
       orderBy: { createdAt: "desc" },
     }),
     // Recent activity feed (first page)
     prisma.activityLog.findMany({
-      where: { userId },
+      where: { userId, ticket: visibleTickets },
       orderBy: { createdAt: "desc" },
       take: 20,
       include: {
@@ -82,26 +91,24 @@ export default async function MyProfilePage() {
         userId,
         action: "MOVED",
         toValue: "In Progress",
+        ticket: visibleTickets,
       },
       include: {
         ticket: { select: { id: true, completedAt: true } },
       },
     }),
+    accessibleBoardIds(session.user.id, session.user.role),
   ]);
+  // Ticket links: the board when the viewer may open it, else My Tasks.
+  const recentActivity = recentActivityRows.map((log) => ({
+    ...log,
+    ticket: { ...log.ticket, href: ticketHref(log.ticket, accessible) },
+  }));
 
   // Compute avg time in progress
-  let avgDaysInProgress: string | null = null;
-  const completedWithProgress = inProgressLogs.filter((l) => l.ticket.completedAt);
-  if (completedWithProgress.length > 0) {
-    const totalMs = completedWithProgress.reduce((sum, l) => {
-      const startMs = l.createdAt.getTime();
-      const endMs = new Date(l.ticket.completedAt!).getTime();
-      return sum + Math.max(0, endMs - startMs);
-    }, 0);
-    const avgMs = totalMs / completedWithProgress.length;
-    const avgDays = avgMs / (1000 * 60 * 60 * 24);
-    avgDaysInProgress = avgDays.toFixed(1) + " days";
-  }
+  // From the move into In Progress to completion; moves logged after completion are left out (lib/dashboard/report).
+  const inProgressDays = averageCycleDays(inProgressLogs.map((l) => ({ createdAt: l.createdAt, completedAt: l.ticket.completedAt })));
+  const avgDaysInProgress: string | null = inProgressDays === null ? null : `${inProgressDays.toFixed(1)} days`;
 
   // Open workload totals
   const openTotal = currentOpenTickets.reduce((s, g) => s + g._count.id, 0);

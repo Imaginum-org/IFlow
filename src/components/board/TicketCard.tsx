@@ -7,9 +7,10 @@ import { Avatar, RelativeTime } from "@/components/shared";
 import { MessageSquare, Calendar, MoreHorizontal, Loader2, CheckCircle2, Layers } from "lucide-react";
 import Link from "next/link";
 import { useUIStore } from "@/stores/ui.store";
-import { motion } from "framer-motion";
-import { useRef } from "react";
+import { memo, useRef } from "react";
 import { PriorityIcon, PRIORITY_LABEL } from "@/components/shared/StatusGlyphs";
+import { useIsSaving } from "./saving-store";
+import { formatShortDate, useClock, type Clock } from "@/components/shared/clock";
 
 type ExtraAssignee = { user: Pick<User, "id" | "displayName" | "avatarColor"> };
 
@@ -25,24 +26,36 @@ type TicketWithRelations = Ticket & {
 interface TicketCardProps {
   ticket: TicketWithRelations;
   isDragging?: boolean;
-  isSaving?: boolean;
 }
 
-function getDueDateStyle(dueDate: Date | null): { cls: string; text: string; overdue: boolean } | null {
+/**
+ * Due chip text and colour. Both depend on the clock and the time zone, so they
+ * come from useClock() (the server's values while hydrating, the browser's
+ * afterwards) instead of Date.now() and the runtime zone, which differ between
+ * the server render and hydration.
+ */
+function getDueDateStyle(dueDate: Date | null, clock: Clock | null): { cls: string; text: string; overdue: boolean } | null {
   if (!dueDate) return null;
   const due = new Date(dueDate);
-  const diffMs = due.getTime() - Date.now();
-  const text = due.toLocaleDateString("en-US", { month: "short", day: "numeric" });
-  if (diffMs < 0) return { cls: "text-red-600 dark:text-red-400 border-red-500/30", text, overdue: true };
-  if (diffMs <= 48 * 3600 * 1000) return { cls: "text-amber-600 dark:text-amber-400 border-amber-500/30", text, overdue: false };
-  return { cls: "text-muted-foreground border-surface-border", text, overdue: false };
+  if (Number.isNaN(due.getTime())) return null;
+  // Outside the app shell's clock provider, hydrate with a neutral UTC chip.
+  const text = formatShortDate(due, clock ? clock.timeZone : "UTC");
+  const neutral = { cls: "text-muted-foreground border-surface-border", text, overdue: false };
+  if (!clock) return neutral;
+  const diffMs = due.getTime() - clock.now;
+  if (diffMs < 0) return { cls: "text-danger border-red-500/30", text, overdue: true };
+  if (diffMs <= 48 * 3600 * 1000) return { cls: "text-warning border-amber-500/30", text, overdue: false };
+  return neutral;
 }
 
-export function TicketCard({ ticket, isDragging = false, isSaving = false }: TicketCardProps) {
-  const { setOpenTicketId } = useUIStore();
-  const query = useUIStore((s) => s.boardQuery);
-  const assigneeFilter = useUIStore((s) => s.filterAssigneeId);
-  const priorityFilter = useUIStore((s) => s.filterPriority);
+/**
+ * Memoised: a drag re-renders the board on every hover change, and only the cards
+ * whose ticket object actually changed should re-render. Filtering is done by the
+ * column (hidden cards aren't rendered or sortable).
+ */
+export const TicketCard = memo(function TicketCard({ ticket, isDragging = false }: TicketCardProps) {
+  const isSaving = useIsSaving(ticket.id);
+  const setOpenTicketId = useUIStore((s) => s.setOpenTicketId);
   const pointerDownPos = useRef<{ x: number; y: number } | null>(null);
   const {
     attributes,
@@ -62,16 +75,9 @@ export function TicketCard({ ticket, isDragging = false, isSaving = false }: Tic
     opacity: isSortableDragging ? 0.35 : 1,
   };
 
-  const q = query.trim().toLowerCase();
-  const assigneeIds = [ticket.assignee?.id, ...(ticket.extraAssignees ?? []).map((a) => a.user.id)].filter(Boolean) as string[];
-  const matchesFilters =
-    (!q || ticket.title.toLowerCase().includes(q) || (ticket.description ?? "").toLowerCase().includes(q)) &&
-    (priorityFilter === "all" || ticket.priority === priorityFilter) &&
-    (assigneeFilter === "all" ||
-      (assigneeFilter === "unassigned" ? assigneeIds.length === 0 : assigneeIds.includes(assigneeFilter)));
-
-    const isDone = !!ticket.completedAt;
-  const dueDateStyle = getDueDateStyle(ticket.dueDate);
+  const isDone = !!ticket.completedAt;
+  const clock = useClock();
+  const dueDateStyle = getDueDateStyle(ticket.dueDate, clock);
 
   // Combined assignees: primary + extra (dedupe)
   const allAssignees: Pick<User, "id" | "displayName" | "avatarColor">[] = [];
@@ -86,18 +92,20 @@ export function TicketCard({ ticket, isDragging = false, isSaving = false }: Tic
   const extraLabelCount = ticket.labels.length - visibleLabels.length;
 
   return (
-    <motion.div
+    <div
       ref={setNodeRef}
       {...attributes}
       {...listeners}
-      layout
-      layoutId={ticket.id}
-      transition={isDragging ? { type: "spring", stiffness: 500, damping: 35 } : { duration: 0.12 }}
+      // No framer-motion here: its layout animation drives the same transform dnd-kit
+      // sets while sorting, and the two fight each other.
       onPointerDown={(e) => {
+        // Must call dnd-kit's own handler: a bare onPointerDown placed after
+        // {...listeners} replaces it, and then a drag never starts (QA-21).
+        listeners?.onPointerDown?.(e);
         pointerDownPos.current = { x: e.clientX, y: e.clientY };
       }}
       onClick={(e) => {
-        // dnd-kit still emits click after a drag (PointerSensor distance:3):
+        // A click still fires after a short mouse drag:
         // ignore presses that actually moved, so dragging never opens the panel.
         const start = pointerDownPos.current;
         pointerDownPos.current = null;
@@ -111,19 +119,19 @@ export function TicketCard({ ticket, isDragging = false, isSaving = false }: Tic
           setOpenTicketId(ticket.id);
         }
       }}
-      className={`shrink-0 cursor-pointer rounded-lg select-none relative group bg-surface-elevated border border-surface-border shadow-card transition-[border-color,box-shadow] hover:border-foreground/20 focus-visible:outline-none focus-visible:shadow-ring ${
+      className={`shrink-0 cursor-pointer rounded-lg select-none relative group bg-surface-elevated border border-surface-border shadow-card transition-[border-color,box-shadow] hover:border-foreground/20 focus-visible:outline-none focus-visible:shadow-focus ${
         isDragging ? "shadow-xl ring-1 ring-primary/40" : ""
       }`}
-      style={{
-        ...style,
-        display: matchesFilters ? undefined : "none",
-        opacity: isSortableDragging ? 0.35 : 1,
-      }}
-      role="button"
-      tabIndex={0}
-      aria-label={`Open ticket: ${ticket.title}`}
+      style={style}
+      // dnd-kit's attributes give role="button", tabIndex and aria-describedby (the
+      // keyboard drag instructions). Enter opens the issue; Space picks the card up.
+      aria-label={`${ticket.title}. Press Enter to open, Space to move.`}
       onKeyDown={(e) => {
-        if (e.key === "Enter" || e.key === " ") {
+        // Compose with dnd-kit's KeyboardSensor handler (same rule as onPointerDown).
+        listeners?.onKeyDown?.(e);
+        // While this card is being moved, Enter drops it (KeyboardSensor); don't also open it.
+        if (e.defaultPrevented || isSortableDragging) return;
+        if (e.key === "Enter") {
           e.preventDefault();
           setOpenTicketId(ticket.id);
         }
@@ -132,15 +140,15 @@ export function TicketCard({ ticket, isDragging = false, isSaving = false }: Tic
       <div className="px-3 py-2.5 flex flex-col gap-2">
         {/* Key + saving state */}
         <div className="flex items-center justify-between gap-2 h-4">
-          <span className="font-mono text-[11px] text-muted-foreground">{ticket.id.slice(-6).toUpperCase()}</span>
-          <span className="text-muted-foreground/0 group-hover:text-muted-foreground transition-colors">
+          <span className="font-mono text-2xs text-muted-foreground">{ticket.id.slice(-6).toUpperCase()}</span>
+          <span className="text-muted-foreground/0 group-hover:text-muted-foreground group-focus-visible:text-muted-foreground transition-colors" aria-hidden="true">
             {isSaving ? <Loader2 size={13} className="animate-spin text-muted-foreground" /> : <MoreHorizontal size={14} />}
           </span>
         </div>
 
         {/* Title */}
         <p
-          className={`text-[13px] leading-[1.4] font-medium pr-1 ${isDone ? "text-muted-foreground line-through decoration-muted-foreground/40" : "text-foreground"}`}
+          className={`text-sm leading-[1.4] font-medium pr-1 ${isDone ? "text-muted-foreground line-through decoration-muted-foreground/40" : "text-foreground"}`}
           style={{ display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}
         >
           {isDone && <CheckCircle2 size={12} className="inline mr-1 -mt-0.5 text-emerald-500" />}
@@ -153,7 +161,7 @@ export function TicketCard({ ticket, isDragging = false, isSaving = false }: Tic
             href={`/page-tracker/${ticket.trackerLink.pageId}?item=${ticket.trackerLink.workItemId}`}
             onPointerDown={(e) => e.stopPropagation()}
             onClick={(e) => e.stopPropagation()}
-            className="inline-flex items-center gap-1 self-start max-w-full text-[11.5px] text-muted-foreground hover:text-foreground transition-colors"
+            className="inline-flex items-center gap-1 self-start max-w-full text-xs text-muted-foreground hover:text-foreground transition-colors"
             title="Open in Page Tracker"
           >
             <Layers size={11} className="shrink-0" />
@@ -173,7 +181,7 @@ export function TicketCard({ ticket, isDragging = false, isSaving = false }: Tic
           </span>
           {dueDateStyle && (
             <span
-              className={`h-5 inline-flex items-center gap-1 px-1.5 rounded border text-[11px] whitespace-nowrap tabular-nums ${dueDateStyle.cls}`}
+              className={`h-5 inline-flex items-center gap-1 px-1.5 rounded border text-2xs whitespace-nowrap tabular-nums ${dueDateStyle.cls}`}
               title={dueDateStyle.overdue ? "Overdue" : "Due date"}
             >
               <Calendar size={11} />
@@ -183,17 +191,17 @@ export function TicketCard({ ticket, isDragging = false, isSaving = false }: Tic
           {visibleLabels.map((label) => (
             <span
               key={label.id}
-              className="h-5 inline-flex items-center gap-1.5 px-1.5 rounded border border-surface-border text-[11px] text-foreground/80 max-w-[110px]"
+              className="h-5 inline-flex items-center gap-1.5 px-1.5 rounded border border-surface-border text-2xs text-foreground/80 max-w-[110px]"
             >
               <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: label.color }} />
               <span className="truncate">{label.name}</span>
             </span>
           ))}
-          {extraLabelCount > 0 && <span className="text-[11px] text-muted-foreground">+{extraLabelCount}</span>}
+          {extraLabelCount > 0 && <span className="text-2xs text-muted-foreground">+{extraLabelCount}</span>}
 
           <div className="flex items-center gap-2 flex-shrink-0 ml-auto pl-1">
             {ticket._count.comments > 0 && (
-              <span className="flex items-center gap-1 text-[11.5px] text-muted-foreground tabular-nums">
+              <span className="flex items-center gap-1 text-xs text-muted-foreground tabular-nums">
                 <MessageSquare size={12} />
                 {ticket._count.comments}
               </span>
@@ -204,19 +212,19 @@ export function TicketCard({ ticket, isDragging = false, isSaving = false }: Tic
                   <Avatar key={u.id} displayName={u.displayName} avatarColor={u.avatarColor} size="sm" className="ring-2 ring-surface-elevated" />
                 ))}
                 {extraCount > 0 && (
-                  <span className="w-6 h-6 rounded-full bg-surface-hover text-[10px] font-medium text-muted-foreground flex items-center justify-center ring-2 ring-surface-elevated">
+                  <span className="w-6 h-6 rounded-full bg-surface-hover text-2xs font-medium text-muted-foreground flex items-center justify-center ring-2 ring-surface-elevated">
                     +{extraCount}
                   </span>
                 )}
               </span>
             ) : (
-              <span className="text-[11px] text-muted-foreground/70">
+              <span className="text-2xs text-tertiary">
                 <RelativeTime date={ticket.lastActivityAt} />
               </span>
             )}
           </div>
         </div>
       </div>
-    </motion.div>
+    </div>
   );
-}
+});

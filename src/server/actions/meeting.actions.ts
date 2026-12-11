@@ -7,6 +7,7 @@ import { decryptValue } from "@/lib/encryption";
 import { getActiveProject } from "@/lib/project";
 import { ActionError, done, fail, notify, requireActor, toResult, type Result, type SessionActor } from "@/lib/page-tracker/server";
 import { zonedToUtc } from "@/lib/meetings/time";
+import { assertCanManageUser, StaffTargetError } from "@/lib/authz/staff";
 import { buildRRule, type RecurrenceRule } from "@/lib/meetings/recurrence";
 import { meetingInputSchema, occurrenceSchema, rescheduleOccurrenceSchema, type MeetingInput } from "@/lib/meetings/validators";
 import { listCalendars, revokeToken } from "@/lib/meetings/google";
@@ -353,6 +354,14 @@ export async function saveMemberEmail(input: { userId: string; email: string }):
     if (!user?.isActive) return fail("User not found");
     if (user.email === parsed.data.email) return done(undefined);
     if (user.email && actor.role !== "ADMIN") return fail("This person already has an email. Ask an admin to change it.");
+    if (user.id !== actor.id) {
+      try {
+        await assertCanManageUser(actor.id, user.id);
+      } catch (err) {
+        if (err instanceof StaffTargetError) return fail(err.message);
+        throw err;
+      }
+    }
     try {
       await prisma.user.update({ where: { id: user.id }, data: { email: parsed.data.email, emailVerifiedAt: null } });
     } catch (err) {

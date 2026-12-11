@@ -3,10 +3,9 @@
 import { PriorityIcon, PRIORITY_LABEL, StageIcon, stageOf } from "@/components/shared/StatusGlyphs";
 import { useState, useCallback, useMemo } from "react";
 import { useRouter } from "next/navigation";
-import { motion } from "framer-motion";
 import type { Ticket, User, Label, Column, Comment, ActivityLog } from "@prisma/client";
 import { useUIStore } from "@/stores/ui.store";
-import { useConfirm } from "@/components/ui";
+import { Menu, MenuItem, Sheet, useConfirm } from "@/components/ui";
 import {
   updateTicket,
   deleteTicket,
@@ -35,8 +34,11 @@ import {
   ChevronDown,
   ChevronRight,
   Flag,
+  Link2,
 } from "lucide-react";
-import { formatDistanceToNow } from "date-fns";
+import { toast } from "sonner";
+import { formatDistance } from "date-fns";
+import { useClock } from "@/components/shared/clock";
 
 type AssigneeLite = Pick<User, "id" | "displayName" | "avatarColor">;
 
@@ -47,8 +49,17 @@ export type TicketFull = Ticket & {
   labels: Pick<Label, "id" | "name" | "color">[];
   comments: (Comment & { author: AssigneeLite })[];
   activityLogs: (ActivityLog & { user: Pick<User, "id" | "displayName"> })[];
-  column: Column;
+  /** The API sends only these fields of the column. */
+  column: Pick<Column, "id" | "name"> & Partial<Pick<Column, "category">>;
+  /** Totals: the API sends only the newest 100 comments and 50 activity rows (BE-13). */
+  commentsTotal?: number;
+  activityTotal?: number;
+  /** Cursors for the next older page (GET /api/tickets/[id]?commentsBefore= / ?activityBefore=); null at the start. */
+  commentsNextCursor?: string | null;
+  activityNextCursor?: string | null;
   board?: { id: string; name: string };
+  /** Where links to this ticket go for the viewer (its board, or My Tasks without board access). */
+  href?: string;
 };
 
 interface TicketPanelProps {
@@ -58,6 +69,24 @@ interface TicketPanelProps {
   allColumns: Pick<Column, "id" | "name" | "order">[];
   currentUserId: string;
   currentUserRole: "ADMIN" | "MANAGER" | "MEMBER";
+  /**
+   * People who can open this board. The server refuses new assignees outside it, so the
+   * picker offers only these (plus whoever is already assigned, so they can be removed).
+   * Undefined: no restriction known, offer every active member.
+   */
+  boardMemberIds?: string[];
+  /**
+   * False when the viewer is assigned to this ticket but can't open its board
+   * (opened from My Tasks): status, labels and assignees are shown read-only.
+   */
+  boardAccess?: boolean;
+  /** Replaces the default close (clear the board's open ticket and refresh). */
+  onClose?: () => void;
+  /**
+   * Called after a comment is saved (+1) or removed (-1), so the board can
+   * update the card's comment count without waiting for a refresh.
+   */
+  onCommentCountChange?: (ticketId: string, delta: number) => void;
 }
 
 function activityToSentence(log: ActivityLog & { user: Pick<User, "id" | "displayName"> }): string {
@@ -98,11 +127,12 @@ function toLocalDateInput(d: Date | string): string {
   return `${y}-${m}-${day}`;
 }
 
-export function TicketPanel({ ticket: initialTicket, allUsers, allLabels, allColumns, currentUserId, currentUserRole }: TicketPanelProps) {
+export function TicketPanel({ ticket: initialTicket, allUsers, allLabels, allColumns, currentUserId, currentUserRole, boardMemberIds, boardAccess = true, onClose, onCommentCountChange }: TicketPanelProps) {
   const { confirm: ask, dialog: confirmDialog } = useConfirm();
   const router = useRouter();
   const { closeTicketPanel } = useUIStore();
   const [ticket, setTicket] = useState(initialTicket);
+  const clock = useClock();
   const [editingTitle, setEditingTitle] = useState(false);
   const [titleValue, setTitleValue] = useState(ticket.title);
   const [descValue, setDescValue] = useState(ticket.description ?? "");
@@ -125,6 +155,45 @@ export function TicketPanel({ ticket: initialTicket, allUsers, allLabels, allCol
   const ACTIVITY_PAGE = 15;
   const [visibleComments, setVisibleComments] = useState(COMMENT_PAGE);
   const [visibleActivity, setVisibleActivity] = useState(ACTIVITY_PAGE);
+  const [loadingOlder, setLoadingOlder] = useState<"comments" | "activity" | null>(null);
+
+  /** Fetch the next older page of comments or activity and put it before what's shown. */
+  const loadOlder = async (kind: "comments" | "activity") => {
+    const cursor = kind === "comments" ? ticket.commentsNextCursor : ticket.activityNextCursor;
+    if (!cursor || loadingOlder) return;
+    setLoadingOlder(kind);
+    setError(null);
+    try {
+      const param = kind === "comments" ? "commentsBefore" : "activityBefore";
+      const res = await fetch(`/api/tickets/${encodeURIComponent(ticket.id)}?${param}=${encodeURIComponent(cursor)}`);
+      if (!res.ok) throw new Error(String(res.status));
+      const data = (await res.json()) as {
+        comments?: TicketFull["comments"];
+        commentsNextCursor?: string | null;
+        activityLogs?: TicketFull["activityLogs"];
+        activityNextCursor?: string | null;
+      };
+      if (kind === "comments") {
+        const older = data.comments ?? [];
+        setTicket((t) => {
+          const have = new Set(t.comments.map((c) => c.id));
+          return { ...t, comments: [...older.filter((c) => !have.has(c.id)), ...t.comments], commentsNextCursor: data.commentsNextCursor ?? null };
+        });
+        setVisibleComments((v) => v + older.length);
+      } else {
+        const older = data.activityLogs ?? [];
+        setTicket((t) => {
+          const have = new Set(t.activityLogs.map((l) => l.id));
+          return { ...t, activityLogs: [...older.filter((l) => !have.has(l.id)), ...t.activityLogs], activityNextCursor: data.activityNextCursor ?? null };
+        });
+        setVisibleActivity((v) => v + older.length);
+      }
+    } catch {
+      setError(kind === "comments" ? "Couldn't load older comments — retry?" : "Couldn't load older activity — retry?");
+    } finally {
+      setLoadingOlder(null);
+    }
+  };
 
   const canDelete = currentUserRole === "ADMIN" || ticket.createdById === currentUserId;
   const issueKey = ticket.id.slice(-6).toUpperCase();
@@ -140,10 +209,19 @@ export function TicketPanel({ ticket: initialTicket, allUsers, allLabels, allCol
     return list;
   }, [ticket.assignee, ticket.extraAssignees]);
 
+  // Who the picker offers: board members, and anyone already assigned (so they can be removed).
+  const pickableUsers = useMemo(() => {
+    if (!boardMemberIds) return memberUsers;
+    const allowed = new Set(boardMemberIds);
+    const assigned = new Set(assignees.map((a) => a.id));
+    return memberUsers.filter((u) => allowed.has(u.id) || assigned.has(u.id));
+  }, [memberUsers, boardMemberIds, assignees]);
+
   const handleClose = useCallback(() => {
-    closeTicketPanel();
+    if (onClose) onClose();
+    else closeTicketPanel();
     router.refresh();
-  }, [closeTicketPanel, router]);
+  }, [onClose, closeTicketPanel, router]);
 
   const save = useCallback(async (changes: Parameters<typeof updateTicket>[0]["changes"]) => {
     setIsSaving(true);
@@ -194,18 +272,34 @@ export function TicketPanel({ ticket: initialTicket, allUsers, allLabels, allCol
 
   const handleColumnChange = async (columnId: string) => {
     const newColumn = allColumns.find((c) => c.id === columnId)!;
-    setTicket((t) => ({ ...t, columnId, column: newColumn as Column }));
-    await moveTicket({ ticketId: ticket.id, toColumnId: columnId, toOrder: 0 });
+    const before = { columnId: ticket.columnId, column: ticket.column };
+    setTicket((t) => ({ ...t, columnId, column: { id: newColumn.id, name: newColumn.name } }));
+    setError(null);
+    const result = await moveTicket({ ticketId: ticket.id, toColumnId: columnId, toOrder: 0 });
+    if (!result.success) {
+      setTicket((t) => ({ ...t, ...before }));
+      setError(result.error || "Couldn't change the status — retry?");
+    }
   };
 
   const handleLabelToggle = async (labelId: string, isSelected: boolean) => {
+    const before = ticket.labels;
+    setError(null);
     if (isSelected) {
       setTicket((t) => ({ ...t, labels: t.labels.filter((l) => l.id !== labelId) }));
-      await removeLabel({ ticketId: ticket.id, labelId });
+      const result = await removeLabel({ ticketId: ticket.id, labelId });
+      if (!result.success) {
+        setTicket((t) => ({ ...t, labels: before }));
+        setError(result.error || "Couldn't remove that label — retry?");
+      }
     } else {
       const newLabel = labels.find((l) => l.id === labelId)!;
       setTicket((t) => ({ ...t, labels: [...t.labels, newLabel] }));
-      await addLabel({ ticketId: ticket.id, labelId });
+      const result = await addLabel({ ticketId: ticket.id, labelId });
+      if (!result.success) {
+        setTicket((t) => ({ ...t, labels: before }));
+        setError(result.error || "Couldn't add that label — retry?");
+      }
     }
   };
 
@@ -220,8 +314,13 @@ export function TicketPanel({ ticket: initialTicket, allUsers, allLabels, allCol
     }
     if (!labels.some((l) => l.id === result.data.id)) setLabels((prev) => [...prev, result.data]);
     if (!ticket.labels.some((l) => l.id === result.data.id)) {
+      const before = ticket.labels;
       setTicket((t) => ({ ...t, labels: [...t.labels, result.data] }));
-      await addLabel({ ticketId: ticket.id, labelId: result.data.id });
+      const added = await addLabel({ ticketId: ticket.id, labelId: result.data.id });
+      if (!added.success) {
+        setTicket((t) => ({ ...t, labels: before }));
+        setError(added.error || "Label created, but couldn't add it to this issue — retry?");
+      }
     }
     setNewLabelName("");
     setShowNewLabel(false);
@@ -233,6 +332,7 @@ export function TicketPanel({ ticket: initialTicket, allUsers, allLabels, allCol
     const result = await addComment({ ticketId: ticket.id, body: commentBody.trim() });
     if (result.success) {
       setCommentBody("");
+      onCommentCountChange?.(ticket.id, 1);
       const currentUser = allUsers.find((u) => u.id === currentUserId);
       if (currentUser) {
         setTicket((t) => ({
@@ -244,6 +344,7 @@ export function TicketPanel({ ticket: initialTicket, allUsers, allLabels, allCol
               author: { id: currentUser.id, displayName: currentUser.displayName, avatarColor: currentUser.avatarColor },
             },
           ],
+          commentsTotal: t.commentsTotal === undefined ? undefined : t.commentsTotal + 1,
         }));
       }
       setTab("comments");
@@ -253,6 +354,16 @@ export function TicketPanel({ ticket: initialTicket, allUsers, allLabels, allCol
     setIsSubmittingComment(false);
   };
 
+  const handleCopyLink = async () => {
+    const url = `${window.location.origin}${ticket.href ?? `/board/${ticket.boardId}?ticket=${ticket.id}`}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      toast.success("Link copied");
+    } catch {
+      toast.error("Couldn’t copy — your browser blocked clipboard access");
+    }
+  };
+
   const handleDelete = async () => {
     if (!(await ask({ title: "Delete this issue?", description: "Its comments and history will be permanently removed.", confirmLabel: "Delete issue", danger: true }))) return;
     const res = await deleteTicket({ ticketId: ticket.id });
@@ -260,8 +371,7 @@ export function TicketPanel({ ticket: initialTicket, allUsers, allLabels, allCol
       setError(res.error);
       return;
     }
-    closeTicketPanel();
-    router.refresh();
+    handleClose();
   };
 
   const filteredLabels = labels.filter((l) =>
@@ -271,6 +381,11 @@ export function TicketPanel({ ticket: initialTicket, allUsers, allLabels, allCol
   const sortedColumns = useMemo(() => [...allColumns].sort((a, b) => a.order - b.order), [allColumns]);
   const shownComments = ticket.comments.slice(-visibleComments);
   const hiddenCommentCount = ticket.comments.length - shownComments.length;
+  const commentsTotal = Math.max(ticket.commentsTotal ?? 0, ticket.comments.length);
+  const activityTotal = Math.max(ticket.activityTotal ?? 0, ticket.activityLogs.length);
+  // Older than what the API sent: not loadable here, so say so instead of hiding it.
+  const commentsNotSent = commentsTotal - ticket.comments.length;
+  const activityNotSent = activityTotal - ticket.activityLogs.length;
   const activityNewestFirst = useMemo(() => [...ticket.activityLogs].reverse(), [ticket.activityLogs]);
   const shownActivity = activityNewestFirst.slice(0, visibleActivity);
   const pr = PRIORITY_STYLE[ticket.priority];
@@ -278,32 +393,23 @@ export function TicketPanel({ ticket: initialTicket, allUsers, allLabels, allCol
   return (
     <>
       {confirmDialog}
-      <div className="fixed inset-0 z-40 bg-black/30" onClick={handleClose} aria-hidden="true" />
-
-      <motion.div
-        initial={{ x: "100%" }}
-        animate={{ x: 0 }}
-        exit={{ x: "100%" }}
-        transition={{ duration: 0.25, ease: "easeOut" }}
-        className="fixed right-0 top-0 bottom-0 z-50 flex flex-col overflow-hidden shadow-2xl bg-surface-elevated border-l border-surface-border"
-        style={{ width: "min(880px, 100vw)" }}
-        role="dialog"
-        aria-label={`Issue: ${ticket.title}`}
-        aria-modal="true"
-      >
+      <Sheet label={`Issue: ${ticket.title}`} onClose={handleClose} className="bg-surface-elevated">
         {/* Top bar: breadcrumb + actions */}
         <div className="h-12 shrink-0 px-5 flex items-center justify-between gap-2 border-b border-surface-border">
-          <nav className="flex items-center gap-1.5 text-[12.5px] text-muted-foreground min-w-0" aria-label="Breadcrumb">
+          <nav className="flex items-center gap-1.5 text-sm text-muted-foreground min-w-0" aria-label="Breadcrumb">
             <span className="truncate">{ticket.board?.name ?? "Board"}</span>
             <ChevronRight size={13} className="opacity-60 shrink-0" />
             <span className="font-mono text-foreground">{issueKey}</span>
             {isSaving && (
-              <span className="ml-2 inline-flex items-center gap-1.5 text-[12px]">
+              <span className="ml-2 inline-flex items-center gap-1.5 text-xs">
                 <Loader2 size={12} className="animate-spin" /> Saving
               </span>
             )}
           </nav>
           <div className="flex items-center gap-0.5 flex-shrink-0">
+            <button onClick={handleCopyLink} className="h-8 w-8 flex items-center justify-center rounded-lg text-muted-foreground hover:text-foreground hover:bg-surface-hover transition-colors" aria-label="Copy link to this issue" title="Copy link">
+              <Link2 size={15} />
+            </button>
             {canDelete && (
               <button onClick={handleDelete} className="h-8 w-8 flex items-center justify-center rounded-lg text-muted-foreground hover:text-red-500 hover:bg-red-500/10 transition-colors" aria-label="Delete issue" title="Delete issue">
                 <Trash2 size={15} />
@@ -316,10 +422,10 @@ export function TicketPanel({ ticket: initialTicket, allUsers, allLabels, allCol
         </div>
 
         {error && (
-          <div className="mx-5 mt-3 flex items-center gap-2 px-3 py-2 rounded-lg bg-red-500/10 border border-red-500/30 text-[12.5px] text-red-500">
+          <div className="mx-5 mt-3 flex items-center gap-2 px-3 py-2 rounded-lg bg-red-500/10 border border-red-500/30 text-sm text-red-500">
             <AlertCircle size={14} />
             {error}
-            <button onClick={() => setError(null)} className="ml-auto text-[11px] underline">Dismiss</button>
+            <button onClick={() => setError(null)} className="ml-auto text-2xs underline">Dismiss</button>
           </div>
         )}
 
@@ -335,13 +441,13 @@ export function TicketPanel({ ticket: initialTicket, allUsers, allLabels, allCol
                   value={titleValue}
                   onChange={(e) => setTitleValue(e.target.value)}
                   onBlur={handleTitleBlur}
-                  onKeyDown={(e) => { if (e.key === "Enter") handleTitleBlur(); if (e.key === "Escape") { setTitleValue(ticket.title); setEditingTitle(false); } }}
-                  className="w-full text-[22px] font-semibold tracking-[-0.02em] leading-snug text-foreground bg-transparent outline-none rounded-md px-1.5 -mx-1.5 py-0.5 ring-1 ring-primary/50"
+                  onKeyDown={(e) => { if (e.key === "Enter") handleTitleBlur(); if (e.key === "Escape") { e.preventDefault(); setTitleValue(ticket.title); setEditingTitle(false); } }}
+                  className="w-full text-3xl font-semibold tracking-[-0.02em] leading-snug text-foreground bg-transparent outline-none rounded-md px-1.5 -mx-1.5 py-0.5 ring-1 ring-primary/50"
                   aria-label="Issue title"
                 />
               ) : (
                 <h1
-                  className="text-[22px] font-semibold tracking-[-0.02em] text-foreground cursor-text hover:bg-surface-hover/70 rounded-md px-1.5 -mx-1.5 py-0.5 transition-colors leading-snug"
+                  className="text-3xl font-semibold tracking-[-0.02em] text-foreground cursor-text hover:bg-surface-hover/70 rounded-md px-1.5 -mx-1.5 py-0.5 transition-colors leading-snug"
                   onClick={() => setEditingTitle(true)}
                   tabIndex={0}
                   onKeyDown={(e) => { if (e.key === "Enter") setEditingTitle(true); }}
@@ -362,7 +468,7 @@ export function TicketPanel({ ticket: initialTicket, allUsers, allLabels, allCol
                   onBlur={handleDescBlur}
                   rows={4}
                   placeholder="Add a description…"
-                  className="w-full px-1.5 -mx-1.5 py-1.5 rounded-md text-[14px] text-foreground/90 bg-transparent border border-transparent outline-none resize-y placeholder:text-muted-foreground/60 hover:bg-surface-hover/50 focus:bg-transparent focus:border-surface-border transition-colors leading-relaxed min-h-[96px]"
+                  className="w-full px-1.5 -mx-1.5 py-1.5 rounded-md text-base text-foreground/90 bg-transparent border border-transparent outline-none resize-y placeholder:text-tertiary hover:bg-surface-hover/50 focus:bg-transparent focus:border-surface-border transition-colors leading-relaxed min-h-[96px]"
                   aria-label="Issue description"
                 />
               </section>
@@ -372,21 +478,21 @@ export function TicketPanel({ ticket: initialTicket, allUsers, allLabels, allCol
                 <div className="flex items-center gap-5 border-b border-surface-border mb-4">
                   <button
                     onClick={() => setTab("comments")}
-                    className={`flex items-center gap-1.5 h-9 text-[13px] font-medium border-b-[1.5px] -mb-px transition-colors ${
+                    className={`flex items-center gap-1.5 h-9 text-sm font-medium border-b-[1.5px] -mb-px transition-colors ${
                       tab === "comments" ? "border-foreground text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"
                     }`}
                   >
                     <MessageSquare size={13} />
-                    Comments ({ticket.comments.length})
+                    Comments ({commentsTotal})
                   </button>
                   <button
                     onClick={() => setTab("activity")}
-                    className={`flex items-center gap-1.5 h-9 text-[13px] font-medium border-b-[1.5px] -mb-px transition-colors ${
+                    className={`flex items-center gap-1.5 h-9 text-sm font-medium border-b-[1.5px] -mb-px transition-colors ${
                       tab === "activity" ? "border-foreground text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"
                     }`}
                   >
                     <Clock size={13} />
-                    Activity ({ticket.activityLogs.length})
+                    Activity ({activityTotal})
                   </button>
                 </div>
 
@@ -394,12 +500,30 @@ export function TicketPanel({ ticket: initialTicket, allUsers, allLabels, allCol
                   <>
                     <div className="space-y-4">
                       {ticket.comments.length === 0 && (
-                        <p className="text-[12.5px] text-muted-foreground/70 py-1">No comments yet — start the discussion.</p>
+                        <p className="text-sm text-tertiary py-1">No comments yet — start the discussion.</p>
+                      )}
+                      {hiddenCommentCount === 0 && commentsNotSent > 0 && (
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+                          <p className="text-tertiary">
+                            Showing the newest {ticket.comments.length} of {commentsTotal} comments.
+                          </p>
+                          {ticket.commentsNextCursor && (
+                            <button
+                              onClick={() => loadOlder("comments")}
+                              disabled={loadingOlder !== null}
+                              aria-busy={loadingOlder === "comments"}
+                              className="inline-flex items-center gap-1.5 font-semibold text-primary hover:underline disabled:opacity-60 disabled:no-underline"
+                            >
+                              {loadingOlder === "comments" && <Loader2 size={12} className="animate-spin" aria-hidden="true" />}
+                              {loadingOlder === "comments" ? "Loading…" : "Load older comments"}
+                            </button>
+                          )}
+                        </div>
                       )}
                       {hiddenCommentCount > 0 && (
                         <button
                           onClick={() => setVisibleComments((v) => v + COMMENT_PAGE)}
-                          className="text-[12px] font-semibold text-primary hover:underline"
+                          className="text-xs font-semibold text-primary hover:underline"
                         >
                           Show {Math.min(COMMENT_PAGE, hiddenCommentCount)} older comments ({hiddenCommentCount} hidden)
                         </button>
@@ -408,8 +532,8 @@ export function TicketPanel({ ticket: initialTicket, allUsers, allLabels, allCol
                         <div key={comment.id} className="flex gap-2.5">
                           <Avatar displayName={comment.author.displayName} avatarColor={comment.author.avatarColor} size="sm" />
                           <div className="flex-1 min-w-0 pt-0.5">
-                            <div className="flex items-baseline gap-2 mb-0.5 text-[12px] text-muted-foreground">
-                              <span className="text-[13px] font-medium text-foreground">{comment.author.displayName}</span>
+                            <div className="flex items-baseline gap-2 mb-0.5 text-xs text-muted-foreground">
+                              <span className="text-sm font-medium text-foreground">{comment.author.displayName}</span>
                               <RelativeTime date={comment.createdAt} />
                             </div>
                             <MentionBody body={comment.body} />
@@ -430,7 +554,7 @@ export function TicketPanel({ ticket: initialTicket, allUsers, allLabels, allCol
                           <button
                             onClick={handleAddComment}
                             disabled={!commentBody.trim() || isSubmittingComment}
-                            className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-[12.5px] font-semibold text-white transition-opacity disabled:opacity-40"
+                            className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold text-white transition-opacity disabled:opacity-40"
                             style={{ background: "hsl(var(--primary))", color: "hsl(var(--primary-foreground))" }}
                           >
                             {isSubmittingComment ? <Loader2 size={14} className="animate-spin" /> : <Send size={13} />}
@@ -443,22 +567,40 @@ export function TicketPanel({ ticket: initialTicket, allUsers, allLabels, allCol
                 ) : (
                   <ol className="relative border-l border-surface-border ml-1.5 space-y-3 pl-4 py-1">
                     {ticket.activityLogs.length === 0 && (
-                      <p className="text-[12.5px] text-muted-foreground/70">No activity yet.</p>
+                      <p className="text-sm text-tertiary">No activity yet.</p>
                     )}
                     {shownActivity.map((log) => (
                       <li key={log.id} className="relative">
                         <span className="absolute -left-[20.5px] top-1.5 w-2 h-2 rounded-full bg-surface-elevated ring-1 ring-muted-foreground/50" />
-                        <p className="text-[12px] text-foreground/85 leading-snug">{activityToSentence(log)}</p>
+                        <p className="text-xs text-foreground/85 leading-snug">{activityToSentence(log)}</p>
                         <RelativeTime date={log.createdAt} />
                       </li>
                     ))}
                     {shownActivity.length < ticket.activityLogs.length && (
                       <button
                         onClick={() => setVisibleActivity((v) => v + ACTIVITY_PAGE)}
-                        className="text-[12px] font-semibold text-primary hover:underline mt-1"
+                        className="text-xs font-semibold text-primary hover:underline mt-1"
                       >
                         Show older activity ({ticket.activityLogs.length - shownActivity.length} more)
                       </button>
+                    )}
+                    {shownActivity.length === ticket.activityLogs.length && activityNotSent > 0 && (
+                      <li className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs mt-1">
+                        <span className="text-tertiary">
+                          Showing the newest {ticket.activityLogs.length} of {activityTotal} events.
+                        </span>
+                        {ticket.activityNextCursor && (
+                          <button
+                            onClick={() => loadOlder("activity")}
+                            disabled={loadingOlder !== null}
+                            aria-busy={loadingOlder === "activity"}
+                            className="inline-flex items-center gap-1.5 font-semibold text-primary hover:underline disabled:opacity-60 disabled:no-underline"
+                          >
+                            {loadingOlder === "activity" && <Loader2 size={12} className="animate-spin" aria-hidden="true" />}
+                            {loadingOlder === "activity" ? "Loading…" : "Load older activity"}
+                          </button>
+                        )}
+                      </li>
                     )}
                   </ol>
                 )}
@@ -467,7 +609,18 @@ export function TicketPanel({ ticket: initialTicket, allUsers, allLabels, allCol
 
             {/* Details sidebar */}
             <aside className="bg-surface-base border-t sm:border-t-0 sm:border-l border-surface-border px-5 py-5 space-y-5 sm:overflow-y-auto">
+              {!boardAccess && (
+                <p className="text-xs leading-relaxed text-muted-foreground rounded-lg border border-surface-border bg-surface-elevated px-3 py-2.5">
+                  You can see this issue because it&apos;s assigned to you. Ask an admin for access to {ticket.board?.name ?? "its board"} to change its status, labels or assignees.
+                </p>
+              )}
               <PropRow label="Status">
+                {!boardAccess ? (
+                  <span className="flex items-center gap-2 h-8 px-2 text-sm text-foreground">
+                    <StageIcon stage={stageOf(ticket.column)} />
+                    <span className="truncate">{ticket.column.name}</span>
+                  </span>
+                ) : (
                 <span className="relative flex items-center">
                   <span className="absolute left-2 pointer-events-none">
                     <StageIcon stage={stageOf(sortedColumns.find((c) => c.id === ticket.columnId) ?? "")} />
@@ -475,7 +628,7 @@ export function TicketPanel({ ticket: initialTicket, allUsers, allLabels, allCol
                   <select
                     value={ticket.columnId}
                     onChange={(e) => handleColumnChange(e.target.value)}
-                    className="w-full appearance-none h-8 pl-7 pr-7 rounded-md text-[13px] text-foreground bg-transparent hover:bg-surface-hover border border-transparent hover:border-surface-border outline-none cursor-pointer transition-colors focus-visible:border-primary/60"
+                    className="w-full appearance-none h-8 pl-7 pr-7 rounded-md text-sm text-foreground bg-transparent hover:bg-surface-hover border border-transparent hover:border-surface-border outline-none cursor-pointer transition-colors focus-visible:border-primary/60"
                     aria-label="Issue status"
                   >
                     {sortedColumns.map((col) => (
@@ -486,6 +639,7 @@ export function TicketPanel({ ticket: initialTicket, allUsers, allLabels, allCol
                   </select>
                   <ChevronDown size={13} className="absolute right-2 pointer-events-none text-muted-foreground" />
                 </span>
+                )}
               </PropRow>
 
               <PropRow label="Priority">
@@ -496,7 +650,7 @@ export function TicketPanel({ ticket: initialTicket, allUsers, allLabels, allCol
                   <select
                     value={ticket.priority}
                     onChange={(e) => handlePriorityChange(e.target.value as Ticket["priority"])}
-                    className="w-full appearance-none h-8 pl-7 pr-7 rounded-md text-[13px] text-foreground bg-transparent hover:bg-surface-hover border border-transparent hover:border-surface-border outline-none cursor-pointer transition-colors focus-visible:border-primary/60"
+                    className="w-full appearance-none h-8 pl-7 pr-7 rounded-md text-sm text-foreground bg-transparent hover:bg-surface-hover border border-transparent hover:border-surface-border outline-none cursor-pointer transition-colors focus-visible:border-primary/60"
                     aria-label="Issue priority"
                   >
                     {(["URGENT", "HIGH", "MEDIUM", "LOW"] as const).map((p) => (
@@ -513,7 +667,7 @@ export function TicketPanel({ ticket: initialTicket, allUsers, allLabels, allCol
 
               {/* Assignees (multi) */}
               <div className="relative">
-                <h2 className="text-[12px] text-muted-foreground mb-2 flex items-center gap-1.5">
+                <h2 className="text-xs text-muted-foreground mb-2 flex items-center gap-1.5">
                   Assignees
                 </h2>
                 {assignees.length > 0 ? (
@@ -521,67 +675,88 @@ export function TicketPanel({ ticket: initialTicket, allUsers, allLabels, allCol
                     {assignees.map((a, i) => (
                       <div key={a.id} className="flex items-center gap-2 group/a">
                         <Avatar displayName={a.displayName} avatarColor={a.avatarColor} size="sm" />
-                        <span className="text-[12.5px] font-medium text-foreground truncate flex-1">{a.displayName}</span>
-                        {i === 0 && assignees.length > 1 && <span className="text-[11px] text-muted-foreground">Primary</span>}
+                        <span className="text-sm font-medium text-foreground truncate flex-1">{a.displayName}</span>
+                        {i === 0 && assignees.length > 1 && <span className="text-2xs text-muted-foreground">Primary</span>}
+                        {boardAccess && (
                         <button
                           onClick={() => handleAssigneeToggle(a.id)}
-                          className="opacity-0 group-hover/a:opacity-100 focus-visible:opacity-100 text-muted-foreground hover:text-red-500 transition-all text-sm leading-none px-1"
+                          className="opacity-0 group-hover/a:opacity-100 group-focus-within/a:opacity-100 focus-visible:opacity-100 text-muted-foreground hover:text-red-500 transition-all text-sm leading-none px-1"
                           aria-label={`Remove ${a.displayName}`}
                         >
                           ×
                         </button>
+                        )}
                       </div>
                     ))}
                   </div>
                 ) : (
-                  <p className="text-[12px] text-muted-foreground/70 mb-2">Unassigned</p>
+                  <p className="text-xs text-tertiary mb-2">Unassigned</p>
                 )}
-                <button
-                  onClick={() => setAssigneeOpen(!assigneeOpen)}
-                  className="flex items-center gap-1.5 text-[12px] font-semibold text-muted-foreground hover:text-foreground transition-colors"
+                {boardAccess && (
+                <Menu
+                  label="Assignees"
+                  align="start"
+                  open={assigneeOpen}
+                  onOpenChange={setAssigneeOpen}
+                  className="w-60 max-h-64 overflow-y-auto"
+                  trigger={(props) => (
+                    <button
+                      {...props}
+                      className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground hover:text-foreground transition-colors rounded focus-visible:outline-none focus-visible:shadow-focus"
+                    >
+                      <Plus size={13} /> {assignees.length > 0 ? "Add / remove" : "Assign"}
+                    </button>
+                  )}
                 >
-                  <Plus size={13} /> {assignees.length > 0 ? "Add / remove" : "Assign"}
-                </button>
-                {assigneeOpen && (
-                  <>
-                    <div
-                      className="fixed inset-0 z-20"
-                      onClick={() => setAssigneeOpen(false)}
-                      aria-hidden="true"
-                    />
-                    <div className="absolute left-0 top-full mt-1.5 w-60 max-h-64 overflow-y-auto bg-surface-elevated border border-surface-border rounded-lg shadow-pop z-30 p-1.5">
-                    {memberUsers.map((u) => {
-                      const checked = assignees.some((a) => a.id === u.id);
-                      return (
-                        <button
-                          key={u.id}
-                          onClick={() => handleAssigneeToggle(u.id)}
-                          className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg hover:bg-surface-hover transition-colors text-left"
-                          aria-pressed={checked}
+                  {pickableUsers.length === 0 && (
+                    <p className="px-2 py-2 text-xs text-muted-foreground">
+                      No one else can open this board. An admin can add people in People → Manage access.
+                    </p>
+                  )}
+                  {pickableUsers.map((u) => {
+                    const checked = assignees.some((a) => a.id === u.id);
+                    return (
+                      <MenuItem key={u.id} type="checkbox" checked={checked} keepOpen onSelect={() => handleAssigneeToggle(u.id)}>
+                        <span
+                          className={`w-4 h-4 rounded-[5px] border flex items-center justify-center flex-shrink-0 ${checked ? "bg-primary border-primary text-primary-foreground" : "border-surface-border"}`}
+                          aria-hidden="true"
                         >
-                          <span className={`w-4 h-4 rounded-[5px] border flex items-center justify-center flex-shrink-0 ${checked ? "bg-primary border-primary text-primary-foreground" : "border-surface-border"}`}>
-                            {checked && <Check size={11} strokeWidth={3.5} />}
-                          </span>
-                          <Avatar displayName={u.displayName} avatarColor={u.avatarColor} size="sm" />
-                          <span className="text-[12.5px] font-medium text-foreground truncate">{u.displayName}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                  </>
+                          {checked && <Check size={11} strokeWidth={3.5} />}
+                        </span>
+                        <Avatar displayName={u.displayName} avatarColor={u.avatarColor} size="sm" />
+                        <span className="text-sm font-medium text-foreground truncate">{u.displayName}</span>
+                      </MenuItem>
+                    );
+                  })}
+                </Menu>
                 )}
               </div>
 
               {/* Labels + custom */}
               <div>
-                <h2 className="text-[12px] text-muted-foreground mb-2 flex items-center gap-1.5">
+                <h2 className="text-xs text-muted-foreground mb-2 flex items-center gap-1.5">
                   Labels
                 </h2>
+                {!boardAccess ? (
+                  ticket.labels.length > 0 ? (
+                    <div className="flex flex-wrap gap-1.5">
+                      {ticket.labels.map((label) => (
+                        <span key={label.id} className="inline-flex items-center gap-1.5 h-6 px-2 rounded-full text-xs border border-surface-border text-foreground">
+                          <span className="w-2 h-2 rounded-full" style={{ background: label.color }} />
+                          {label.name}
+                        </span>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="text-xs text-tertiary">No labels</p>
+                  )
+                ) : (
+                <>
                 <input
                   value={labelQuery}
                   onChange={(e) => setLabelQuery(e.target.value)}
                   placeholder="Search labels…"
-                  className="w-full h-8 px-2.5 mb-2 rounded-md text-[12.5px] bg-surface-elevated border border-surface-border outline-none focus:border-primary/60 placeholder:text-muted-foreground/60"
+                  className="w-full h-8 px-2.5 mb-2 rounded-md text-sm bg-surface-elevated border border-surface-border outline-none focus:border-primary/60 placeholder:text-tertiary"
                   aria-label="Search labels"
                 />
                 <div className="flex flex-wrap gap-1.5">
@@ -591,7 +766,7 @@ export function TicketPanel({ ticket: initialTicket, allUsers, allLabels, allCol
                       <button
                         key={label.id}
                         onClick={() => handleLabelToggle(label.id, selected)}
-                        className={`inline-flex items-center gap-1.5 h-6 px-2 rounded-full text-[11.5px] transition-colors border ${
+                        className={`inline-flex items-center gap-1.5 h-6 px-2 rounded-full text-xs transition-colors border ${
                           selected ? "border-foreground/25 bg-surface-elevated text-foreground" : "border-surface-border text-muted-foreground hover:text-foreground hover:border-foreground/20"
                         }`}
                         aria-pressed={selected}
@@ -606,7 +781,7 @@ export function TicketPanel({ ticket: initialTicket, allUsers, allLabels, allCol
                 {!showNewLabel ? (
                   <button
                     onClick={() => setShowNewLabel(true)}
-                    className="mt-2 flex items-center gap-1.5 text-[12px] font-semibold text-muted-foreground hover:text-foreground transition-colors"
+                    className="mt-2 flex items-center gap-1.5 text-xs font-semibold text-muted-foreground hover:text-foreground transition-colors"
                   >
                     <Plus size={13} /> Add custom label
                   </button>
@@ -617,7 +792,7 @@ export function TicketPanel({ ticket: initialTicket, allUsers, allLabels, allCol
                       onChange={(e) => setNewLabelName(e.target.value)}
                       placeholder="Label name…"
                       maxLength={30}
-                      className="w-full px-2.5 py-1.5 rounded-lg text-[12px] bg-surface-elevated border border-surface-border outline-none focus:border-primary/60"
+                      className="w-full px-2.5 py-1.5 rounded-lg text-xs bg-surface-elevated border border-surface-border outline-none focus:border-primary/60"
                       aria-label="New label name"
                     />
                     <div className="flex items-center gap-1.5">
@@ -635,25 +810,27 @@ export function TicketPanel({ ticket: initialTicket, allUsers, allLabels, allCol
                       <button
                         onClick={handleCreateLabel}
                         disabled={!newLabelName.trim() || creatingLabel}
-                        className="flex-1 px-2 py-1.5 rounded-lg text-[11.5px] font-semibold text-white disabled:opacity-40"
+                        className="flex-1 px-2 py-1.5 rounded-lg text-xs font-semibold text-white disabled:opacity-40"
                         style={{ background: "hsl(var(--primary))", color: "hsl(var(--primary-foreground))" }}
                       >
                         {creatingLabel ? "Adding…" : "Add label"}
                       </button>
                       <button
                         onClick={() => { setShowNewLabel(false); setNewLabelName(""); }}
-                        className="px-2.5 py-1.5 rounded-lg text-[11.5px] font-semibold text-muted-foreground hover:text-foreground"
+                        className="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-muted-foreground hover:text-foreground"
                       >
                         Cancel
                       </button>
                     </div>
                   </div>
                 )}
+                </>
+                )}
               </div>
 
               {/* Due date */}
               <div>
-                <h2 className="text-[12px] text-muted-foreground mb-2 flex items-center gap-1.5">
+                <h2 className="text-xs text-muted-foreground mb-2 flex items-center gap-1.5">
                   Due date
                 </h2>
                 <input
@@ -666,26 +843,26 @@ export function TicketPanel({ ticket: initialTicket, allUsers, allLabels, allCol
                     setTicket((t) => ({ ...t, dueDate: asDate }));
                     save({ dueDate: val ? asDate!.toISOString() : null });
                   }}
-                  className="w-full h-8 px-2.5 rounded-md text-[12.5px] text-foreground bg-surface-elevated border border-surface-border outline-none focus:border-primary/60"
+                  className="w-full h-8 px-2.5 rounded-md text-sm text-foreground bg-surface-elevated border border-surface-border outline-none focus:border-primary/60"
                   aria-label="Due date"
                 />
               </div>
 
               {/* Reporter */}
               <div>
-                <h2 className="text-[12px] text-muted-foreground mb-2">Reporter</h2>
+                <h2 className="text-xs text-muted-foreground mb-2">Reporter</h2>
                 <div className="flex items-center gap-2">
                   <Avatar displayName={ticket.createdBy.displayName} avatarColor={ticket.createdBy.avatarColor} size="sm" />
-                  <span className="text-[12.5px] font-medium text-foreground">{ticket.createdBy.displayName}</span>
+                  <span className="text-sm font-medium text-foreground">{ticket.createdBy.displayName}</span>
                 </div>
-                <p className="text-[12px] text-muted-foreground mt-2">
-                  Created {formatDistanceToNow(new Date(ticket.createdAt), { addSuffix: true })}
+                <p className="text-xs text-muted-foreground mt-2">
+                  Created {clock ? formatDistance(new Date(ticket.createdAt), clock.now, { addSuffix: true }) : ""}
                 </p>
               </div>
             </aside>
           </div>
         </div>
-      </motion.div>
+      </Sheet>
     </>
   );
 }
@@ -693,7 +870,7 @@ export function TicketPanel({ ticket: initialTicket, allUsers, allLabels, allCol
 function PropRow({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="grid grid-cols-[72px_minmax(0,1fr)] items-center gap-2">
-      <span className="text-[12px] text-muted-foreground">{label}</span>
+      <span className="text-xs text-muted-foreground">{label}</span>
       {children}
     </div>
   );

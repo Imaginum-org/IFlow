@@ -17,6 +17,12 @@
     --secondary-foreground: 240 8% 9%;
     --muted: 240 5% 95.5%;
     --muted-foreground: 240 4% 42%;
+    /* Quieter than muted, still ≥ 4.5:1 on surface-base and surface-elevated (FE-29). */
+    --text-tertiary: 240 4% 46%;
+    /* Status text colours, ≥ 4.5:1 on this theme's surfaces (FE-30). Pair with an icon or word. */
+    --danger-text: 0 72% 51%;
+    --warning-text: 26 90% 37%;
+    --success-text: 163 94% 24%;
     --accent: 240 5% 95.5%;
     --accent-foreground: 240 8% 9%;
     --destructive: 0 72% 51%;
@@ -33,9 +39,11 @@
     --text-primary: 240 8% 9%;
     --text-secondary: 240 4% 42%;
     --editor-text: #16161a;
+    color-scheme: light;
   }
 
   .dark {
+    color-scheme: dark; /* native controls, scrollbars, date pickers */
     /* IFlow Dark — near-black graphite, no blue cast; indigo only on primary actions */
     --background: 240 5% 6.5%;
     --foreground: 240 6% 92%;
@@ -49,6 +57,12 @@
     --secondary-foreground: 240 6% 92%;
     --muted: 240 4% 13%;
     --muted-foreground: 240 4% 58%;
+    /* Quieter than muted, still ≥ 4.5:1 on surface-base and surface-elevated (FE-29). */
+    --text-tertiary: 240 4% 52%;
+    /* Status text colours, ≥ 4.5:1 on this theme's surfaces (FE-30). Pair with an icon or word. */
+    --danger-text: 0 91% 71%;
+    --warning-text: 43 96% 56%;
+    --success-text: 158 64% 52%;
     --accent: 240 4% 13%;
     --accent-foreground: 240 6% 92%;
     --destructive: 0 68% 56%;
@@ -67,6 +81,7 @@
   }
 
   .ocean {
+    color-scheme: dark; /* native controls, scrollbars, date pickers */
     /* Night Owl — deep navy with bright cyan accent */
     --background: 222 47% 9%;
     --foreground: 210 40% 96%;
@@ -80,6 +95,12 @@
     --secondary-foreground: 210 40% 96%;
     --muted: 217.2 32.6% 16%;
     --muted-foreground: 215 20.2% 62%;
+    /* Quieter than muted, still ≥ 4.5:1 on surface-base and surface-elevated (FE-29). */
+    --text-tertiary: 215 20.2% 53%;
+    /* Status text colours, ≥ 4.5:1 on this theme's surfaces (FE-30). Pair with an icon or word. */
+    --danger-text: 0 91% 71%;
+    --warning-text: 43 96% 56%;
+    --success-text: 158 64% 52%;
     --accent: 217.2 32.6% 16%;
     --accent-foreground: 210 40% 96%;
     --destructive: 0 72% 55%;
@@ -98,6 +119,7 @@
   }
 
   .dracula {
+    color-scheme: dark; /* native controls, scrollbars, date pickers */
     /* Dracula — dark plum with purple/pink accents */
     --background: 231 15% 10%; /* #191A21 */
     --foreground: 60 30% 96%; /* #F8F8F2 */
@@ -111,6 +133,12 @@
     --secondary-foreground: 60 30% 96%;
     --muted: 232 14% 18%;
     --muted-foreground: 225 27% 68%; /* comment #6272A4 */
+    /* Quieter than muted, still ≥ 4.5:1 on surface-base and surface-elevated (FE-29). */
+    --text-tertiary: 225 27% 57.5%;
+    /* Status text colours, ≥ 4.5:1 on this theme's surfaces (FE-30). Pair with an icon or word. */
+    --danger-text: 0 100% 71%;
+    --warning-text: 60 93% 70%;
+    --success-text: 135 94% 65%;
     --accent: 232 14% 18%;
     --accent-foreground: 60 30% 96%;
     --destructive: 0 100% 67%; /* Dracula red #FF5555 */
@@ -129,6 +157,7 @@
   }
 
   .monokai {
+    color-scheme: dark; /* native controls, scrollbars, date pickers */
     /* Monokai Pro — warm charcoal with amber/green accents */
     --background: 0 0% 10%; /* #1A1A1A */
     --foreground: 0 0% 93%; /* #E7E7E7 */
@@ -142,6 +171,12 @@
     --secondary-foreground: 0 0% 93%;
     --muted: 0 0% 17%;
     --muted-foreground: 0 0% 60%;
+    /* Quieter than muted, still ≥ 4.5:1 on surface-base and surface-elevated (FE-29). */
+    --text-tertiary: 0 0% 53%;
+    /* Status text colours, ≥ 4.5:1 on this theme's surfaces (FE-30). Pair with an icon or word. */
+    --danger-text: 345 100% 69%;
+    --warning-text: 45 100% 70%;
+    --success-text: 90 59% 66%;
     --accent: 0 0% 17%;
     --accent-foreground: 0 0% 93%;
     --destructive: 0 100% 67%; /* Monokai red #FF657A-ish */
@@ -160,6 +195,7 @@
   }
 
   .onedark {
+    color-scheme: dark; /* native controls, scrollbars, date pickers */
     /* One Dark Pro — Atom-style slate with sky-blue accent */
     --background: 220 13% 12%; /* #1E222A */
     --foreground: 220 14% 86%; /* #ABB2BF */
@@ -172,7 +208,13 @@
     --secondary: 220 13% 19%;
     --secondary-foreground: 220 14% 86%;
     --muted: 220 13% 19%;
-    --muted-foreground: 220 10% 55%;
+    --muted-foreground: 220 10% 58%; /* was 55%: 4.49:1, below AA */
+    /* Quieter than muted, still ≥ 4.5:1 on surface-base and surface-elevated (FE-29). */
+    --text-tertiary: 220 10% 56%;
+    /* Status text colours, ≥ 4.5:1 on this theme's surfaces (FE-30). Pair with an icon or word. */
+    --danger-text: 355 65% 65%;
+    --warning-text: 39 67% 69%;
+    --success-text: 95 38% 62%;
     --accent: 220 13% 19%;
     --accent-foreground: 220 14% 86%;
     --destructive: 355 65% 65%; /* One Dark red #E06C75 */
@@ -192,6 +234,7 @@
 
   /* Deprecated aliases: users who had forest/sunset stored fall back gracefully. */
   .forest {
+    color-scheme: dark; /* native controls, scrollbars, date pickers */
     --background: 231 15% 10%;
     --foreground: 60 30% 96%;
     --card: 232 14% 13%;
@@ -204,6 +247,12 @@
     --secondary-foreground: 60 30% 96%;
     --muted: 232 14% 18%;
     --muted-foreground: 225 27% 68%;
+    /* Quieter than muted, still ≥ 4.5:1 on surface-base and surface-elevated (FE-29). */
+    --text-tertiary: 225 27% 57.5%;
+    /* Status text colours, ≥ 4.5:1 on this theme's surfaces (FE-30). Pair with an icon or word. */
+    --danger-text: 0 100% 71%;
+    --warning-text: 60 93% 70%;
+    --success-text: 135 94% 65%;
     --accent: 232 14% 18%;
     --accent-foreground: 60 30% 96%;
     --destructive: 0 100% 67%;
@@ -221,6 +270,7 @@
   }
 
   .sunset {
+    color-scheme: dark; /* native controls, scrollbars, date pickers */
     --background: 0 0% 10%;
     --foreground: 0 0% 93%;
     --card: 0 0% 13%;
@@ -233,6 +283,12 @@
     --secondary-foreground: 0 0% 93%;
     --muted: 0 0% 17%;
     --muted-foreground: 0 0% 60%;
+    /* Quieter than muted, still ≥ 4.5:1 on surface-base and surface-elevated (FE-29). */
+    --text-tertiary: 0 0% 53%;
+    /* Status text colours, ≥ 4.5:1 on this theme's surfaces (FE-30). Pair with an icon or word. */
+    --danger-text: 345 100% 69%;
+    --warning-text: 45 100% 70%;
+    --success-text: 90 59% 66%;
     --accent: 0 0% 17%;
     --accent-foreground: 0 0% 93%;
     --destructive: 0 100% 67%;
@@ -247,6 +303,29 @@
     --text-primary: 0 0% 93%;
     --text-secondary: 0 0% 60%;
     --editor-text: #ffffff;
+  }
+}
+
+/*
+ * Data-visualisation colours (charts, calendar chips). Fixed categorical order: assign
+ * slot 1, 2, 3… to entities in a stable order and never cycle; a 9th entity folds into
+ * "Other" (--series-other). Text never uses these; they mark identity next to text.
+ * Validated with the dataviz validator (CVD ΔE ≥ 10.1, normal-vision ΔE ≥ 20.5 on adjacent
+ * pairs) against the light surface (#fafafb) and the darkest dark surfaces (#0f0f10, #0c1322).
+ * Light slots 2-5 are under 3:1 on white, so every use ships a text label or a table view.
+ */
+@layer base {
+  :root {
+    --series-1: #257de0; --series-2: #f47230; --series-3: #00b894; --series-4: #f2a600;
+    --series-5: #ee7fac; --series-6: #008a17; --series-7: #6a4ce2; --series-8: #ec4647;
+    --series-other: #8a8a93;
+    --chart-grid: #e7e7e7; --chart-axis: #c2c2c2;
+  }
+  :is(.dark, .ocean, .dracula, .monokai, .onedark, .forest, .sunset) {
+    --series-1: #338ced; --series-2: #e76624; --series-3: #00a888; --series-4: #d28e05;
+    --series-5: #e24d8b; --series-6: #0aac23; --series-7: #9887ef; --series-8: #eb6263;
+    --series-other: #75757f;
+    --chart-grid: rgba(255, 255, 255, 0.08); --chart-axis: rgba(255, 255, 255, 0.22);
   }
 }
 
@@ -359,11 +438,6 @@
   }
 }
 
-/* Boot splash is skipped for returning visitors in the same session (no flash). */
-html[data-booted] #iflow-boot {
-  display: none;
-}
-
 @layer utilities {
   /* Monospace for timestamps, IDs, activity logs */
   .font-mono-ui {
@@ -455,4 +529,42 @@ body {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+/* Marketing (the dark brand theme, forced on every marketing route) has its own
+   token for primary-coloured TEXT: eyebrows, links, the "New" / "Most popular"
+   pills. --primary stays as is for fills such as buttons.
+   238 76% 72% on the marketing background: 5.9:1 page, 5.6:1 card, 5.3:1 inside
+   a bg-primary/10 pill. The app's --primary is unchanged. */
+.marketing-surface {
+  --primary-text: 238 76% 72%;
+}
+.marketing-surface .text-primary {
+  color: hsl(var(--primary-text));
+}
+
+/* Staff console tables scroll sideways on phones. Scroll shadows show that there
+   is more to the left or right: the covers scroll with the content (local), the
+   shadows stay at the edges (scroll), so a shadow shows only where content is hidden. */
+@media (max-width: 639px) {
+  .platform-surface main .surface-card.overflow-x-auto {
+    background:
+      linear-gradient(to right, hsl(var(--surface-elevated)) 30%, hsl(var(--surface-elevated) / 0)) left center / 40px 100% no-repeat local,
+      linear-gradient(to left, hsl(var(--surface-elevated)) 30%, hsl(var(--surface-elevated) / 0)) right center / 40px 100% no-repeat local,
+      radial-gradient(farthest-side at 0 50%, hsl(var(--foreground) / 0.16), hsl(var(--foreground) / 0)) left center / 14px 100% no-repeat scroll,
+      radial-gradient(farthest-side at 100% 50%, hsl(var(--foreground) / 0.16), hsl(var(--foreground) / 0)) right center / 14px 100% no-repeat scroll,
+      hsl(var(--surface-elevated));
+  }
+}
+/* Primary fills on marketing (CTA buttons, the "A" / cursor tags in the product
+   mock) are darker than --primary so white text passes AA: 238 68% 60% gives
+   5.5:1 (3.5:1 against the page). The hover is a set colour rather than
+   brightness-110, which would push white text below 4.5:1: 238 72% 63% gives 4.9:1.
+   Focus rings (shadow-focus: page-colour gap + --ring) are unchanged. */
+.marketing-surface .bg-primary {
+  background-color: hsl(238 68% 60%);
+}
+.marketing-surface :is(a, button).bg-primary:hover {
+  filter: none;
+  background-color: hsl(238 72% 63%);
 }

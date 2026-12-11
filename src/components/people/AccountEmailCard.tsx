@@ -39,10 +39,10 @@ export function AccountEmailCard({ email, verified }: { email: string | null; ve
             <Mail size={16} />
           </div>
           <div className="min-w-0">
-            <p className="text-[13.5px] font-semibold">Email</p>
+            <p className="text-base font-semibold">Email</p>
             {email && !editing ? (
               <div className="flex flex-wrap items-center gap-2 mt-1">
-                <span className="text-[13px] truncate">{email}</span>
+                <span className="text-sm truncate">{email}</span>
                 {verified ? (
                   <Badge tone="success">
                     <BadgeCheck size={12} /> Confirmed
@@ -52,10 +52,10 @@ export function AccountEmailCard({ email, verified }: { email: string | null; ve
                 )}
               </div>
             ) : (
-              <p className="text-[12.5px] text-muted-foreground mt-1">You can sign in with it and reset your password yourself.</p>
+              <p className="text-sm text-muted-foreground mt-1">You can sign in with it and reset your password yourself.</p>
             )}
             {email && !verified && !editing && (
-              <p className="text-[12.5px] text-muted-foreground mt-2">
+              <p className="text-sm text-muted-foreground mt-2">
                 <ResendVerificationButton label="Resend confirmation link" />
               </p>
             )}
@@ -77,7 +77,7 @@ export function AccountEmailCard({ email, verified }: { email: string | null; ve
             <PasswordInput autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
           </Field>
           {error && (
-            <div className="sm:col-span-2 flex items-start gap-2 text-[13px] text-red-600 dark:text-red-400" role="alert">
+            <div className="sm:col-span-2 flex items-start gap-2 text-sm text-danger" role="alert">
               <CircleAlert size={15} className="mt-px shrink-0" />
               {error}
             </div>

@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import type { Metadata } from "next";
 import { PeopleClient } from "./PeopleClient";
 import { getSeatUsage } from "@/lib/seats";
+import { boardAccessWhere, ticketAccessWhere, viewerOf } from "@/lib/authz/boards";
 
 export const metadata: Metadata = { title: "People - IFlow" };
 
@@ -12,6 +13,12 @@ export default async function PeoplePage() {
 
   const activeProject = await getCachedActiveProject();
   if (!activeProject) return <div>No active project</div>;
+
+  // Every count below only covers tickets the viewer may see (board access, or
+  // assigned to them); Admins see everything (both helpers return {} for them).
+  const viewer = viewerOf(session.user);
+  const projectTickets = { AND: [{ board: { projectId: activeProject.id } }, ticketAccessWhere(viewer)] };
+  const visibleBoards = boardAccessWhere(viewer);
 
   const now = new Date();
   const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
@@ -24,29 +31,29 @@ export default async function PeoplePage() {
         _count: {
           select: {
             ticketsAssigned: {
-              where: { completedAt: null, board: { projectId: activeProject.id } },
+              where: { completedAt: null, ...projectTickets },
             },
           },
         },
         activityLogs: {
-          where: { ticket: { board: { projectId: activeProject.id } } },
+          where: { ticket: projectTickets },
           orderBy: { createdAt: "desc" },
           take: 1,
           select: { createdAt: true },
         },
-        accessibleBoards: { select: { id: true } }
+        accessibleBoards: { where: visibleBoards, select: { id: true } }
       },
       orderBy: { displayName: "asc" },
     }),
     prisma.board.findMany({
-      where: { projectId: activeProject.id },
+      where: { projectId: activeProject.id, ...visibleBoards },
       select: { id: true, name: true },
       orderBy: { createdAt: 'asc' }
     }),
     prisma.ticket.groupBy({
       by: ["assigneeId"],
       where: {
-        board: { projectId: activeProject.id },
+        ...projectTickets,
         completedAt: { gte: startOfMonth },
         assigneeId: { not: null },
       },
@@ -54,7 +61,7 @@ export default async function PeoplePage() {
     }),
     prisma.ticket.findMany({
       where: {
-        board: { projectId: activeProject.id },
+        ...projectTickets,
         assigneeId: { not: null },
         completedAt: { not: null },
         dueDate: { not: null },
@@ -72,7 +79,7 @@ export default async function PeoplePage() {
     const extraCompleted = await prisma.ticketAssignee.findMany({
       where: {
         ticket: {
-          board: { projectId: activeProject.id },
+          ...projectTickets,
           completedAt: { gte: startOfMonth },
         },
       },
@@ -104,7 +111,7 @@ export default async function PeoplePage() {
     const extraWithDates = await prisma.ticketAssignee.findMany({
       where: {
         ticket: {
-          board: { projectId: activeProject.id },
+          ...projectTickets,
           completedAt: { not: null },
           dueDate: { not: null },
         },

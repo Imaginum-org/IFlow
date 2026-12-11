@@ -6,6 +6,8 @@
 import { auth } from "@/lib/auth";
 import { prisma, type Tx as ScopedTx } from "@/lib/prisma";
 import { logActivity } from "@/lib/activity";
+import { log } from "@/lib/log";
+import { ASSIGNEE_NO_BOARD_ACCESS_MESSAGE, usersWithBoardAccessWhere } from "@/lib/authz/board-policy";
 import type { Prisma } from "@prisma/client";
 import type { Actor, Decision } from "./policy";
 import {
@@ -49,7 +51,7 @@ export class ActionError extends Error {}
 export function toResult(error: unknown, label: string): { success: false; error: string } {
   if (error instanceof ActionError) return fail(error.message);
   if (error instanceof Error && error.message === "Unauthorized") return fail("Unauthorized");
-  console.error(`${label} error:`, error);
+  log.error("action.failed", { error, action: label });
   return fail("Something went wrong — please try again");
 }
 
@@ -116,7 +118,7 @@ export async function notify(p: {
       await prisma.notification.createMany({ data: rows }); // pre-migration: no link column yet
     }
   } catch (error) {
-    console.error("tracker notify (non-blocking):", error);
+    log.error("tracker.notify_failed", { error, type: p.type, actorId: p.actorId });
   }
 }
 
@@ -154,6 +156,16 @@ const DEPT: Record<Workstream, "DESIGN" | "DEV"> = {
   TESTING: "DEV",
 };
 
+/**
+ * A NEW assignee of a mirror card must be able to open its board (QA-14), the
+ * same rule and message as assignTicket. Throws ActionError, which rolls back
+ * the surrounding transaction (nothing is created or reassigned).
+ */
+async function assertAssigneeCanOpenBoard(tx: Tx, userId: string, boardId: string) {
+  const ok = await tx.user.count({ where: { id: userId, ...usersWithBoardAccessWhere(boardId) } });
+  if (!ok) throw new ActionError(ASSIGNEE_NO_BOARD_ACCESS_MESSAGE);
+}
+
 /** Creates the mirror card (breadcrumb in the description). Returns its id. */
 export async function createMirrorTicket(
   tx: Tx,
@@ -177,6 +189,7 @@ export async function createMirrorTicket(
   if (!board || board.projectId !== p.projectId) {
     throw new ActionError("That board does not belong to the active project");
   }
+  await assertAssigneeCanOpenBoard(tx, p.assigneeId, board.id);
   const col = pickColumnForStatus(board.columns, "NOT_STARTED");
   if (!col) throw new ActionError("That board has no columns");
   const max = await tx.ticket.aggregate({ where: { columnId: col.id }, _max: { order: true } });
@@ -219,6 +232,10 @@ export async function syncMirrorTicket(
     include: { column: { select: { name: true, category: true } }, board: { include: { columns: true } } },
   });
   if (!ticket) return;
+  // Reassigning the work item moves its mirror card to the new person: same rule as creating it.
+  if (next.assigneeId !== undefined && next.assigneeId !== ticket.assigneeId) {
+    await assertAssigneeCanOpenBoard(tx, next.assigneeId, ticket.boardId);
+  }
 
   const data: Prisma.TicketUpdateInput = {};
   if (next.assigneeId !== undefined) data.assignee = { connect: { id: next.assigneeId } };
@@ -376,7 +393,7 @@ export async function getTrackerLinksForTickets(ticketIds: string[]) {
         });
     }
   } catch (error) {
-    console.error("getTrackerLinksForTickets fallback (non-blocking):", error);
+    log.error("tracker.links_load_failed", { error });
   }
   return map;
 }

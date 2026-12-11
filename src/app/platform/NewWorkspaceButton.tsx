@@ -51,12 +51,12 @@ export function NewWorkspaceButton() {
       {open &&
         (created ? (
           <Dialog title="Workspace created" onClose={close} footer={<Button variant="primary" onClick={close}>Done</Button>}>
-            <p className="text-[13px] text-muted-foreground leading-relaxed">
+            <p className="text-sm text-muted-foreground leading-relaxed">
               {created.emailed ? "We emailed the admin their invite. " : "Email isn't configured, so send this link yourself. "}
               The link makes them the workspace admin and works for 14 days.
             </p>
             <div className="mt-4 flex items-center gap-2">
-              <Input readOnly value={created.link} className="font-mono text-[12px]" />
+              <Input readOnly value={created.link} className="font-mono text-xs" />
               <Button
                 onClick={() => {
                   navigator.clipboard?.writeText(created.link);
@@ -104,7 +104,7 @@ export function NewWorkspaceButton() {
                   <Input inputMode="numeric" value={trialDays} onChange={(e) => setTrialDays(e.target.value.replace(/[^0-9]/g, ""))} />
                 </Field>
               </div>
-              {error && <p className="text-[13px] text-red-600 dark:text-red-400">{error}</p>}
+              {error && <p className="text-sm text-danger">{error}</p>}
             </div>
           </Dialog>
         ))}

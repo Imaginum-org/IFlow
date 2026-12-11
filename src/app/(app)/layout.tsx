@@ -11,13 +11,13 @@ import {
 } from "@/lib/queries";
 import { getPendingReviewCount } from "@/lib/page-tracker/queries";
 import { AccountBanner } from "@/components/shared/AccountBanner";
-
-import { ThemeProvider } from "@/components/shared/ThemeProvider";
 import { TopLoader } from "@/components/shared/TopLoader";
 import { MobileTabBar } from "@/components/shared/MobileTabBar";
-import { AppBootLoader, BOOT_SCRIPT } from "@/components/shared/AppBootLoader";
+import { CreateFirstProjectForm } from "@/components/shared/CreateFirstProjectForm";
+import { ViewerProvider } from "@/components/shared/ViewerContext";
+import { ServerClockProvider } from "@/components/shared/clock";
 
-
+// Theme and toasts come from the single root <Providers> (src/components/Providers.tsx).
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   // Session (JWT verify) and active project (cookie read) are independent —
@@ -35,28 +35,32 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     redirect("/change-password");
   }
 
+  const isAdmin = session.user.role === "ADMIN";
+  const viewer = {
+    id: session.user.id,
+    displayName: session.user.displayName,
+    avatarColor: session.user.avatarColor,
+    role: session.user.role,
+    isPlatformAdmin: !!session.user.isPlatformAdmin,
+  };
+
   if (!activeProject) {
+    // Every part of the app lives inside a project, so this is the only way forward.
     return (
-      <ThemeProvider attribute="class" defaultTheme="dark" enableSystem disableTransitionOnChange>
-        <div className="min-h-screen flex items-center justify-center p-10 bg-background text-foreground">
-          <div className="max-w-md text-center">
-            <h1 className="text-[20px] font-semibold">{session.user.orgName} has no projects yet</h1>
-            <p className="mt-2 text-[14px] text-muted-foreground">
-              {session.user.role === "ADMIN"
-                ? "Create your first project from the Admin page to get boards, the page tracker and the wiki."
-                : "Ask an admin of your workspace to create the first project."}
-            </p>
-            {session.user.role === "ADMIN" && (
-              <a
-                href="/admin"
-                className="inline-flex mt-6 h-9 items-center rounded-lg bg-primary px-4 text-[13px] font-medium text-primary-foreground"
-              >
-                Open Admin
-              </a>
-            )}
-          </div>
+      <main id="main-content" className="min-h-[100dvh] flex items-center justify-center p-6 sm:p-10 bg-background text-foreground">
+        <div className="w-full max-w-md">
+          <img src="/logo-large.png" alt="IFlow" className="h-7 w-auto mb-6" />
+          <h1 className="text-2xl font-semibold tracking-[-0.01em]">
+            {isAdmin ? "Create your first project" : `${session.user.orgName} has no projects yet`}
+          </h1>
+          <p className="mt-2 text-base leading-relaxed text-muted-foreground">
+            {isAdmin
+              ? `Boards, the page tracker and the wiki all live inside a project. Start one for ${session.user.orgName}; you can add more later.`
+              : "Boards, the page tracker and the wiki all live inside a project. Ask an admin of your workspace to create the first one, then reload this page."}
+          </p>
+          {isAdmin && <CreateFirstProjectForm />}
         </div>
-      </ThemeProvider>
+      </main>
     );
   }
 
@@ -80,13 +84,20 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   ]);
 
   return (
-    <ThemeProvider attribute="class" defaultTheme="dark" enableSystem disableTransitionOnChange themes={['light', 'dark', 'ocean', 'dracula', 'monokai', 'onedark', 'forest', 'sunset']}>
-      <script dangerouslySetInnerHTML={{ __html: BOOT_SCRIPT }} />
-      <AppBootLoader />
+    <ViewerProvider value={viewer}>
+      {/* The render time and zone, replayed by the browser while hydrating so
+          relative times and due-date colours match the server's HTML. */}
+      <ServerClockProvider now={Date.now()} timeZone={Intl.DateTimeFormat().resolvedOptions().timeZone}>
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-skip focus:rounded-lg focus:bg-popover focus:px-3 focus:py-2 focus:text-sm focus:font-medium focus:text-foreground focus:shadow-pop focus:outline-none focus-visible:shadow-focus"
+      >
+        Skip to main content
+      </a>
       <TopLoader />
       <div className="flex h-[100dvh] overflow-hidden bg-surface-base">
         <Sidebar
-          isAdmin={session.user.role === "ADMIN"}
+          isAdmin={isAdmin}
           isManager={session.user.role === "MANAGER"}
           projects={projects}
           activeProject={activeProject}
@@ -96,22 +107,27 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           pendingReviews={pendingReviews}
         />
         <main className="flex-1 flex flex-col min-w-0 bg-background h-[100dvh] overflow-hidden lg:h-[calc(100dvh-1rem)] lg:my-2 lg:mr-2 lg:rounded-xl lg:border lg:border-surface-border lg:shadow-card">
-          <TopNav 
+          <TopNav
             displayName={session.user.displayName}
             avatarColor={session.user.avatarColor}
-            isAdmin={session.user.role === "ADMIN"}
+            isAdmin={isAdmin}
+            role={session.user.role}
             projects={projects}
             activeProject={activeProject}
             teamMembersCount={users.length}
             boards={boards.map(({ id, name }) => ({ id, name }))}
           />
           {!session.user.hasVerifiedEmail && <AccountBanner userId={session.user.id} />}
-          <div className="flex-1 overflow-y-auto overflow-x-hidden overscroll-contain relative flex flex-col pb-[calc(3.5rem+env(safe-area-inset-bottom))] lg:pb-0">
+          <div
+            id="main-content"
+            tabIndex={-1}
+            className="flex-1 overflow-y-auto overflow-x-hidden overscroll-contain relative flex flex-col focus:outline-none pb-[calc(3.5rem+env(safe-area-inset-bottom))] lg:pb-0">
             {children}
           </div>
         </main>
         <MobileTabBar myTasksCount={myTasksCount} pendingReviews={pendingReviews} />
       </div>
-    </ThemeProvider>
+      </ServerClockProvider>
+    </ViewerProvider>
   );
 }

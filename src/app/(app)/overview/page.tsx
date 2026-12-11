@@ -1,5 +1,8 @@
 import { getCachedSession, getCachedUsers } from "@/lib/queries";
 import { prisma } from "@/lib/prisma";
+import { accessibleBoardIds, boardAccessWhere, ticketAccessWhere, ticketHref, viewerOf } from "@/lib/authz/boards";
+import { companyTimeZone, dailyCreatedCompleted } from "@/lib/dashboard/queries";
+import { countByDay, dayStartUtc, lastNDays } from "@/lib/dashboard/series";
 import { OverviewDashboardLoader } from "./OverviewDashboardLoader";
 import type { Metadata } from "next";
 
@@ -14,16 +17,17 @@ export default async function OverviewPage(props: { searchParams: Promise<{ rang
   const session = await getCachedSession();
   if (!session?.user) return null;
 
-  const isAdmin = session.user.role === "ADMIN";
-  const boardWhere: any = isAdmin ? {} : { members: { some: { id: session.user.id } } };
-  
-  if (projectId) {
-    boardWhere.projectId = projectId;
-  }
+  // Board access (lib/authz): boards the viewer may open, and tickets on them
+  // or assigned to the viewer. Admins see everything (both helpers return {}).
+  const viewer = viewerOf(session.user);
+  const boardScope = { ...boardAccessWhere(viewer), ...(projectId ? { projectId } : {}) };
+  const ticketScope = { AND: [projectId ? { board: { projectId } } : {}, ticketAccessWhere(viewer)] };
 
-  const rangeStart = new Date();
-  rangeStart.setDate(rangeStart.getDate() - range);
-  rangeStart.setHours(0, 0, 0, 0);
+  // Days are the company's calendar days (BE-30); "completed" means Ticket.completedAt.
+  const timeZone = await companyTimeZone();
+  const now = new Date();
+  const rangeDays = lastNDays(now, timeZone, range);
+  const rangeStart = dayStartUtc(rangeDays[0], timeZone);
 
   function startOfToday() {
     const d = new Date();
@@ -42,10 +46,10 @@ export default async function OverviewPage(props: { searchParams: Promise<{ rang
     statusGroups,
     activityLogs,
     topActiveRaw,
-    chartTickets,
-    upcomingDeadlines,
+    upcomingDeadlineRows,
     allUsers,
-    myFocus,
+    myFocusRows,
+    accessible,
   ] = await Promise.all([
     prisma.project.findMany({
       where: projectId ? { id: projectId } : {},
@@ -53,24 +57,24 @@ export default async function OverviewPage(props: { searchParams: Promise<{ rang
     }),
     prisma.ticket.groupBy({
       by: ["boardId", "columnId"],
-      where: projectId ? { board: { projectId } } : {},
+      where: { board: boardScope },
       _count: { id: true },
     }),
     prisma.board.findMany({
-      where: projectId ? { projectId } : {},
+      where: boardScope,
       select: { id: true, projectId: true },
     }),
     prisma.column.findMany({
-      where: projectId ? { board: { projectId } } : {},
+      where: { board: boardScope },
       select: { id: true, name: true, order: true, category: true },
     }),
     prisma.ticket.groupBy({
       by: ["columnId"],
-      where: { board: boardWhere },
+      where: ticketScope,
       _count: { id: true },
     }),
     prisma.activityLog.findMany({
-      where: { ticket: { board: boardWhere } },
+      where: { ticket: ticketScope },
       include: {
         user: { select: { id: true, displayName: true, avatarColor: true } },
         ticket: { select: { id: true, title: true, board: { select: { name: true } } } }
@@ -83,7 +87,7 @@ export default async function OverviewPage(props: { searchParams: Promise<{ rang
       by: ["userId"],
       where: {
         createdAt: { gte: rangeStart },
-        ticket: { board: boardWhere },
+        ticket: ticketScope,
       },
       _count: { id: true },
       orderBy: { _count: { id: "desc" } },
@@ -91,15 +95,7 @@ export default async function OverviewPage(props: { searchParams: Promise<{ rang
     }),
     prisma.ticket.findMany({
       where: {
-        board: boardWhere,
-        OR: [{ createdAt: { gte: rangeStart } }, { updatedAt: { gte: rangeStart } }]
-      },
-      select: { createdAt: true, updatedAt: true, dueDate: true, column: { select: { name: true, order: true, category: true } } },
-      take: 2000,
-    }),
-    prisma.ticket.findMany({
-      where: {
-        board: boardWhere,
+        ...ticketScope,
         dueDate: { gte: startOfToday() },
         column: { category: { not: "DONE" } },
       },
@@ -118,7 +114,7 @@ export default async function OverviewPage(props: { searchParams: Promise<{ rang
     // The viewer's own open work, soonest due first — the "Your focus" list.
     prisma.ticket.findMany({
       where: {
-        board: boardWhere,
+        ...ticketScope,
         OR: [
           { assigneeId: session.user.id },
           { extraAssignees: { some: { userId: session.user.id } } },
@@ -140,7 +136,11 @@ export default async function OverviewPage(props: { searchParams: Promise<{ rang
       console.error("myFocus query failed (non-blocking):", e);
       return [];
     }),
+    accessibleBoardIds(viewer.id, viewer.role),
   ]);
+  // Ticket links: the board when the viewer may open it, else My Tasks.
+  const upcomingDeadlines = upcomingDeadlineRows.map((t) => ({ ...t, href: ticketHref(t, accessible) }));
+  const myFocus = myFocusRows.map((t) => ({ ...t, href: ticketHref(t, accessible) }));
 
   const allColumnIds = statusGroups.map(g => g.columnId);
   const columnDetails = await prisma.column.findMany({
@@ -213,33 +213,24 @@ export default async function OverviewPage(props: { searchParams: Promise<{ rang
   const fiveMinsAgo = new Date(Date.now() - 5 * 60 * 1000);
   const onlineUsers = allUsers.filter(u => u.lastSeenAt && new Date(u.lastSeenAt) > fiveMinsAgo);
 
-  // Real Sparkline Data Calculation (Last 7 days)
-  const sparklineDays = Array.from({ length: 7 }, (_, i) => {
-    const d = new Date();
-    d.setDate(d.getDate() - (6 - i));
-    d.setHours(0, 0, 0, 0);
-    return d;
-  });
-
-  const sparklineData = sparklineDays.map(date => {
-    const nextDay = new Date(date);
-    nextDay.setDate(nextDay.getDate() + 1);
-    
-    let created = 0;
-    let inProg = 0;
-    let done = 0;
-
-    // Filter tickets that were created or updated in this 24hr window
-    chartTickets.forEach(t => {
-      if (t.createdAt >= date && t.createdAt < nextDay) created++;
-      if (t.updatedAt >= date && t.updatedAt < nextDay) {
-        if (isDone(t.column?.category)) done++;
-        if (isActive(t.column?.category)) inProg++;
-      }
-    });
-
-    return { created, inProg, done };
-  });
+  // Sparklines: the last 7 company days. Created by createdAt, done by
+  // completedAt; "in progress" = currently in an active column and last
+  // changed that day (there is no per-day history for it).
+  const sparkDays = lastNDays(now, timeZone, 7);
+  const sparkStart = dayStartUtc(sparkDays[0], timeZone);
+  const [dailySeries, sparkCreatedDone, activeTouched, recentOpen, recentInProgress, recentCompleted] = await Promise.all([
+    dailyCreatedCompleted(ticketScope, rangeDays, timeZone),
+    dailyCreatedCompleted(ticketScope, sparkDays, timeZone),
+    prisma.ticket.findMany({
+      where: { ...ticketScope, updatedAt: { gte: sparkStart }, column: { category: { in: ["IN_PROGRESS", "IN_REVIEW"] } } },
+      select: { updatedAt: true },
+    }),
+    prisma.ticket.count({ where: { ...ticketScope, createdAt: { gte: rangeStart }, column: { category: { in: ["BACKLOG", "TODO"] } } } }),
+    prisma.ticket.count({ where: { ...ticketScope, updatedAt: { gte: rangeStart }, column: { category: { in: ["IN_PROGRESS", "IN_REVIEW"] } } } }),
+    prisma.ticket.count({ where: { ...ticketScope, completedAt: { gte: rangeStart } } }),
+  ]);
+  const sparkInProg = countByDay(activeTouched.map((t) => t.updatedAt), sparkDays, timeZone);
+  const sparklineData = sparkCreatedDone.map((d, i) => ({ created: d.created, inProg: sparkInProg[i], done: d.completed }));
 
   const calcTrend = (recent: number, total: number) => {
     const prev = total - recent;
@@ -248,9 +239,6 @@ export default async function OverviewPage(props: { searchParams: Promise<{ rang
 
   const recentProjects = projectRows.filter(p => p.createdAt >= rangeStart).length;
 
-  const recentOpen = chartTickets.filter(t => t.createdAt >= rangeStart && isOpen(t.column?.category)).length;
-  const recentInProgress = chartTickets.filter(t => t.updatedAt >= rangeStart && isActive(t.column?.category)).length;
-  const recentCompleted = chartTickets.filter(t => t.updatedAt >= rangeStart && isDone(t.column?.category)).length;
 
   const topStats = {
     totalProjects: projectRows.length,
@@ -272,7 +260,7 @@ export default async function OverviewPage(props: { searchParams: Promise<{ rang
   // Calculate workload balance
   const openAssignedTickets = await prisma.ticket.findMany({
     where: {
-       board: boardWhere,
+       ...ticketScope,
        column: { category: { not: "DONE" } },
        assigneeId: { not: null }
     },
@@ -336,7 +324,8 @@ export default async function OverviewPage(props: { searchParams: Promise<{ rang
         projects={projectsFormatted}
         activityLogs={activityLogs}
         topActive={topActive}
-        chartTickets={chartTickets}
+        dailySeries={dailySeries}
+        timeZone={timeZone}
         upcomingDeadlines={upcomingDeadlines}
         teamStats={teamStats}
         range={range}

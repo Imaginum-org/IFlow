@@ -1,5 +1,6 @@
 import { getCachedSession } from "@/lib/queries";
 import { prisma } from "@/lib/prisma";
+import { accessibleBoardIds, ticketHref } from "@/lib/authz/boards";
 import type { Metadata } from "next";
 import { MyTasksClient } from "./MyTasksClient";
 
@@ -47,9 +48,13 @@ export default async function MyTasksPage() {
     });
   }
 
+  // Link each ticket to its board, or to My Tasks itself when the board is closed to the viewer.
+  const boardIds = await accessibleBoardIds(session.user.id, session.user.role);
+  const withHref = tickets.map((t) => ({ ...t, href: ticketHref(t, boardIds) }));
+
   return (
     <div className="w-full h-full text-foreground">
-      <MyTasksClient initialTickets={tickets} />
+      <MyTasksClient initialTickets={withHref} />
     </div>
   );
 }

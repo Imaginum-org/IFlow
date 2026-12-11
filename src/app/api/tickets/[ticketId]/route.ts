@@ -1,7 +1,54 @@
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { getExtraAssigneesMap } from "@/lib/assignees";
+import { accessibleBoardIds, ticketAccessWhere, ticketHref, viewerOf } from "@/lib/authz/boards";
+import { beforeTimeCursorWhere, decodeTimeCursor, encodeTimeCursor, olderPageOf, type TimeCursor } from "@/lib/board/cursor";
 import { NextResponse } from "next/server";
+
+/** The ticket panel shows the newest of these; totals tell it whether there are more. */
+const COMMENTS_LIMIT = 100;
+const ACTIVITY_LIMIT = 50;
+
+const authorSelect = { select: { id: true, displayName: true, avatarColor: true } } as const;
+const activityUserSelect = { select: { id: true, displayName: true } } as const;
+
+/**
+ * Older comments and/or activity: GET ?commentsBefore=<cursor>&activityBefore=<cursor>.
+ * Each list given a cursor returns the next older page (same size as the first
+ * load), oldest-first, with the cursor for the page after it (null at the start).
+ */
+async function olderPages(ticketId: string, commentsBefore: TimeCursor | null, activityBefore: TimeCursor | null) {
+  const [comments, activity] = await Promise.all([
+    commentsBefore
+      ? prisma.comment.findMany({
+          where: { ticketId, ...beforeTimeCursorWhere(commentsBefore) },
+          include: { author: authorSelect },
+          orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+          take: COMMENTS_LIMIT + 1,
+        })
+      : null,
+    activityBefore
+      ? prisma.activityLog.findMany({
+          where: { ticketId, ...beforeTimeCursorWhere(activityBefore) },
+          include: { user: activityUserSelect },
+          orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+          take: ACTIVITY_LIMIT + 1,
+        })
+      : null,
+  ]);
+  const out: Record<string, unknown> = {};
+  if (comments) {
+    const page = olderPageOf(comments, COMMENTS_LIMIT);
+    out.comments = page.items.reverse();
+    out.commentsNextCursor = page.nextCursor;
+  }
+  if (activity) {
+    const page = olderPageOf(activity, ACTIVITY_LIMIT);
+    out.activityLogs = page.items.reverse();
+    out.activityNextCursor = page.nextCursor;
+  }
+  return out;
+}
 
 export async function GET(
   req: Request,
@@ -11,37 +58,74 @@ export async function GET(
   if (!session?.user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const { ticketId } = await params;
+  const viewer = viewerOf(session.user);
 
-  const ticket = await prisma.ticket.findUnique({
-    where: { id: ticketId },
+  const url = new URL(req.url);
+  const rawComments = url.searchParams.get("commentsBefore");
+  const rawActivity = url.searchParams.get("activityBefore");
+  if (rawComments !== null || rawActivity !== null) {
+    const commentsBefore = rawComments !== null ? decodeTimeCursor(rawComments) : null;
+    const activityBefore = rawActivity !== null ? decodeTimeCursor(rawActivity) : null;
+    if ((rawComments !== null && !commentsBefore) || (rawActivity !== null && !activityBefore)) {
+      return NextResponse.json({ error: "Invalid cursor" }, { status: 400 });
+    }
+    // Same access check (and the same 404) as the full load.
+    const allowed = await prisma.ticket.findFirst({
+      where: { id: ticketId, ...ticketAccessWhere(viewer) },
+      select: { id: true },
+    });
+    if (!allowed) return NextResponse.json({ error: "Not found" }, { status: 404 });
+    return NextResponse.json(await olderPages(allowed.id, commentsBefore, activityBefore));
+  }
+
+  // Same 404 for "no such ticket" and "no access to its board", so ids can't be probed.
+  const ticket = await prisma.ticket.findFirst({
+    where: { id: ticketId, ...ticketAccessWhere(viewer) },
     include: {
       assignee: { select: { id: true, displayName: true, avatarColor: true } },
       createdBy: { select: { id: true, displayName: true, avatarColor: true } },
       labels: { select: { id: true, name: true, color: true } },
-      column: true,
+      column: { select: { id: true, name: true, category: true } },
       board: { select: { id: true, name: true } },
+      // Newest first so `take` keeps the latest; reversed below to read oldest-first (BE-13).
       comments: {
-        include: {
-          author: { select: { id: true, displayName: true, avatarColor: true } },
-        },
-        orderBy: { createdAt: "asc" },
+        include: { author: authorSelect },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        take: COMMENTS_LIMIT,
       },
       activityLogs: {
-        include: {
-          user: { select: { id: true, displayName: true } },
-        },
-        orderBy: { createdAt: "asc" },
+        include: { user: activityUserSelect },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        take: ACTIVITY_LIMIT,
       },
+      _count: { select: { comments: true, activityLogs: true } },
     },
   });
 
   if (!ticket) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
   // Attach multi-assignees additively (fail-soft until migration is applied).
-  const extrasMap = await getExtraAssigneesMap([ticket.id]);
+  const [extrasMap, boardIds] = await Promise.all([
+    getExtraAssigneesMap([ticket.id]),
+    accessibleBoardIds(viewer.id, viewer.role),
+  ]);
 
+  const { _count, comments, activityLogs, ...rest } = ticket;
+  // Cursor for the next older page: the oldest row shown, when there are more (rows are newest-first here).
+  const olderCursor = (rows: { createdAt: Date; id: string }[], total: number) =>
+    total > rows.length && rows.length > 0 ? encodeTimeCursor(rows[rows.length - 1]) : null;
+  const commentsNextCursor = olderCursor(comments, _count.comments);
+  const activityNextCursor = olderCursor(activityLogs, _count.activityLogs);
   return NextResponse.json({
-    ...ticket,
+    ...rest,
+    // Where links to this ticket should go: its board, or My Tasks for an assignee without board access.
+    href: ticketHref(ticket, boardIds),
+    comments: comments.reverse(),
+    activityLogs: activityLogs.reverse(),
+    commentsTotal: _count.comments,
+    activityTotal: _count.activityLogs,
+    commentsNextCursor,
+    activityNextCursor,
     extraAssignees: (extrasMap.get(ticket.id) ?? []).map((user) => ({ user })),
   });
 }

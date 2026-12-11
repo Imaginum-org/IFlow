@@ -5,21 +5,14 @@ import { Plus, Server, Lock, KeyRound, Trash2, Users, Search, Loader2 } from "lu
 import { Badge, Button, Dialog, EmptyState, Field, IconButton, Input, Select, useConfirm } from "@/components/ui";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { createEnvironment, deleteEnvironment, updateEnvironmentAccess } from "@/server/actions/environment.actions";
+import { createEnv, deleteEnv, updateEnvAccess } from "@/server/actions/environment.actions";
+import { avatarTextColor } from "@/components/shared/avatar-text";
+import type { EnvironmentListItem } from "@/lib/environments/list-view";
 
 type UserBasic = { id: string, displayName: string, avatarColor: string };
-type EnvironmentData = {
-  id: string;
-  name: string;
-  createdAt: string;
-  hasAccess: boolean;
-  hasWriteAccess: boolean;
-  project: { name: string };
-  createdBy: UserBasic;
-  allowedUsers: UserBasic[];
-  writeUsers: UserBasic[];
-  _count: { variables: number };
-};
+// Environments the viewer can't open arrive with only their name and project:
+// createdBy and _count are null and the access lists are empty.
+type EnvironmentData = EnvironmentListItem;
 
 export function EnvironmentsClient({ 
   environments, 
@@ -54,8 +47,8 @@ export function EnvironmentsClient({
 
   const handleCardClick = (env: EnvironmentData) => {
     if (!env.hasAccess) {
-      toast.error("Access Denied", {
-        description: "You are not authorized to view these ENV variables. Please contact an admin."
+      toast.message("You don't have access to this environment", {
+        description: "Ask an admin to give you access.",
       });
       return;
     }
@@ -74,20 +67,25 @@ export function EnvironmentsClient({
     
     setIsSubmitting(true);
     try {
-      await createEnvironment({
+      // Expected failures come back as { success: false, error } with a message safe to show.
+      const res = await createEnv({
         name: newName,
         projectId: selectedProjectId,
         allowedUserIds: selectedUsers,
         writeUserIds: selectedWriteUsers
       });
+      if (!res.success) {
+        toast.error(res.error);
+        return;
+      }
       toast.success("Environment created");
       setIsModalOpen(false);
       setNewName("");
       setSelectedUsers([]);
       setSelectedWriteUsers([]);
       router.refresh();
-    } catch (err: any) {
-      toast.error(err.message || "Failed to create environment");
+    } catch {
+      toast.error("Couldn't create the environment. Check your connection and try again.");
     } finally {
       setIsSubmitting(false);
     }
@@ -97,11 +95,15 @@ export function EnvironmentsClient({
     e.stopPropagation();
     if (!(await ask({ title: "Delete this environment?", description: "All of its variables will be permanently removed.", confirmLabel: "Delete environment", danger: true }))) return;
     try {
-      await deleteEnvironment(id);
+      const res = await deleteEnv({ id });
+      if (!res.success) {
+        toast.error(res.error);
+        return;
+      }
       toast.success("Environment deleted");
       router.refresh();
-    } catch (err: any) {
-      toast.error(err.message || "Failed to delete");
+    } catch {
+      toast.error("Couldn't delete the environment. Check your connection and try again.");
     }
   };
 
@@ -111,14 +113,18 @@ export function EnvironmentsClient({
     
     setIsUpdatingAccess(true);
     try {
-      await updateEnvironmentAccess(editingAccessEnv.id, editAccessUsers, editWriteUsers);
+      const res = await updateEnvAccess({ id: editingAccessEnv.id, allowedUserIds: editAccessUsers, writeUserIds: editWriteUsers });
+      if (!res.success) {
+        toast.error(res.error);
+        return;
+      }
       toast.success("Access updated successfully");
       setEditingAccessEnv(null);
       setEditAccessUsers([]);
       setEditWriteUsers([]);
       router.refresh();
-    } catch (err: any) {
-      toast.error(err.message || "Failed to update access");
+    } catch {
+      toast.error("Couldn't update access. Check your connection and try again.");
     } finally {
       setIsUpdatingAccess(false);
     }
@@ -146,7 +152,7 @@ export function EnvironmentsClient({
     maxH?: string;
   }) => (
     <div>
-      <label className="block text-[12px] font-semibold text-foreground/80 mb-1.5">{label}</label>
+      <label className="block text-xs font-semibold text-foreground/80 mb-1.5">{label}</label>
       <div className={`bg-surface-base border border-surface-border rounded-xl ${maxH} overflow-y-auto custom-scrollbar p-1.5 space-y-0.5`}>
         {users.filter((u) => u.id !== currentUserId).map((user) => (
           <label key={user.id} className="flex items-center gap-2.5 px-2 h-8 rounded-lg hover:bg-surface-hover cursor-pointer transition-colors">
@@ -156,13 +162,13 @@ export function EnvironmentsClient({
               onChange={(e) => onChange(e.target.checked ? [...selected, user.id] : selected.filter((id) => id !== user.id))}
               className="w-4 h-4 accent-primary"
             />
-            <span className="w-5 h-5 rounded-full flex items-center justify-center text-[9px] text-white font-semibold flex-shrink-0" style={{ backgroundColor: user.avatarColor }}>
+            <span className="w-5 h-5 rounded-full flex items-center justify-center text-2xs text-white font-semibold flex-shrink-0" style={{ backgroundColor: user.avatarColor, color: avatarTextColor(user.avatarColor) }}>
               {user.displayName.charAt(0).toUpperCase()}
             </span>
-            <span className="text-[13px] text-foreground truncate">{user.displayName}</span>
+            <span className="text-sm text-foreground truncate">{user.displayName}</span>
           </label>
         ))}
-        {users.filter((u) => u.id !== currentUserId).length === 0 && <p className="text-[12.5px] text-muted-foreground p-2">No other users.</p>}
+        {users.filter((u) => u.id !== currentUserId).length === 0 && <p className="text-sm text-muted-foreground p-2">No other users.</p>}
       </div>
     </div>
   );
@@ -176,7 +182,7 @@ export function EnvironmentsClient({
               <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
               <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search environments…" className="pl-9" aria-label="Search environments" />
             </div>
-            <span className="text-[12.5px] text-muted-foreground hidden sm:block">
+            <span className="text-sm text-muted-foreground hidden sm:block">
               <b className="text-foreground tabular-nums">{environments.length}</b> environment{environments.length === 1 ? "" : "s"}
             </span>
             {isAdmin && (
@@ -215,8 +221,8 @@ export function EnvironmentsClient({
                         {env.hasAccess ? <Server size={18} /> : <Lock size={18} />}
                       </div>
                       <div className="min-w-0">
-                        <h3 className="text-[15px] font-semibold text-foreground truncate">{env.name}</h3>
-                        <p className="text-[12px] text-muted-foreground truncate">{env.project.name}</p>
+                        <h3 className="text-md font-semibold text-foreground truncate">{env.name}</h3>
+                        <p className="text-xs text-muted-foreground truncate">{env.project.name}</p>
                       </div>
                     </div>
                     {isAdmin && (
@@ -237,30 +243,36 @@ export function EnvironmentsClient({
                         {env.hasWriteAccess ? "Read & write" : "Read only"}
                       </Badge>
                     ) : (
-                      <Badge tone="danger">
+                      <Badge>
                         <Lock size={10} /> Restricted
                       </Badge>
                     )}
-                    <Badge>
-                      <KeyRound size={10} /> {env._count.variables} variable{env._count.variables === 1 ? "" : "s"}
-                    </Badge>
+                    {env._count && (
+                      <Badge>
+                        <KeyRound size={10} /> {env._count.variables} variable{env._count.variables === 1 ? "" : "s"}
+                      </Badge>
+                    )}
                   </div>
 
                   <div className="flex items-center justify-between pt-4 border-t border-surface-border">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span className="w-6 h-6 rounded-full flex items-center justify-center text-white text-[10px] font-semibold flex-shrink-0" style={{ backgroundColor: env.createdBy.avatarColor }}>
-                        {env.createdBy.displayName.charAt(0).toUpperCase()}
-                      </span>
-                      <span className="text-[12px] text-muted-foreground truncate">{env.createdBy.displayName}</span>
-                    </div>
+                    {env.createdBy ? (
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="w-6 h-6 rounded-full flex items-center justify-center text-white text-2xs font-semibold flex-shrink-0" style={{ backgroundColor: env.createdBy.avatarColor, color: avatarTextColor(env.createdBy.avatarColor) }}>
+                          {env.createdBy.displayName.charAt(0).toUpperCase()}
+                        </span>
+                        <span className="text-xs text-muted-foreground truncate">{env.createdBy.displayName}</span>
+                      </div>
+                    ) : (
+                      <p className="text-xs text-muted-foreground leading-6">Ask an admin to give you access.</p>
+                    )}
                     <div className="flex -space-x-2" title="Members with access">
                       {env.allowedUsers.slice(0, 3).map((u) => (
-                        <span key={u.id} className="w-6 h-6 rounded-full border-2 border-surface-elevated flex items-center justify-center text-white text-[9px] font-semibold" style={{ backgroundColor: u.avatarColor }} title={u.displayName}>
+                        <span key={u.id} className="w-6 h-6 rounded-full border-2 border-surface-elevated flex items-center justify-center text-white text-2xs font-semibold" style={{ backgroundColor: u.avatarColor, color: avatarTextColor(u.avatarColor) }} title={u.displayName}>
                           {u.displayName.charAt(0).toUpperCase()}
                         </span>
                       ))}
                       {env.allowedUsers.length > 3 && (
-                        <span className="w-6 h-6 rounded-full border-2 border-surface-elevated bg-surface-border text-foreground text-[9px] font-semibold flex items-center justify-center">+{env.allowedUsers.length - 3}</span>
+                        <span className="w-6 h-6 rounded-full border-2 border-surface-elevated bg-surface-border text-foreground text-2xs font-semibold flex items-center justify-center">+{env.allowedUsers.length - 3}</span>
                       )}
                     </div>
                   </div>

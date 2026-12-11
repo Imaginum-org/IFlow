@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { revalidateLabelsCache } from "@/lib/cached";
 import { z } from "zod";
 import type { Label } from "@prisma/client";
+import { log } from "@/lib/log";
 
 type Result<T> = { success: true; data: T } | { success: false; error: string };
 
@@ -63,7 +64,7 @@ export async function createLabel(input: {
       throw error;
     }
   } catch (error) {
-    console.error("createLabel error:", error);
+    log.error("label.create_failed", { error });
     return { success: false, error: "Failed to create label" };
   }
 }

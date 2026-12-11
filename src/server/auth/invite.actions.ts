@@ -14,6 +14,7 @@ import { pickAvatarColor, uniqueUsername } from "./workspace";
 export type AcceptResult = { ok: true; email: string } | { ok: false; error: string; field?: string };
 
 const INVALID: AcceptResult = { ok: false, error: "This invite is no longer valid. Ask your admin to send a new one." };
+const NO_SEATS: AcceptResult = { ok: false, error: "This workspace has no free seats. Ask your admin to free one up or upgrade." };
 
 /**
  * Creates the invited person's account inside the inviting organization.
@@ -50,9 +51,7 @@ export async function acceptInvite(input: unknown): Promise<AcceptResult> {
 
   if (inv.organization.seatLimit !== null) {
     const active = await basePrisma.user.count({ where: { organizationId: inv.organizationId, isActive: true } });
-    if (active >= inv.organization.seatLimit) {
-      return { ok: false, error: "This workspace has no free seats. Ask your admin to free one up or upgrade." };
-    }
+    if (active >= inv.organization.seatLimit) return NO_SEATS;
   }
 
   const [passwordHash, username] = await Promise.all([
@@ -62,6 +61,17 @@ export async function acceptInvite(input: unknown): Promise<AcceptResult> {
 
   try {
     const created = await basePrisma.$transaction(async (tx) => {
+      // Lock the company row, then re-check seats: two invites accepted at
+      // once can't both take the last seat (QA-12).
+      if (inv.organization.seatLimit !== null) {
+        const org = await tx.organization.update({
+          where: { id: inv.organizationId },
+          data: { updatedAt: new Date() },
+          select: { seatLimit: true },
+        });
+        const active = await tx.user.count({ where: { organizationId: inv.organizationId, isActive: true } });
+        if (org.seatLimit !== null && active >= org.seatLimit) return "no-seats" as const;
+      }
       const claimed = await tx.invitation.updateMany({
         where: { id: inv.id, acceptedAt: null, revokedAt: null, expiresAt: { gt: new Date() } },
         data: { acceptedAt: new Date() },
@@ -97,6 +107,7 @@ export async function acceptInvite(input: unknown): Promise<AcceptResult> {
       });
       return user;
     });
+    if (created === "no-seats") return NO_SEATS;
     if (!created) return INVALID;
   } catch (e) {
     if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {

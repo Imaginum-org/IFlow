@@ -2,6 +2,7 @@ import { isMissingSchema } from "@/lib/page-tracker/server";
 import { TrackerSetupNeeded } from "@/components/page-tracker/TrackerSetupNeeded";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
+import { boardAccessWhere, viewerOf } from "@/lib/authz/boards";
 import { getCachedSession, getCachedActiveProject, getCachedUsers } from "@/lib/queries";
 import { getPageDetail } from "@/lib/page-tracker/queries";
 import { PageDetailClient } from "@/components/page-tracker/PageDetailClient";
@@ -24,12 +25,14 @@ export default async function PageDetailPage({
   ]);
   if (!session?.user || !project) return null;
 
+  const viewer = viewerOf(session.user);
   let result;
   try {
     result = await Promise.all([
-      getPageDetail(pageId, project.id),
+      getPageDetail(pageId, project.id, viewer),
+      // Only boards the viewer may open can be picked for a new work item's ticket.
       prisma.board.findMany({
-        where: { projectId: project.id },
+        where: { projectId: project.id, ...boardAccessWhere(viewer) },
         select: { id: true, name: true },
         orderBy: { createdAt: "asc" },
       }),

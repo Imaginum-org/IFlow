@@ -1,7 +1,9 @@
 import type { Config } from "tailwindcss";
 
 const config: Config = {
-  darkMode: ["class"],
+  // Every dark theme (not only .dark) must activate `dark:` variants. Same specificity
+  // as the old ["class"] mode (one class), so the cascade is unchanged.
+  darkMode: ["variant", "&:is(:is(.dark, .ocean, .dracula, .monokai, .onedark, .forest, .sunset) *)"],
   content: [
     "./src/pages/**/*.{js,ts,jsx,tsx,mdx}",
     "./src/components/**/*.{js,ts,jsx,tsx,mdx}",
@@ -76,6 +78,38 @@ const config: Config = {
           primary: "hsl(var(--text-primary))",
           secondary: "hsl(var(--text-secondary))",
         },
+        // Quieter than muted-foreground but still >= 4.5:1 (replaces muted-foreground/50-70).
+        tertiary: "hsl(var(--text-tertiary) / <alpha-value>)",
+        // Status text colours per theme (>= 4.5:1). Always paired with an icon or a word.
+        danger: "hsl(var(--danger-text) / <alpha-value>)",
+        warning: "hsl(var(--warning-text) / <alpha-value>)",
+        success: "hsl(var(--success-text) / <alpha-value>)",
+      },
+
+      // Type scale in px (the root is 14px, so rem sizes would land on half pixels).
+      // 11px is the floor. Display sizes (26px and up) stay explicit where they're used.
+      fontSize: {
+        "2xs": "11px",
+        xs: "12px",
+        sm: "13px",
+        base: "14px",
+        md: "15px",
+        lg: "16px",
+        xl: "18px",
+        "2xl": "20px",
+        "3xl": "22px",
+        "4xl": "24px",
+      },
+
+      // Stacking order, lowest to highest. Local stacking (z-10/z-20 inside a card) stays numeric.
+      zIndex: {
+        sticky: "30", // sticky top bars
+        dropdown: "50", // menus, popovers
+        overlay: "50", // sheets, the phone nav drawer
+        modal: "60", // dialogs (above sheets)
+        palette: "90", // command palette
+        lightbox: "95", // full-screen image viewer
+        skip: "100", // skip link
       },
 
       boxShadow: {
@@ -89,6 +123,8 @@ const config: Config = {
         card: "0 1px 1px hsl(240 10% 4% / 0.03)",
         pop: "0 0 0 1px hsl(var(--surface-border)), 0 12px 32px -8px hsl(240 10% 4% / 0.22), 0 4px 8px -4px hsl(240 10% 4% / 0.08)",
         ring: "0 0 0 3px hsl(var(--primary) / 0.14)",
+        // Keyboard focus: a solid ring with a background-coloured gap (>= 3:1 on every theme).
+        focus: "0 0 0 2px hsl(var(--background)), 0 0 0 4px hsl(var(--ring))",
         // Pressable highlight for filled buttons.
         btn: "inset 0 1px 0 hsl(0 0% 100% / 0.16), 0 1px 2px hsl(240 10% 4% / 0.16)",
       },

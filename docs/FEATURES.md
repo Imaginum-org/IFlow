@@ -13,7 +13,7 @@ Roles: **Admin** (manages the workspace), **Manager** (leads work, reviews, edit
 | Join from an invite | `/invite/[token]`: the person sets their name and password and lands in the workspace, with access to its existing boards. | invitee | `src/server/auth/invite.actions.ts` |
 | Add with username | The original flow: admin creates a username and temporary password; the person must change it at first sign-in. | Admin | `src/server/actions/user.actions.ts` |
 | Seat limits | When a workspace has a seat limit, active members plus pending invites can't exceed it. | system | `src/lib/seats.ts` |
-| Roles and board access | Admin / Manager / Member, and per-person board access. | Admin | `src/app/(app)/people`, `src/server/actions/user.boards.ts` |
+| Roles and board access | Admin / Manager / Member, and per-person board access. Board access is enforced on the server: people see and change only boards they're listed on (Admins see every board; assignees can always open their own tickets), and @mentions and assignment notifications only reach people who can see the board. | Admin | `src/app/(app)/people`, `src/server/actions/user.boards.ts`, `src/lib/authz/boards.ts` |
 | Audit log | Workspace creation, invites, joins, role changes, deactivations, admin password resets and staff changes are recorded. Visible to IFlow staff in the console. | system | `src/lib/audit.ts` |
 | Profiles and workload | Open and completed work per person, activity heatmap, recent activity, presence. | everyone | `src/app/(app)/people`, `src/app/(app)/profile` |
 
@@ -32,7 +32,7 @@ Roles: **Admin** (manages the workspace), **Manager** (leads work, reviews, edit
 | Feature | What it does | Code |
 | --- | --- | --- |
 | Projects | Group boards, tracked pages, wiki notebooks and meetings. | `src/server/actions/project.actions.ts` |
-| Kanban boards | Columns, WIP limits, drag and drop, quick add, priorities, due dates, labels, several assignees, comments with @mentions, activity history, image attachments. | `src/app/(app)/board`, `src/components/board` |
+| Kanban boards | Columns, WIP limits, drag and drop, quick add, priorities, due dates, labels, several assignees, comments with @mentions, activity history. (Image attachments exist in Page Tracker and Meetings, not on Kanban tickets.) | `src/app/(app)/board`, `src/components/board` |
 | Column meaning (new) | Admins and managers set what each column *counts as* (Backlog, To do, In progress, In review, Done) from the column's settings. Reports, My Tasks and completion dates use this, so renaming "Done" to "Shipped" breaks nothing. | `src/components/board/ColumnSettingsDialog.tsx`, `src/lib/columns.ts` |
 | My Tasks | Everything assigned to you, grouped by status, board or due date. | `src/app/(app)/my-tasks` |
 | Overview | Workspace dashboard: open/in-progress/done trends, focus list, most-active podium. | `src/app/(app)/overview` |
@@ -64,7 +64,7 @@ Code: `src/app/(app)/wiki`, `services/realtime`, [REALTIME.md](REALTIME.md).
 - **Expenses**: shared team costs with splits.
 - **GitHub overview**: recent commits, contributors and languages for a project's public repository.
 - **Calendar**: tickets by due date on a calendar.
-- **Deployments**: health of the IFlow deployment itself (Vercel/Railway), for the operator.
+- **Deployments**: health of the IFlow deployment itself (Vercel/Railway). Visible only to IFlow staff.
 
 ## Website and staff console
 

@@ -11,7 +11,7 @@ of companies without a rewrite. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 
 ```bash
 pnpm install
-cp .env.example .env            # fill in DATABASE_URL, DIRECT_URL, AUTH_SECRET at minimum
+cp .env.example .env            # fill in DATABASE_URL, DIRECT_URL, AUTH_SECRET, ENCRYPTION_KEY at minimum
 pnpm prisma migrate deploy      # create the schema
 pnpm db:seed                    # two demo companies (Imaginum, Acme Demo)
 pnpm dev                        # http://localhost:3000

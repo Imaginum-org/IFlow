@@ -1,32 +1,33 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { CornerDownLeft, Folder, Kanban, Search } from "lucide-react";
+import { BookOpen, CornerDownLeft, Folder, Kanban, Layers, Loader2, Search, SquareCheckBig, User } from "lucide-react";
 import type { Project } from "@prisma/client";
 import { setProjectCookie } from "@/app/(app)/actions";
-import { NAV_GROUPS, PALETTE_EXTRAS } from "./nav-config";
-import { Kbd } from "@/components/ui";
+import { searchEverything } from "@/server/actions/search.actions";
+import { SEARCH_MIN_LENGTH, type SearchResults } from "@/lib/search";
+import { NAV_GROUPS, PALETTE_EXTRAS, canSeeNavItem } from "./nav-config";
+import { useViewer } from "./ViewerContext";
+import { Kbd, useModalOverlay } from "@/components/ui";
 import { cn } from "@/lib/utils";
+
+type Group = "Go to" | "Boards" | "Projects" | "Issues" | "People" | "Wiki" | "Page Tracker";
 
 interface Command {
   id: string;
-  group: "Go to" | "Boards" | "Projects";
+  group: Group;
   label: string;
+  /** Secondary text, e.g. the board an issue is on. */
   hint?: string;
   icon: React.ElementType;
   run: () => void;
 }
 
-/** ⌘K / Ctrl+K — jump to any page, board or project without leaving the keyboard. */
-export function CommandPalette({
-  open,
-  onClose,
-  isAdmin,
-  boards,
-  projects,
-  activeProjectId,
-}: {
+const SEARCH_DEBOUNCE_MS = 200;
+
+/** ⌘K / Ctrl+K: jump to any page, board or project, and search issues, people, wiki and Page Tracker. */
+export function CommandPalette(props: {
   open: boolean;
   onClose: () => void;
   isAdmin: boolean;
@@ -34,11 +35,42 @@ export function CommandPalette({
   projects: Project[];
   activeProjectId: string;
 }) {
+  // Mounted only while open: each opening starts with an empty query, and the overlay
+  // hook (focus trap, Escape, scroll lock, focus return) runs once per opening.
+  return props.open ? <PaletteDialog {...props} /> : null;
+}
+
+function PaletteDialog({
+  onClose,
+  isAdmin,
+  boards,
+  projects,
+  activeProjectId,
+}: {
+  onClose: () => void;
+  isAdmin: boolean;
+  boards: { id: string; name: string }[];
+  projects: Project[];
+  activeProjectId: string;
+}) {
   const router = useRouter();
+  const { isPlatformAdmin } = useViewer();
   const [query, setQuery] = useState("");
   const [index, setIndex] = useState(0);
+  const [remote, setRemote] = useState<SearchResults | null>(null);
+  const [searching, setSearching] = useState(false);
+  const [searchError, setSearchError] = useState<string | null>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  const requestRef = useRef(0);
+  const listboxId = useId();
+  const optionId = (i: number) => `${listboxId}-opt-${i}`;
+
+  // Escape (top-most overlay only), Tab kept inside, page scroll locked, focus returned on close.
+  // The palette's only tab stop is the input, so Tab can't leak to a sheet underneath.
+  useModalOverlay(dialogRef, onClose);
+  useEffect(() => inputRef.current?.focus(), []);
 
   const commands = useMemo<Command[]>(() => {
     const go = (href: string) => () => {
@@ -47,7 +79,7 @@ export function CommandPalette({
     };
     const nav: Command[] = [
       ...NAV_GROUPS.flatMap((g) => g.items)
-        .filter((i) => !i.adminOnly || isAdmin)
+        .filter((i) => canSeeNavItem(i, { isAdmin, isPlatformAdmin }))
         .map((i) => ({ id: `nav:${i.href}`, group: "Go to" as const, label: i.label, icon: i.icon, run: go(i.href) })),
       ...PALETTE_EXTRAS.map((i) => ({ id: `nav:${i.href}`, group: "Go to" as const, label: i.label, icon: i.icon, run: go(i.href) })),
     ];
@@ -72,109 +104,210 @@ export function CommandPalette({
         },
       }));
     return [...nav, ...brd, ...prj];
-  }, [boards, projects, activeProjectId, isAdmin, router, onClose]);
+  }, [boards, projects, activeProjectId, isAdmin, isPlatformAdmin, router, onClose]);
 
-  const results = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return commands;
-    return commands.filter((c) => c.label.toLowerCase().includes(q));
-  }, [commands, query]);
+  const trimmed = query.trim();
+  const canSearch = trimmed.length >= SEARCH_MIN_LENGTH;
 
+  // Server search (issues, people, wiki, tracker), debounced; late answers to older queries are dropped.
   useEffect(() => {
-    if (open) {
-      setQuery("");
-      setIndex(0);
-      setTimeout(() => inputRef.current?.focus(), 0);
+    const id = ++requestRef.current;
+    if (!canSearch) {
+      setRemote(null);
+      setSearching(false);
+      setSearchError(null);
+      return;
     }
-  }, [open]);
+    setSearching(true);
+    const t = setTimeout(async () => {
+      try {
+        const res = await searchEverything({ q: trimmed });
+        if (id !== requestRef.current) return;
+        if (res.success) {
+          setRemote(res.data);
+          setSearchError(null);
+        } else {
+          setRemote(null);
+          setSearchError(res.error || "Search isn't available right now.");
+        }
+      } catch {
+        if (id === requestRef.current) setSearchError("Search isn't available right now. Check your connection.");
+      } finally {
+        if (id === requestRef.current) setSearching(false);
+      }
+    }, SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(t);
+  }, [trimmed, canSearch]);
 
-  useEffect(() => setIndex(0), [query]);
+  const results = useMemo<Command[]>(() => {
+    const q = trimmed.toLowerCase();
+    const local = q ? commands.filter((c) => c.label.toLowerCase().includes(q)) : commands;
+    if (!remote) return local;
+    const go = (href: string) => () => {
+      onClose();
+      router.push(href);
+    };
+    return [
+      ...local,
+      ...remote.tickets.map((t) => ({ id: `ticket:${t.id}`, group: "Issues" as const, label: t.title, hint: t.boardName, icon: SquareCheckBig, run: go(t.href) })),
+      ...remote.people.map((p) => ({ id: `person:${p.id}`, group: "People" as const, label: p.displayName, hint: p.username ? `@${p.username}` : undefined, icon: User, run: go(p.href) })),
+      ...remote.wiki.map((w) => ({ id: `wiki:${w.id}`, group: "Wiki" as const, label: w.title, icon: BookOpen, run: go(w.href) })),
+      ...remote.tracker.map((p) => ({ id: `tracker:${p.id}`, group: "Page Tracker" as const, label: p.name, icon: Layers, run: go(p.href) })),
+    ];
+  }, [commands, trimmed, remote, onClose, router]);
+
+  // Keep the highlighted row valid as results change.
+  useEffect(() => setIndex(0), [trimmed]);
+  useEffect(() => {
+    if (index > results.length - 1) setIndex(Math.max(0, results.length - 1));
+  }, [results.length, index]);
 
   useEffect(() => {
-    listRef.current?.querySelector<HTMLElement>(`[data-idx="${index}"]`)?.scrollIntoView({ block: "nearest" });
+    document.getElementById(optionId(index))?.scrollIntoView({ block: "nearest" });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [index]);
 
-  if (!open) return null;
-
   const onKeyDown = (e: React.KeyboardEvent) => {
+    if (results.length === 0) return;
     if (e.key === "ArrowDown") {
       e.preventDefault();
-      setIndex((i) => Math.min(i + 1, results.length - 1));
+      setIndex((i) => (i + 1) % results.length);
     } else if (e.key === "ArrowUp") {
       e.preventDefault();
-      setIndex((i) => Math.max(i - 1, 0));
+      setIndex((i) => (i - 1 + results.length) % results.length);
+    } else if (e.key === "Home" && e.ctrlKey) {
+      e.preventDefault();
+      setIndex(0);
+    } else if (e.key === "End" && e.ctrlKey) {
+      e.preventDefault();
+      setIndex(results.length - 1);
     } else if (e.key === "Enter") {
       e.preventDefault();
       results[index]?.run();
-    } else if (e.key === "Escape") {
-      onClose();
     }
   };
 
-  let lastGroup = "";
+  // Groups for rendering; option indexes stay global so arrows move across groups.
+  const groups: { name: Group; items: { cmd: Command; i: number }[] }[] = [];
+  results.forEach((cmd, i) => {
+    const last = groups[groups.length - 1];
+    if (last && last.name === cmd.group) last.items.push({ cmd, i });
+    else groups.push({ name: cmd.group, items: [{ cmd, i }] });
+  });
+
+  const status = searchError
+    ? searchError
+    : searching
+      ? "Searching…"
+      : results.length === 0
+        ? `No results for “${trimmed}”`
+        : `${results.length} result${results.length === 1 ? "" : "s"}`;
+
   return (
     <div
-      className="fixed inset-0 z-[90] bg-black/50 flex items-start justify-center pt-[12vh] px-4 animate-in fade-in"
+      className="fixed inset-0 z-palette bg-black/50 flex items-start justify-center pt-[12vh] px-4 animate-in fade-in"
       onMouseDown={(e) => e.target === e.currentTarget && onClose()}
     >
       <div
+        ref={dialogRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
-        aria-label="Command palette"
-        className="w-full max-w-xl bg-surface-elevated border border-surface-border rounded-xl shadow-2xl overflow-hidden animate-in zoom-in-95 duration-150"
-        onKeyDown={onKeyDown}
+        aria-label="Search and jump"
+        className="w-full max-w-xl bg-surface-elevated border border-surface-border rounded-xl shadow-2xl overflow-hidden outline-none animate-in zoom-in-95 duration-150"
       >
         <div className="flex items-center gap-3 px-4 h-12 border-b border-surface-border">
-          <Search size={16} className="text-muted-foreground shrink-0" />
+          {searching ? (
+            <Loader2 size={16} className="text-muted-foreground shrink-0 animate-spin" aria-hidden="true" />
+          ) : (
+            <Search size={16} className="text-muted-foreground shrink-0" aria-hidden="true" />
+          )}
           <input
             ref={inputRef}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search pages, boards and projects…"
-            className="flex-1 bg-transparent text-[14px] text-foreground placeholder:text-muted-foreground/70 outline-none"
+            onKeyDown={onKeyDown}
+            placeholder="Search issues, people, wiki, pages…"
+            className="flex-1 bg-transparent text-base text-foreground placeholder:text-tertiary outline-none"
+            role="combobox"
             aria-label="Search"
+            aria-expanded={results.length > 0}
+            aria-controls={listboxId}
+            aria-autocomplete="list"
+            aria-activedescendant={results.length > 0 ? optionId(index) : undefined}
+            autoComplete="off"
+            spellCheck={false}
           />
           <Kbd>esc</Kbd>
         </div>
-        <div ref={listRef} className="max-h-[50vh] overflow-y-auto p-2 custom-scrollbar">
+
+        {/* Result count / search state for screen readers (the visual list says it already). */}
+        <p className="sr-only" aria-live="polite">
+          {status}
+        </p>
+
+        <div ref={listRef} id={listboxId} role="listbox" aria-label="Results" className="max-h-[50vh] overflow-y-auto p-2 custom-scrollbar">
           {results.length === 0 ? (
-            <p className="px-3 py-8 text-center text-[13px] text-muted-foreground">No results for “{query}”</p>
+            <p className="px-3 py-8 text-center text-sm text-muted-foreground" role="presentation">
+              {searching ? "Searching…" : searchError ?? `No results for “${trimmed}”. Try a different word.`}
+            </p>
           ) : (
-            results.map((c, i) => {
-              const header = c.group !== lastGroup ? c.group : null;
-              lastGroup = c.group;
-              const Icon = c.icon;
+            groups.map((g) => {
+              const headerId = `${listboxId}-${g.name.replace(/\s/g, "")}`;
               return (
-                <div key={c.id}>
-                  {header && (
-                    <p className="px-3 pt-2 pb-1 text-[12px] font-medium tracking-[0.08em] text-muted-foreground/70">{header}</p>
-                  )}
-                  <button
-                    data-idx={i}
-                    onMouseMove={() => setIndex(i)}
-                    onClick={() => c.run()}
-                    className={cn(
-                      "w-full flex items-center gap-3 h-9 px-3 rounded-lg text-[13.5px] text-left transition-colors",
-                      i === index ? "bg-surface-hover text-foreground" : "text-foreground/90"
-                    )}
-                  >
-                    <Icon size={16} className={cn("shrink-0", i === index ? "text-primary" : "text-muted-foreground")} />
-                    <span className="flex-1 truncate">{c.label}</span>
-                    {i === index && <CornerDownLeft size={13} className="shrink-0 opacity-70" />}
-                  </button>
+                <div key={g.name} role="group" aria-labelledby={headerId}>
+                  <p id={headerId} role="presentation" className="px-3 pt-2 pb-1 text-xs font-medium text-muted-foreground">
+                    {g.name}
+                  </p>
+                  {g.items.map(({ cmd, i }) => {
+                    const Icon = cmd.icon;
+                    const active = i === index;
+                    return (
+                      <div
+                        key={cmd.id}
+                        id={optionId(i)}
+                        role="option"
+                        aria-selected={active}
+                        onMouseMove={() => !active && setIndex(i)}
+                        // Keep focus in the input when a row is clicked.
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => cmd.run()}
+                        className={cn(
+                          "w-full flex items-center gap-3 h-9 px-3 rounded-lg text-base cursor-pointer transition-colors",
+                          active ? "bg-surface-hover text-foreground" : "text-foreground/90"
+                        )}
+                      >
+                        <Icon size={16} className={cn("shrink-0", active ? "text-primary" : "text-muted-foreground")} aria-hidden="true" />
+                        <span className="flex-1 min-w-0 truncate">{cmd.label}</span>
+                        {cmd.hint && <span className="shrink-0 max-w-[40%] truncate text-xs text-muted-foreground">{cmd.hint}</span>}
+                        {active && <CornerDownLeft size={13} className="shrink-0 opacity-70" aria-hidden="true" />}
+                      </div>
+                    );
+                  })}
                 </div>
               );
             })
           )}
+          {/* Search failures shouldn't hide the page/board matches that still work. */}
+          {results.length > 0 && searchError && (
+            <p className="px-3 pt-2 pb-1 text-xs text-warning" role="presentation">
+              {searchError}
+            </p>
+          )}
         </div>
-        <div className="flex items-center justify-between px-4 h-9 border-t border-surface-border bg-surface-base/60 text-[11.5px] text-muted-foreground">
+
+        <div className="flex items-center justify-between px-4 h-9 border-t border-surface-border bg-surface-base/60 text-xs text-muted-foreground">
           <span className="flex items-center gap-1.5">
             <Kbd>↑</Kbd>
-            <Kbd>↓</Kbd> navigate
+            <Kbd>↓</Kbd> to move
           </span>
-          <span className="flex items-center gap-1.5">
-            <Kbd>↵</Kbd> open
-          </span>
+          {!canSearch && trimmed.length > 0 ? (
+            <span>Type {SEARCH_MIN_LENGTH} letters to search issues and people</span>
+          ) : (
+            <span className="flex items-center gap-1.5">
+              <Kbd>↵</Kbd> to open
+            </span>
+          )}
         </div>
       </div>
     </div>

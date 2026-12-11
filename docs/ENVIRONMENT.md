@@ -25,12 +25,13 @@ You generate these yourself; they aren't from a provider: `AUTH_SECRET`, `ENCRYP
 
 | Variable | What it does | How to get it |
 | --- | --- | --- |
-| `DATABASE_URL` | App's database connection (pooled). Add `?pgbouncer=true` behind a pooler in transaction mode. | Neon → Connection details → *Pooled connection* |
+| `DATABASE_URL` | App's database connection (pooled). Add `?pgbouncer=true` behind a pooler in transaction mode. On Vercel also add `&connection_limit=5&pool_timeout=10` so many short-lived function instances can't exhaust the pool. | Neon → Connection details → *Pooled connection* |
 | `DIRECT_URL` | Direct connection for migrations | Neon → Connection details → pooling off |
 | `AUTH_SECRET` | Signs session cookies. Changing it signs everyone out. | `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"` |
 | `APP_URL` | Public URL, no trailing slash. Used in email links, the sitemap and page metadata. | e.g. `https://iflow.example.com` |
 | `NEXTAUTH_URL` | Same value as `APP_URL`. Also the base of the Google redirect URI. | |
 | `ENCRYPTION_KEY` | Encrypts environment-variable values and the Google refresh token. **Keep it forever**: with a different key, stored values can't be decrypted. When upgrading, reuse the current production value. | `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"` |
+| `ENCRYPTION_LEGACY_FALLBACK` | Optional. Values written before the 2026-12 revamp may have been encrypted with a built-in fallback key; the app can still read them, and logs a warning in production when it has to. After running `scripts/db/reencrypt-secrets.ts --apply` (see [OPERATIONS.md](OPERATIONS.md#secrets)), set this to `off` so the fallback key is never used again. | `off` |
 
 ### Email (Resend)
 
@@ -45,10 +46,11 @@ You generate these yourself; they aren't from a provider: `AUTH_SECRET`, `ENCRYP
 
 | Variable | What it does |
 | --- | --- |
-| `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | Upstash console → your database → *REST API*. Without them, limits are kept per server instance in memory, which is weaker on serverless hosts. |
+| `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | Upstash console → your database → *REST API*. **Treat as required in production**: without them, limits are kept per server instance in memory, so on Vercel each instance has its own counters and brute-force limits multiply. The app logs a warning once in production when they're missing. |
 | `NEXT_PUBLIC_REALTIME_URL` | `wss://` address of the realtime service. Empty means the wiki runs without live collaboration. |
 | `REALTIME_SECRET` | Shared with the realtime service; 32+ characters. Generate it like `AUTH_SECRET`. |
 | `APP_HOSTS` | Extra hostnames allowed to submit forms, comma-separated, e.g. `www.example.com`. `localhost:3000`, `iflow-imag.vercel.app` and `iflow.unideals.in` are already allowed (`next.config.ts`). |
+| `HEALTH_TOKEN` | Optional, **16+ characters** (shorter values are ignored), e.g. a random 32-byte hex string. `/api/health` is public and reports only `ok`, `db`, response time and version. Send the header `x-health-token: <this value>` to also see whether rate limits use Upstash, and whether email and realtime are configured (no secrets either way). Generate it like `AUTH_SECRET`. |
 | `SIGNUP_MODE` | `open` (default) lets anyone create a workspace at `/signup`. `closed` shows "talk to us" instead, and you create workspaces in `/platform`. |
 
 ### Feature keys
@@ -58,6 +60,7 @@ You generate these yourself; they aren't from a provider: `AUTH_SECRET`, `ENCRYP
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Meetings | Google Cloud console → APIs & Services. Enable the **Google Calendar API** and **Google Meet REST API**. Create an OAuth client of type *Web application* with redirect URI `<APP_URL>/api/google/callback`. Configure the OAuth consent screen. |
 | `GOOGLE_REDIRECT_URI` | Meetings (optional) | Only if the redirect can't be derived from `NEXTAUTH_URL` |
 | `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | Image attachments | Cloudinary dashboard → Settings → API Keys |
+| `GITHUB_TOKEN` | GitHub overview (optional) | GitHub → Settings → Developer settings → *Fine-grained tokens*. **Public repositories, read-only, no other permissions.** Without it, the server calls GitHub unauthenticated (60 requests/hour, shared and cached for 10 minutes). Never use a classic token or one with private-repository access: every company's admins can point a project at any repository name. The app also refuses non-public repositories. |
 | `VERCEL_TOKEN`, `VERCEL_PROJECT_ID`, `VERCEL_TEAM_ID` | Deployments page (optional) | Vercel → Account settings → Tokens |
 | `RAILWAY_TOKEN`, `RAILWAY_PROJECT_ID`, `RAILWAY_SERVICE_ID`, `RAILWAY_ENVIRONMENT_ID` | Deployments page (optional) | Railway → Account settings → Tokens |
 
@@ -75,4 +78,7 @@ You generate these yourself; they aren't from a provider: `AUTH_SECRET`, `ENCRYP
 ## Realtime service
 
 See [REALTIME.md](REALTIME.md#configuration): `DATABASE_URL`, `REALTIME_SECRET`, `PORT`, `ALLOWED_ORIGINS`,
-`REDIS_URL`, `PG_POOL_MAX`.
+`REDIS_URL`, `PG_POOL_MAX`, and (optional) `MAX_MESSAGE_BYTES` (largest WebSocket message, default 4 MB),
+`RECHECK_SECONDS` (how often connections with an expired ticket are re-validated, default 60) and
+`PG_SSL_NO_VERIFY` (set to `1` **only** for a self-signed local or test database; by default the service verifies
+the database's TLS certificate, and Neon's certificates are valid).

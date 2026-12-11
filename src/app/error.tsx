@@ -5,33 +5,32 @@ import Link from "next/link";
 import { RotateCw } from "lucide-react";
 import { Button, buttonStyles } from "@/components/ui";
 
-export default function ErrorPage({
-  error,
-  reset,
-}: {
-  error: Error & { digest?: string };
-  reset: () => void;
-}) {
+/** Errors outside the app shell (website, sign-in pages, staff console). */
+export default function ErrorPage({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
   useEffect(() => {
     console.error("App error:", error);
   }, [error]);
 
   return (
-    <div className="min-h-screen flex flex-col items-center justify-center gap-5 bg-background text-foreground p-6 text-center">
-      <div>
-        <h1 className="text-display text-[48px]">Something <em className="text-muted-foreground">broke.</em></h1>
-        <p className="text-[14px] text-muted-foreground mt-2 max-w-sm">
-          An error occurred while loading this page. You can try again, or head back to the overview.
+    <div role="alert" className="min-h-[100dvh] flex items-center justify-center bg-background text-foreground p-6">
+      <div className="max-w-md">
+        <h1 className="text-3xl font-semibold tracking-[-0.01em]">This page didn’t load</h1>
+        <p className="text-base leading-relaxed text-muted-foreground mt-2">
+          Something failed while loading it. Try again, or go back to the start.
         </p>
-        {error.digest && <p className="text-[11px] font-mono text-muted-foreground/70 mt-3">Ref: {error.digest}</p>}
-      </div>
-      <div className="flex gap-2">
-        <Button variant="primary" size="lg" onClick={reset}>
-          <RotateCw size={15} /> Try again
-        </Button>
-        <Link href="/overview" className={buttonStyles("secondary", "lg")}>
-          Go to Overview
-        </Link>
+        {error.digest && (
+          <p className="text-xs text-muted-foreground mt-3">
+            Reference: <span className="font-mono text-foreground/80">{error.digest}</span>
+          </p>
+        )}
+        <div className="flex flex-wrap gap-2 mt-6">
+          <Button variant="primary" size="lg" onClick={reset}>
+            <RotateCw size={15} /> Try again
+          </Button>
+          <Link href="/" className={buttonStyles("secondary", "lg")}>
+            Go to the IFlow home page
+          </Link>
+        </div>
       </div>
     </div>
   );

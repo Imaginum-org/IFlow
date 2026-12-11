@@ -25,12 +25,12 @@ export function PasswordInput({ className, ...props }: Omit<React.ComponentProps
 
 export function FormNotice({ tone, children }: { tone: "success" | "error" | "info"; children: React.ReactNode }) {
   const cls = {
-    success: "border-emerald-500/25 bg-emerald-500/[0.07] text-emerald-700 dark:text-emerald-400",
-    error: "border-red-500/25 bg-red-500/[0.06] text-red-600 dark:text-red-400",
+    success: "border-emerald-500/25 bg-emerald-500/[0.07] text-success",
+    error: "border-red-500/25 bg-red-500/[0.06] text-danger",
     info: "border-surface-border bg-surface-base text-muted-foreground",
   }[tone];
   return (
-    <div className={cn("flex items-start gap-2 rounded-lg border px-3 py-2.5 text-[13px] leading-relaxed", cls)} role={tone === "error" ? "alert" : "status"}>
+    <div className={cn("flex items-start gap-2 rounded-lg border px-3 py-2.5 text-sm leading-relaxed", cls)} role={tone === "error" ? "alert" : "status"}>
       {children}
     </div>
   );

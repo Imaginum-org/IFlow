@@ -23,7 +23,8 @@ interface ProfileClientProps {
   avgDaysInProgress: string | null;
   heatmapData: Record<string, number>;
   recentActivity: (ActivityLog & {
-    ticket: { id: string; title: string; boardId: string };
+    /** href from the server: the ticket's board, or My Tasks when that board is closed to the viewer. */
+    ticket: { id: string; title: string; boardId: string; href?: string };
     user: { id: string; displayName: string };
   })[];
   lastActivity: { createdAt: Date } | null;
@@ -88,7 +89,7 @@ export function ProfileClient({
 
   return (
     <div className="px-4 sm:px-6 lg:px-10 py-6 max-w-5xl mx-auto animate-fade-in pb-24 space-y-5">
-      <Link href="/people" className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-muted-foreground hover:text-foreground transition-colors">
+      <Link href="/people" className="inline-flex items-center gap-1.5 text-sm font-semibold text-muted-foreground hover:text-foreground transition-colors">
         <ArrowLeft size={15} /> All people
       </Link>
 
@@ -104,7 +105,7 @@ export function ProfileClient({
             <Badge tone={roleTone}>{ROLE_LABEL[user.role] ?? user.role}</Badge>
             <Badge tone="info">{DEPT_LABEL[user.department] ?? user.department}</Badge>
             {!user.isActive && <Badge tone="danger">Inactive</Badge>}
-            <span className="text-[13px] text-muted-foreground">
+            <span className="text-sm text-muted-foreground">
               {online ? "Online now" : lastActivity ? <>Last active <RelativeTime date={lastActivity.createdAt} /></> : "No activity yet"}
             </span>
           </div>
@@ -116,21 +117,21 @@ export function ProfileClient({
       <StatGroup className="grid-cols-1 sm:grid-cols-3">
         <StatCard label="Open workload" value={openTotal} tone="primary" icon={<Folder size={15} />} hint="Tasks across all projects" />
         <StatCard label="Avg. time in progress" value={avgDaysInProgress ?? "—"} tone="success" icon={<Clock size={15} />} hint="Average time to complete" />
-        <StatCard label="Member since" value={<span className="text-[20px]">{memberSince}</span>} tone="info" icon={<CalendarIcon size={15} />} hint={`${monthsSince} month${monthsSince === 1 ? "" : "s"} on the team`} />
+        <StatCard label="Member since" value={<span className="text-2xl">{memberSince}</span>} tone="info" icon={<CalendarIcon size={15} />} hint={`${monthsSince} month${monthsSince === 1 ? "" : "s"} on the team`} />
       </StatGroup>
 
       {priorityTotal > 0 && (
         <Card className="p-5">
           <div className="flex items-center justify-between mb-3">
             <SectionLabel>Open work by priority</SectionLabel>
-            <span className="text-[12px] text-muted-foreground tabular-nums">{priorityTotal} open</span>
+            <span className="text-xs text-muted-foreground tabular-nums">{priorityTotal} open</span>
           </div>
           <div className="flex h-2.5 rounded-full overflow-hidden bg-foreground/[0.06]">
             {priorityOrder.map((p) => (priorityMap[p] ? <div key={p} className={priorityTone[p]} style={{ width: `${(priorityMap[p] / priorityTotal) * 100}%` }} title={`${p}: ${priorityMap[p]}`} /> : null))}
           </div>
           <div className="flex flex-wrap gap-x-5 gap-y-1.5 mt-3">
             {priorityOrder.map((p) => (
-              <span key={p} className="text-[12px] text-muted-foreground flex items-center gap-1.5">
+              <span key={p} className="text-xs text-muted-foreground flex items-center gap-1.5">
                 <span className={`w-2 h-2 rounded-full ${priorityTone[p]}`} />
                 {p[0] + p.slice(1).toLowerCase()} <b className="text-foreground tabular-nums">{priorityMap[p] ?? 0}</b>
               </span>
@@ -160,13 +161,13 @@ export function ProfileClient({
                     <div className="flex items-center gap-3.5 min-w-0">
                       <span className={`w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0 ${style.tone}`}>{style.icon}</span>
                       <div className="min-w-0">
-                        <Link href={`/board/${log.ticket.boardId}?ticket=${log.ticket.id}`} className="text-[13.5px] font-semibold text-foreground hover:underline underline-offset-2 decoration-foreground/30 block truncate">
+                        <Link href={log.ticket.href ?? `/board/${log.ticket.boardId}?ticket=${log.ticket.id}`} className="text-base font-semibold text-foreground hover:underline underline-offset-2 decoration-foreground/30 block truncate">
                           {log.ticket.title}
                         </Link>
-                        <p className="text-[12.5px] text-muted-foreground truncate">{formatActivityAction(log)}</p>
+                        <p className="text-sm text-muted-foreground truncate">{formatActivityAction(log)}</p>
                       </div>
                     </div>
-                    <span className="text-[12px] text-muted-foreground whitespace-nowrap">
+                    <span className="text-xs text-muted-foreground whitespace-nowrap">
                       <RelativeTime date={log.createdAt} />
                     </span>
                   </li>

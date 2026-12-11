@@ -66,8 +66,8 @@ export function DeploymentsClient() {
         <div className="flex items-center gap-3.5 min-w-0">
           <div className="w-11 h-11 rounded-xl bg-foreground/[0.06] text-foreground flex items-center justify-center flex-shrink-0">{icon}</div>
           <div className="min-w-0">
-            <h3 className="text-[16px] font-semibold tracking-tight text-foreground">{name}</h3>
-            <p className="text-[12.5px] text-muted-foreground">{platform}</p>
+            <h3 className="text-lg font-semibold tracking-tight text-foreground">{name}</h3>
+            <p className="text-sm text-muted-foreground">{platform}</p>
           </div>
         </div>
         <Badge tone={statusTone(dep?.status)} dot>
@@ -76,12 +76,12 @@ export function DeploymentsClient() {
       </div>
 
       {error && (
-        <div className="mx-5 mt-4 flex items-start gap-2 rounded-lg border border-red-500/25 bg-red-500/[0.05] px-3 py-2.5 text-[12.5px] text-red-600 dark:text-red-400" role="alert">
+        <div className="mx-5 mt-4 flex items-start gap-2 rounded-lg border border-red-500/25 bg-red-500/[0.05] px-3 py-2.5 text-sm text-danger" role="alert">
           <XCircle size={14} className="shrink-0 mt-px" />
           <span>{error}</span>
         </div>
       )}
-      <dl className="divide-y divide-surface-border text-[13px] flex-1">
+      <dl className="divide-y divide-surface-border text-sm flex-1">
         {[
           ["Project", dep?.projectName || "—"],
           ["Deployed", dep ? `${formatTimeAgo(dep.createdAt)} · ${new Date(dep.createdAt).toLocaleString()}` : "—"],
@@ -114,7 +114,7 @@ export function DeploymentsClient() {
       </Toolbar>
 
       {health && !health.configured && (
-        <div className="flex items-start gap-3 rounded-xl border border-amber-500/25 bg-amber-500/10 p-4 text-[13px]">
+        <div className="flex items-start gap-3 rounded-xl border border-amber-500/25 bg-amber-500/10 p-4 text-sm">
           <Server size={18} className="shrink-0 mt-0.5 text-amber-500" />
           <div>
             <p className="font-semibold text-foreground">You’re viewing demo data</p>

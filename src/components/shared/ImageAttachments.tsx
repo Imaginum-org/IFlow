@@ -168,9 +168,9 @@ export function ImageTextarea({
         autoFocus={autoFocus}
         aria-label={ariaLabel}
         style={{ minHeight }}
-        className={cn(bare ? "w-full bg-transparent outline-none resize-y text-[13px] placeholder:text-muted-foreground/60" : controlCls, "leading-relaxed resize-y", className)}
+        className={cn(bare ? "w-full bg-transparent outline-none resize-y text-sm placeholder:text-tertiary" : controlCls, "leading-relaxed resize-y", className)}
       />
-      <div className={cn("flex items-center justify-between gap-2 text-[11.5px] text-muted-foreground", bare ? "mt-1" : "mt-1.5")}>
+      <div className={cn("flex items-center justify-between gap-2 text-xs text-muted-foreground", bare ? "mt-1" : "mt-1.5")}>
         <span className="truncate">{uploading > 0 ? null : "Paste or drop a screenshot to attach it"}</span>
         {uploading > 0 ? (
           <span className="inline-flex items-center gap-1.5 text-foreground">
@@ -251,7 +251,7 @@ export function RichText({ text, className }: { text: string | null | undefined;
                   key={idx}
                   type="button"
                   onClick={() => setOpen(idx)}
-                  className="group relative overflow-hidden rounded-lg border border-surface-border bg-surface-base hover:border-foreground/25 transition-colors focus-visible:outline-none focus-visible:shadow-ring"
+                  className="group relative overflow-hidden rounded-lg border border-surface-border bg-surface-base hover:border-foreground/25 transition-colors focus-visible:outline-none focus-visible:shadow-focus"
                   title={`${img.alt} — click to view full size`}
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -304,13 +304,13 @@ export function Lightbox({ images, index, onClose }: { images: { url: string; al
   if (typeof document === "undefined") return null;
   return createPortal(
     <div
-      className="fixed inset-0 z-[100] bg-black/90 flex flex-col animate-in fade-in duration-150"
+      className="fixed inset-0 z-lightbox bg-black/90 flex flex-col animate-in fade-in duration-150"
       role="dialog"
       aria-modal="true"
       aria-label="Image viewer"
       onMouseDown={(e) => e.target === e.currentTarget && onClose()}
     >
-      <div className="h-14 shrink-0 px-4 flex items-center justify-between text-white/85 text-[13px] pt-[env(safe-area-inset-top)] box-content">
+      <div className="h-14 shrink-0 px-4 flex items-center justify-between text-white/85 text-sm pt-[env(safe-area-inset-top)] box-content">
         <span className="truncate">
           {img.alt}
           {count > 1 && <span className="text-white/50"> · {i + 1} of {count}</span>}

@@ -44,6 +44,7 @@ import type { AttendanceResult, CalendarFeedEvent } from "@/lib/meetings/service
 import { dateOnly, formatInZone } from "@/lib/meetings/time";
 import { MeetingForm } from "./MeetingForm";
 import { browserTimeZone, dayHeading, dayKey, scheduleSummary, timeRange, upcomingOccurrences, viewerNote, type Occurrence } from "./helpers";
+import { avatarTextColor } from "@/components/shared/avatar-text";
 
 interface Props {
   meetings: MeetingRow[];
@@ -102,7 +103,7 @@ function KebabMenu({ items, label }: { items: MenuItem[]; label: string }) {
                   setOpen(false);
                   i.onClick();
                 }}
-                className={cn("w-full flex items-center gap-2.5 px-3 h-9 rounded-lg text-[13px] font-medium text-left transition-colors", i.danger ? "text-red-500 hover:bg-red-500/10" : "text-foreground hover:bg-surface-hover")}
+                className={cn("w-full flex items-center gap-2.5 px-3 h-9 rounded-lg text-sm font-medium text-left transition-colors", i.danger ? "text-red-500 hover:bg-red-500/10" : "text-foreground hover:bg-surface-hover")}
               >
                 <span className={i.danger ? "" : "text-muted-foreground"}>{i.icon}</span>
                 {i.label}
@@ -139,13 +140,13 @@ function NextUp({
     const live = nextGoogle.start <= now && nextGoogle.end >= now;
     return (
       <div>
-        <h3 className="text-[13px] font-semibold text-foreground mb-3">Next up</h3>
+        <h3 className="text-sm font-semibold text-foreground mb-3">Next up</h3>
         <div className="rounded-xl border border-surface-border bg-surface-elevated p-4 shadow-card">
-          <p className={cn("text-[12px] font-medium", live ? "text-emerald-600 dark:text-emerald-400" : "text-muted-foreground")}>
+          <p className={cn("text-xs font-medium", live ? "text-success" : "text-muted-foreground")}>
             {live ? "Live now" : `Starts ${formatDistanceToNowStrict(nextGoogle.start, { addSuffix: true })}`} · from Google Calendar
           </p>
-          <p className="text-[16px] font-semibold text-foreground mt-1.5 leading-snug">{nextGoogle.ev.title}</p>
-          <p className="text-[12.5px] text-muted-foreground mt-1">
+          <p className="text-lg font-semibold text-foreground mt-1.5 leading-snug">{nextGoogle.ev.title}</p>
+          <p className="text-sm text-muted-foreground mt-1">
             {formatInZone(nextGoogle.start, viewerTz, { weekday: "short", month: "short", day: "numeric" })} · {timeRange(nextGoogle.start, nextGoogle.end, viewerTz)}
           </p>
           {nextGoogle.ev.meetUrl && (
@@ -165,9 +166,9 @@ function NextUp({
   const next = nextIflow;
   return (
     <div>
-      <h3 className="text-[13px] font-semibold text-foreground mb-3">Next up</h3>
+      <h3 className="text-sm font-semibold text-foreground mb-3">Next up</h3>
       {!next || !now ? (
-        <p className="text-[13px] text-muted-foreground">Nothing scheduled.</p>
+        <p className="text-sm text-muted-foreground">Nothing scheduled.</p>
       ) : (
         <div className="rounded-xl border border-surface-border bg-surface-elevated p-4 shadow-card">
           {(() => {
@@ -176,12 +177,12 @@ function NextUp({
             const startsIn = live ? "Live now" : `Starts ${formatDistanceToNowStrict(next.start, { addSuffix: true })}`;
             return (
               <>
-                <p className={cn("text-[12px] font-medium", live ? "text-emerald-600 dark:text-emerald-400" : "text-muted-foreground")}>
+                <p className={cn("text-xs font-medium", live ? "text-success" : "text-muted-foreground")}>
                   {live && <span className="inline-block w-1.5 h-1.5 rounded-full bg-emerald-500 mr-1.5 -translate-y-px" />}
                   {startsIn}
                 </p>
-                <p className="text-[16px] font-semibold text-foreground mt-1.5 leading-snug">{next.meeting.title}</p>
-                <p className="text-[12.5px] text-muted-foreground mt-1">
+                <p className="text-lg font-semibold text-foreground mt-1.5 leading-snug">{next.meeting.title}</p>
+                <p className="text-sm text-muted-foreground mt-1">
                   {formatInZone(next.start, viewerTz, { weekday: "short", month: "short", day: "numeric" })} · {timeRange(next.start, next.end, viewerTz)}
                 </p>
                 <div className="mt-3">
@@ -214,7 +215,7 @@ function WeekStrip({ occurrences, now, viewerTz }: { occurrences: { start: Date 
   const total = counts.reduce((a, b) => a + b, 0);
   return (
     <div>
-      <h3 className="text-[13px] font-semibold text-foreground mb-3">
+      <h3 className="text-sm font-semibold text-foreground mb-3">
         Next 7 days <span className="ml-1.5 font-normal text-muted-foreground tabular-nums">{total} meeting{total === 1 ? "" : "s"}</span>
       </h3>
       <div className="grid grid-cols-7 gap-1.5">
@@ -223,7 +224,7 @@ function WeekStrip({ occurrences, now, viewerTz }: { occurrences: { start: Date 
             <div className="h-12 w-full rounded-md bg-foreground/[0.05] flex items-end overflow-hidden">
               <div className={cn("w-full rounded-md", i === 0 ? "bg-primary" : "bg-foreground/40")} style={{ height: `${counts[i] ? Math.max(12, (counts[i] / max) * 100) : 0}%` }} />
             </div>
-            <span className={cn("text-[11px]", i === 0 ? "text-foreground font-medium" : "text-muted-foreground")}>
+            <span className={cn("text-2xs", i === 0 ? "text-foreground font-medium" : "text-muted-foreground")}>
               {formatInZone(d, viewerTz, { weekday: "narrow" })}
             </span>
           </div>
@@ -245,19 +246,19 @@ function ExternalRow({ item, now, viewerTz, onCopy }: { item: FeedItem; now: Dat
     <li className={cn("group relative flex items-center gap-x-3 sm:gap-x-4 rounded-lg px-2 sm:px-3 py-2.5 -mx-2 sm:-mx-3 transition-colors hover:bg-surface-hover/60", live && "bg-emerald-500/[0.06]")}>
       <span className={cn("self-stretch w-[3px] rounded-full shrink-0", live ? "bg-emerald-500" : "bg-muted-foreground/30")} aria-hidden="true" />
       <div className="hidden sm:block w-[84px] shrink-0">
-        <p className="text-[13px] font-medium text-foreground tabular-nums">{formatInZone(item.start, viewerTz, { hour: "numeric", minute: "2-digit" })}</p>
-        <p className="text-[12px] text-muted-foreground tabular-nums">{minutes} min</p>
+        <p className="text-sm font-medium text-foreground tabular-nums">{formatInZone(item.start, viewerTz, { hour: "numeric", minute: "2-digit" })}</p>
+        <p className="text-xs text-muted-foreground tabular-nums">{minutes} min</p>
       </div>
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-2">
-          <p className="text-[13.5px] font-medium text-foreground truncate max-w-full">{ev.title}</p>
+          <p className="text-base font-medium text-foreground truncate max-w-full">{ev.title}</p>
           {live && <Badge tone="success" dot>Live now</Badge>}
           {soon && <Badge tone="warning" dot>{`In ${formatDistanceToNowStrict(item.start)}`}</Badge>}
-          <span className="inline-flex items-center gap-1 h-5 px-1.5 rounded-md border border-surface-border text-[11px] text-muted-foreground" title="Created in Google Calendar — edit it there">
+          <span className="inline-flex items-center gap-1 h-5 px-1.5 rounded-md border border-surface-border text-2xs text-muted-foreground" title="Created in Google Calendar — edit it there">
             <CalendarClock size={11} /> Google Calendar
           </span>
         </div>
-        <p className="text-[12px] text-muted-foreground mt-0.5 truncate">
+        <p className="text-xs text-muted-foreground mt-0.5 truncate">
           <span className="sm:hidden text-foreground/80 tabular-nums">
             {formatInZone(item.start, viewerTz, { hour: "numeric", minute: "2-digit" })} · {minutes}m ·{" "}
           </span>
@@ -327,17 +328,17 @@ function AttendanceDialog({ meeting, members, isAdmin, onClose }: { meeting: Mee
           <Loader2 className="animate-spin" />
         </div>
       ) : error ? (
-        <p className="text-[13px] text-red-600 dark:text-red-400">{error}</p>
+        <p className="text-sm text-danger">{error}</p>
       ) : data && !data.ok ? (
         data.reason === "NEEDS_PERMISSION" ? (
-          <div className="space-y-3 text-[13px]">
+          <div className="space-y-3 text-sm">
             <p className="text-foreground font-medium">Attendance needs one more Google permission.</p>
             <ol className="list-decimal pl-5 space-y-1.5 text-muted-foreground">
               <li>
                 In Google Cloud Console (the IFlow project), enable the <span className="text-foreground">Google Meet REST API</span>.
               </li>
               <li>
-                Under Google Auth Platform → Data access, add the scope <code className="text-[12px] text-foreground">…/auth/meetings.space.readonly</code>.
+                Under Google Auth Platform → Data access, add the scope <code className="text-xs text-foreground">…/auth/meetings.space.readonly</code>.
               </li>
               <li>An admin reconnects Google from the Google Calendar tab and ticks the new permission.</li>
             </ol>
@@ -348,10 +349,10 @@ function AttendanceDialog({ meeting, members, isAdmin, onClose }: { meeting: Mee
             )}
           </div>
         ) : (
-          <p className="text-[13px] text-muted-foreground">{data.error}</p>
+          <p className="text-sm text-muted-foreground">{data.error}</p>
         )
       ) : data && data.ok && data.sessions.length === 0 ? (
-        <p className="text-[13px] text-muted-foreground">No calls found on this Meet link in the last 30 days. Attendance appears here once a call has started.</p>
+        <p className="text-sm text-muted-foreground">No calls found on this Meet link in the last 30 days. Attendance appears here once a call has started.</p>
       ) : (
         data &&
         data.ok && (
@@ -363,11 +364,11 @@ function AttendanceDialog({ meeting, members, isAdmin, onClose }: { meeting: Mee
               return (
                 <section key={i}>
                   <div className="flex flex-wrap items-baseline justify-between gap-2 mb-3">
-                    <h3 className="text-[14px] font-semibold text-foreground">
+                    <h3 className="text-base font-semibold text-foreground">
                       {new Date(sess.startTime).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })} · {fmtTime(sess.startTime)}
                       {sess.endTime ? ` – ${fmtTime(sess.endTime)}` : ""}
                     </h3>
-                    <span className="text-[12.5px] text-muted-foreground tabular-nums">
+                    <span className="text-sm text-muted-foreground tabular-nums">
                       {sess.endTime ? `${mins} min` : "In progress"} · {sess.participants.length} joined
                       {invitees.length > 0 && ` · ${invitees.length - absent.length}/${invitees.length} invited`}
                     </span>
@@ -376,35 +377,35 @@ function AttendanceDialog({ meeting, members, isAdmin, onClose }: { meeting: Mee
                     {sess.participants.map((p, j) => {
                       const invited = invitees.find((inv) => matches(inv, p.name));
                       return (
-                        <li key={j} className="flex items-center gap-3 px-4 h-11 text-[13px]">
-                          <span className="w-6 h-6 rounded-full flex items-center justify-center text-white text-[10.5px] font-semibold shrink-0" style={{ background: invited?.color ?? "#64748b" }}>
+                        <li key={j} className="flex items-center gap-3 px-4 h-11 text-sm">
+                          <span className="w-6 h-6 rounded-full flex items-center justify-center text-white text-2xs font-semibold shrink-0" style={{ background: invited?.color ?? "#64748b", color: avatarTextColor(invited?.color ?? "#64748b") }}>
                             {p.name.charAt(0).toUpperCase()}
                           </span>
                           <span className="flex-1 min-w-0 truncate text-foreground">{p.name}</span>
                           {!invited && (
-                            <span className="text-[11.5px] text-muted-foreground">{p.kind === "anonymous" ? "Guest (not signed in)" : p.kind === "phone" ? "Phone" : "Not invited"}</span>
+                            <span className="text-xs text-muted-foreground">{p.kind === "anonymous" ? "Guest (not signed in)" : p.kind === "phone" ? "Phone" : "Not invited"}</span>
                           )}
-                          <span className="w-[120px] text-right text-[12.5px] text-muted-foreground tabular-nums">
+                          <span className="w-[120px] text-right text-sm text-muted-foreground tabular-nums">
                             {fmtTime(p.joinedAt)} – {p.leftAt ? fmtTime(p.leftAt) : "now"}
                           </span>
-                          <span className="w-[56px] text-right text-[12.5px] text-foreground/85 tabular-nums">{p.minutes != null ? `${p.minutes}m` : ""}</span>
+                          <span className="w-[56px] text-right text-sm text-foreground/85 tabular-nums">{p.minutes != null ? `${p.minutes}m` : ""}</span>
                         </li>
                       );
                     })}
                     {absent.map((inv) => (
-                      <li key={inv.key} className="flex items-center gap-3 px-4 h-11 text-[13px] bg-surface-base/60">
-                        <span className="w-6 h-6 rounded-full flex items-center justify-center text-white text-[10.5px] font-semibold shrink-0 opacity-50" style={{ background: inv.color }}>
+                      <li key={inv.key} className="flex items-center gap-3 px-4 h-11 text-sm bg-surface-base/60">
+                        <span className="w-6 h-6 rounded-full flex items-center justify-center text-white text-2xs font-semibold shrink-0 opacity-50" style={{ background: inv.color, color: avatarTextColor(inv.color) }}>
                           {inv.name.charAt(0).toUpperCase()}
                         </span>
                         <span className="flex-1 min-w-0 truncate text-muted-foreground">{inv.name}</span>
-                        <span className="text-[12.5px] text-red-600 dark:text-red-400">Didn&apos;t join</span>
+                        <span className="text-sm text-danger">Didn&apos;t join</span>
                       </li>
                     ))}
                   </ul>
                 </section>
               );
             })}
-            <p className="text-[12px] text-muted-foreground">
+            <p className="text-xs text-muted-foreground">
               From Google Meet&apos;s records (kept 30 days). People are matched to invitees by their Google account name.
             </p>
           </div>
@@ -419,17 +420,17 @@ function AvatarPile({ meeting, members }: { meeting: MeetingRow; members: Member
     const m = a.userId ? members.find((x) => x.id === a.userId) : null;
     return { key: a.id, name: m?.displayName ?? a.displayName ?? a.email, color: m?.avatarColor ?? "#64748b" };
   });
-  if (people.length === 0) return <span className="text-[12px] text-muted-foreground">Just you</span>;
+  if (people.length === 0) return <span className="text-xs text-muted-foreground">Just you</span>;
   return (
     <div className="flex items-center">
       <div className="flex -space-x-2">
         {people.slice(0, 5).map((p) => (
-          <span key={p.key} title={p.name} className="w-6 h-6 rounded-full ring-2 ring-surface-elevated flex items-center justify-center text-white text-[10px] font-semibold" style={{ background: p.color }}>
+          <span key={p.key} title={p.name} className="w-6 h-6 rounded-full ring-2 ring-surface-elevated flex items-center justify-center text-white text-2xs font-semibold" style={{ background: p.color, color: avatarTextColor(p.color) }}>
             {p.name.charAt(0).toUpperCase()}
           </span>
         ))}
       </div>
-      <span className="ml-2 text-[12px] text-muted-foreground tabular-nums">{people.length}</span>
+      <span className="ml-2 text-xs text-muted-foreground tabular-nums">{people.length}</span>
     </div>
   );
 }
@@ -640,8 +641,8 @@ export function MeetingsClient({ meetings, members, connection, viewer, flash, f
       <div>
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
-            <h2 className="text-[22px] font-semibold tracking-[-0.02em] text-foreground">Meetings</h2>
-            <p className="text-[13px] text-muted-foreground mt-1">Google Meet calls for the team — scheduled once, kept in sync with Google Calendar.</p>
+            <h2 className="text-3xl font-semibold tracking-[-0.02em] text-foreground">Meetings</h2>
+            <p className="text-sm text-muted-foreground mt-1">Google Meet calls for the team — scheduled once, kept in sync with Google Calendar.</p>
           </div>
           <div className="flex items-center gap-2">
             {connected && (
@@ -649,7 +650,7 @@ export function MeetingsClient({ meetings, members, connection, viewer, flash, f
                 type="button"
                 onClick={() => runSync(true)}
                 disabled={sync.running}
-                className="h-8 px-2.5 rounded-lg inline-flex items-center gap-1.5 text-[12.5px] text-muted-foreground hover:text-foreground hover:bg-surface-hover transition-colors disabled:opacity-60"
+                className="h-8 px-2.5 rounded-lg inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground hover:bg-surface-hover transition-colors disabled:opacity-60"
                 title="Sync now with Google Calendar"
               >
                 <RefreshCw size={13} className={sync.running ? "animate-spin" : ""} />
@@ -676,7 +677,7 @@ export function MeetingsClient({ meetings, members, connection, viewer, flash, f
               onClick={() => setTab(t.value)}
               aria-current={tab === t.value ? "page" : undefined}
               className={cn(
-                "h-10 -mb-px flex items-center gap-1.5 border-b-[1.5px] text-[13px] whitespace-nowrap transition-colors",
+                "h-10 -mb-px flex items-center gap-1.5 border-b-[1.5px] text-sm whitespace-nowrap transition-colors",
                 tab === t.value ? "border-foreground text-foreground font-medium" : "border-transparent text-muted-foreground hover:text-foreground"
               )}
             >
@@ -691,7 +692,7 @@ export function MeetingsClient({ meetings, members, connection, viewer, flash, f
       {!connected && tab !== "google" && (
         <div className="flex flex-wrap items-center gap-3 rounded-xl border border-amber-500/30 bg-amber-500/[0.06] px-4 py-2.5">
           <AlertTriangle size={15} className="text-amber-500 shrink-0" />
-          <p className="text-[13px] text-foreground flex-1 min-w-[220px]">
+          <p className="text-sm text-foreground flex-1 min-w-[220px]">
             {connection.status === "NEEDS_RECONNECT"
               ? "Google access expired or was revoked — meetings can’t be created or changed until it’s reconnected."
               : "Google Calendar isn’t connected yet. Connect your team’s account to start scheduling Meet calls from here."}
@@ -704,7 +705,7 @@ export function MeetingsClient({ meetings, members, connection, viewer, flash, f
       {failedCount > 0 && tab !== "all" && (
         <div className="flex flex-wrap items-center gap-3 rounded-xl border border-red-500/25 bg-red-500/[0.04] px-4 py-2.5">
           <AlertTriangle size={15} className="text-red-500 shrink-0" />
-          <p className="text-[13px] text-foreground flex-1">
+          <p className="text-sm text-foreground flex-1">
             {failedCount} meeting{failedCount > 1 ? "s" : ""} couldn’t be saved to Google Calendar.
           </p>
           <Button size="sm" onClick={() => setTab("all")}>
@@ -738,11 +739,11 @@ export function MeetingsClient({ meetings, members, connection, viewer, flash, f
                     <li key={day.key} className="grid grid-cols-[44px_minmax(0,1fr)] sm:grid-cols-[96px_minmax(0,1fr)] gap-3 sm:gap-4 py-4">
                       {/* Date gutter */}
                       <div className="leading-none pt-1">
-                        <p className={cn("text-[24px] sm:text-[30px] font-semibold tracking-[-0.03em] tabular-nums", isToday ? "text-primary" : "text-foreground")}>
+                        <p className={cn("text-4xl sm:text-[30px] font-semibold tracking-[-0.03em] tabular-nums", isToday ? "text-primary" : "text-foreground")}>
                           {formatInZone(first, viewerTz, { day: "numeric" })}
                         </p>
-                        <p className="text-[12px] text-muted-foreground mt-1.5">{formatInZone(first, viewerTz, { weekday: "short", month: "short" })}</p>
-                        {isToday && <p className="text-[11.5px] font-medium text-primary mt-1">Today</p>}
+                        <p className="text-xs text-muted-foreground mt-1.5">{formatInZone(first, viewerTz, { weekday: "short", month: "short" })}</p>
+                        {isToday && <p className="text-xs font-medium text-primary mt-1">Today</p>}
                       </div>
 
                       {/* That day's meetings */}
@@ -764,16 +765,16 @@ export function MeetingsClient({ meetings, members, connection, viewer, flash, f
                             >
                               <span className={cn("self-stretch w-[3px] rounded-full shrink-0", live ? "bg-emerald-500" : m.syncStatus === "FAILED" ? "bg-red-500/70" : "bg-primary/50")} aria-hidden="true" />
                               <div className="hidden sm:block w-[84px] shrink-0">
-                                <p className="text-[13px] font-medium text-foreground tabular-nums">{formatInZone(o.start, viewerTz, { hour: "numeric", minute: "2-digit" })}</p>
-                                <p className="text-[12px] text-muted-foreground tabular-nums">{o.durationMin} min</p>
+                                <p className="text-sm font-medium text-foreground tabular-nums">{formatInZone(o.start, viewerTz, { hour: "numeric", minute: "2-digit" })}</p>
+                                <p className="text-xs text-muted-foreground tabular-nums">{o.durationMin} min</p>
                               </div>
                               <div className="min-w-0 flex-1">
                                 <div className="flex flex-wrap items-center gap-2">
-                                  <p className="text-[13.5px] font-medium text-foreground truncate max-w-full">{m.title}</p>
+                                  <p className="text-base font-medium text-foreground truncate max-w-full">{m.title}</p>
                                   {st && <Badge tone={st.tone} dot>{st.label}</Badge>}
                                   {o.moved && <Badge tone="info">Rescheduled</Badge>}
                                 </div>
-                                <p className="text-[12px] text-muted-foreground mt-0.5 truncate">
+                                <p className="text-xs text-muted-foreground mt-0.5 truncate">
                                   <span className="sm:hidden text-foreground/80 tabular-nums">{formatInZone(o.start, viewerTz, { hour: "numeric", minute: "2-digit" })} · {o.durationMin}m · </span>
                                   {m.kind === "RECURRING" && (
                                     <>
@@ -814,8 +815,8 @@ export function MeetingsClient({ meetings, members, connection, viewer, flash, f
             <NextUp occurrences={occurrences} external={externalItems} now={now} viewerTz={viewerTz} members={members} statusOf={statusOf} onCopy={copyLink} />
             {now && <WeekStrip occurrences={[...occurrences, ...externalItems]} now={now} viewerTz={viewerTz} />}
             <div>
-              <h3 className="text-[13px] font-semibold text-foreground mb-2">Google Calendar</h3>
-              <button onClick={() => setTab("google")} className="w-full text-left flex items-center gap-2.5 text-[12.5px] rounded-lg -mx-2 px-2 py-1.5 hover:bg-surface-hover/60 transition-colors">
+              <h3 className="text-sm font-semibold text-foreground mb-2">Google Calendar</h3>
+              <button onClick={() => setTab("google")} className="w-full text-left flex items-center gap-2.5 text-sm rounded-lg -mx-2 px-2 py-1.5 hover:bg-surface-hover/60 transition-colors">
                 <span className={cn("w-2 h-2 rounded-full shrink-0", connected ? "bg-emerald-500" : "bg-amber-500")} />
                 <span className="min-w-0">
                   <span className="block text-foreground truncate">{connected ? connection.calendarName ?? "Connected" : connection.status === "NEEDS_RECONNECT" ? "Needs reconnecting" : "Not connected"}</span>
@@ -836,6 +837,7 @@ export function MeetingsClient({ meetings, members, connection, viewer, flash, f
               <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search meetings…" className="pl-8" aria-label="Search meetings" />
             </div>
             <Segmented
+              aria-label="Filter meetings"
               value={filter}
               onChange={setFilter}
               options={[
@@ -858,15 +860,15 @@ export function MeetingsClient({ meetings, members, connection, viewer, flash, f
                   <li key={m.id} className={cn("px-4 py-3.5 flex flex-wrap lg:flex-nowrap items-center gap-x-5 gap-y-2 transition-colors", focusMeetingId === m.id && "bg-primary/[0.05]", m.status === "CANCELLED" && "opacity-60")}>
                     <div className="min-w-0 flex-1 basis-64">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <p className="text-[13.5px] font-medium text-foreground truncate">{m.title}</p>
+                        <p className="text-base font-medium text-foreground truncate">{m.title}</p>
                         {m.kind === "RECURRING" ? <Badge><Repeat size={10} /> Series</Badge> : <Badge>One time</Badge>}
                         {m.status === "CANCELLED" && <Badge tone="danger">Cancelled</Badge>}
                       </div>
-                      <p className="text-[12px] text-muted-foreground mt-0.5">
+                      <p className="text-xs text-muted-foreground mt-0.5">
                         {scheduleSummary(m)} · {m.startLocal.slice(11, 16)} · {m.timezone}
                       </p>
                       {(failed || m.lastError) && m.status === "ACTIVE" && (
-                        <p className={cn("text-[12px] mt-1 flex items-start gap-1.5", failed ? "text-red-500" : "text-amber-600 dark:text-amber-400")}>
+                        <p className={cn("text-xs mt-1 flex items-start gap-1.5", failed ? "text-red-500" : "text-warning")}>
                           <AlertTriangle size={12} className="mt-0.5 shrink-0" /> {m.lastError ?? "Not saved to Google yet"}
                         </p>
                       )}
@@ -874,7 +876,7 @@ export function MeetingsClient({ meetings, members, connection, viewer, flash, f
 
                     <div className="w-[180px] hidden sm:block">
                       <SectionLabel>Next</SectionLabel>
-                      <p className="text-[12.5px] text-foreground mt-0.5">
+                      <p className="text-sm text-foreground mt-0.5">
                         {m.status === "CANCELLED" ? "—" : next ? formatInZone(next.start, viewerTz, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : <span className="text-muted-foreground">Ended</span>}
                       </p>
                     </div>
@@ -995,7 +997,7 @@ function OccurrenceDialog({ occurrence, onClose, onSaved }: { occurrence: Occurr
           <Input type="number" min={5} max={1440} step={5} value={duration} onChange={(e) => setDuration(Math.max(0, parseInt(e.target.value || "0", 10)))} />
         </Field>
       </div>
-      <p className="text-[12px] text-muted-foreground mt-3">Time zone: {m.timezone}</p>
+      <p className="text-xs text-muted-foreground mt-3">Time zone: {m.timezone}</p>
     </Dialog>
   );
 }
@@ -1058,7 +1060,7 @@ function GooglePanel({
 
   const CopyRow = ({ k, v }: { k: string; v: string }) => (
     <div className="flex items-center gap-2 rounded-lg border border-surface-border bg-surface-base px-3 h-8">
-      <code className="font-mono text-[12.5px] text-foreground truncate flex-1">{v}</code>
+      <code className="font-mono text-sm text-foreground truncate flex-1">{v}</code>
       <button onClick={() => copy(k, v)} className="text-muted-foreground hover:text-foreground" aria-label={`Copy ${k}`}>
         {copied === k ? <Check size={14} className="text-emerald-500" /> : <ClipboardCopy size={14} />}
       </button>
@@ -1086,9 +1088,9 @@ function GooglePanel({
               <div className="space-y-4">
                 <div className="flex gap-3 rounded-lg border border-amber-500/30 bg-amber-500/[0.06] p-3.5">
                   <AlertTriangle size={16} className="text-amber-500 mt-0.5 shrink-0" />
-                  <p className="text-[13px] text-foreground">Google isn’t set up on this server yet. This is a one-time task for whoever manages the deployment.</p>
+                  <p className="text-sm text-foreground">Google isn’t set up on this server yet. This is a one-time task for whoever manages the deployment.</p>
                 </div>
-                <ol className="space-y-4 text-[13px] text-muted-foreground list-decimal pl-5 marker:font-semibold marker:text-foreground">
+                <ol className="space-y-4 text-sm text-muted-foreground list-decimal pl-5 marker:font-semibold marker:text-foreground">
                   <li>
                     In <b className="text-foreground">Google Cloud Console</b>, create a project and enable the <b className="text-foreground">Google Calendar API</b>.
                   </li>
@@ -1108,7 +1110,7 @@ function GooglePanel({
               </div>
             ) : !connection.connected ? (
               <div className="space-y-4">
-                <p className="text-[13px] text-muted-foreground leading-relaxed">
+                <p className="text-sm text-muted-foreground leading-relaxed">
                   Connect the Google account whose calendar should own your team meetings. It will appear as the organizer, and IFlow will create events, Meet links and invites on its behalf.
                 </p>
                 {isAdmin ? (
@@ -1116,12 +1118,12 @@ function GooglePanel({
                     <ShieldCheck size={15} /> Connect Google
                   </a>
                 ) : (
-                  <p className="text-[13px] text-foreground rounded-lg border border-surface-border px-3.5 py-3">Ask an admin to connect Google — only admins can do this.</p>
+                  <p className="text-sm text-foreground rounded-lg border border-surface-border px-3.5 py-3">Ask an admin to connect Google — only admins can do this.</p>
                 )}
               </div>
             ) : (
               <>
-                <dl className="divide-y divide-surface-border rounded-lg border border-surface-border text-[13px]">
+                <dl className="divide-y divide-surface-border rounded-lg border border-surface-border text-sm">
                   <div className="flex justify-between gap-4 px-4 py-3">
                     <dt className="text-muted-foreground">Account</dt>
                     <dd className="font-medium text-foreground">{connection.email}</dd>
@@ -1132,15 +1134,15 @@ function GooglePanel({
                   </div>
                 </dl>
                 {connection.lastError && needsReconnect && (
-                  <p className="text-[12.5px] text-red-600 dark:text-red-400 rounded-lg border border-red-500/20 bg-red-500/[0.04] px-3.5 py-2.5">{connection.lastError}</p>
+                  <p className="text-sm text-danger rounded-lg border border-red-500/20 bg-red-500/[0.04] px-3.5 py-2.5">{connection.lastError}</p>
                 )}
 
                 {isAdmin && (
                   <div className="space-y-4">
                     {!needsReconnect && (
-                      <Field label="Create new meetings on" hint="Existing meetings stay on the calendar they were created on.">
+                      <Field label="Create new meetings on" hint="Existing meetings stay on the calendar they were created on." htmlFor={calendars ? "meeting-calendar" : undefined}>
                         {calendars ? (
-                          <Select value={connection.calendarId ?? "primary"} onChange={(e) => pickCalendar(e.target.value)} disabled={saving} className="sm:!w-80">
+                          <Select id="meeting-calendar" value={connection.calendarId ?? "primary"} onChange={(e) => pickCalendar(e.target.value)} disabled={saving} className="sm:!w-80">
                             {calendars.map((c) => (
                               <option key={c.id} value={c.id}>
                                 {c.summary}
@@ -1173,7 +1175,7 @@ function GooglePanel({
 
       <Card className="p-5 h-fit">
         <SectionLabel className="mb-3">How it works</SectionLabel>
-        <ul className="space-y-3 text-[12.5px] text-muted-foreground leading-relaxed">
+        <ul className="space-y-3 text-sm text-muted-foreground leading-relaxed">
           <li><b className="text-foreground">Recurring meetings run on Google.</b> A series is one Google Calendar event with a repeat rule, so it keeps firing even if IFlow is down.</li>
           <li><b className="text-foreground">One Meet link per series.</b> Everyone uses the same link every time.</li>
           <li><b className="text-foreground">Edit anything later.</b> Change the whole series, one occurrence, or cancel just one date.</li>

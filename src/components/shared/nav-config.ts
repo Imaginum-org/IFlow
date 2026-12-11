@@ -22,6 +22,8 @@ export interface NavItem {
   href: string;
   icon: React.ElementType;
   adminOnly?: boolean;
+  /** Only IFlow staff (isPlatformAdmin) see it, e.g. IFlow's own deployments. */
+  staffOnly?: boolean;
   badge?: number;
   /** Page title + subtitle shown in the top bar for this route. */
   subtitle?: string;
@@ -61,7 +63,7 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       { label: "GitHub Tracker", href: "/github", icon: Github, subtitle: "Live statistics and commits from any public repository" },
       { label: "Environments", href: "/environments", icon: Server, subtitle: "Secure environment variables and secrets" },
-      { label: "Deployments", href: "/deployments", icon: Rocket, subtitle: "Live infrastructure status and logs" },
+      { label: "Deployments", href: "/deployments", icon: Rocket, staffOnly: true, subtitle: "Live infrastructure status and logs" },
     ],
   },
   {
@@ -69,6 +71,11 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [{ label: "Admin", href: "/admin", icon: Settings, adminOnly: true, subtitle: "Global settings and configuration" }],
   },
 ];
+
+/** Whether this viewer may see a nav entry. */
+export function canSeeNavItem(item: NavItem, viewer: { isAdmin: boolean; isPlatformAdmin: boolean }): boolean {
+  return (!item.adminOnly || viewer.isAdmin) && (!item.staffOnly || viewer.isPlatformAdmin);
+}
 
 /** Deep links only the command palette offers (not shown in the sidebar). */
 export const PALETTE_EXTRAS: NavItem[] = [

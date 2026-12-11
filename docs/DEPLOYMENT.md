@@ -4,7 +4,7 @@
 
 | Piece | Host | Notes |
 | --- | --- | --- |
-| Web app: website, product and staff console | **Vercel** | Set the function region to match the database |
+| Web app: website, product and staff console | **Vercel** (Pro plan: Hobby is for non-commercial use only) | Set the function region to match the database |
 | PostgreSQL | **Neon** | Same region as the app. Pooled URL for the app, direct URL for migrations. |
 | Realtime service (`services/realtime`) | **Railway** (or Fly.io / Render) | Docker, always on, WebSockets |
 | Rate limits | **Upstash Redis** | Same region |
@@ -44,6 +44,9 @@ In Vercel, the setting is **Project → Settings → Functions → Function Regi
    1. New project → *Deploy from GitHub repo* → Settings → **Root Directory** `services/realtime`. Railway builds
       the Dockerfile.
    2. Variables: `DATABASE_URL`, `REALTIME_SECRET`, `ALLOWED_ORIGINS=https://<your app domain>`.
+      The service verifies the database's TLS certificate. Neon's are valid; if you point it at a database with a
+      self-signed certificate (some test setups), it refuses to connect until you also set `PG_SSL_NO_VERIFY=1`.
+      Never set that in production.
    3. Networking → *Generate Domain*. Check that `https://<domain>/health` returns `{"ok":true}`.
 4. **Upstash.** Create a Redis database in your region and copy the REST URL and token.
 5. **Resend.** Add your domain, create the DNS records it shows, and wait until it is verified. Then create an API
@@ -86,12 +89,17 @@ In Vercel, the setting is **Project → Settings → Functions → Function Regi
 
 1. Run `pnpm test`, `npx tsc --noEmit -p .` and `pnpm build`. Also run `cd services/realtime && npm test` if the
    service changed.
-2. **Migrations.** Read the SQL first. Take a backup or a Neon branch. Then run `pnpm db:deploy` against production
+2. **One-time data steps for the 2026-12 revamp** (production, each needs a backup first; see
+   [OPERATIONS.md](OPERATIONS.md#one-time-steps-after-the-2026-12-revamp)):
+   - `scripts/db/backfill-board-access.ts` must run **in the same release** that ships server-side board access,
+     otherwise people on boards with curated access lists lose access.
+   - `scripts/db/reencrypt-secrets.ts`, then `ENCRYPTION_LEGACY_FALLBACK=off`.
+3. **Migrations.** Read the SQL first. Take a backup or a Neon branch. Then run `pnpm db:deploy` against production
    *before* the new code goes live.
    - Write migrations so that the code already running keeps working: add first, remove in a later release.
    - The v1 migration is the exception and needs a short maintenance window.
-3. Merge to the production branch. Vercel deploys the app; Railway redeploys the realtime service if it changed.
-4. Check `/api/health` and the realtime `/health`.
+4. Merge to the production branch. Vercel deploys the app; Railway redeploys the realtime service if it changed.
+5. Check `/api/health` and the realtime `/health`.
 
 ## Rollback
 

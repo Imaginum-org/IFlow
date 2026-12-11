@@ -19,6 +19,16 @@ import {
   applyLinkedMove,
   isTrackerManaged,
 } from "@/lib/page-tracker/server";
+import {
+  ASSIGNEE_NO_BOARD_ACCESS_MESSAGE,
+  assertBoardAccess,
+  assertTicketAccess,
+  BoardAccessError,
+  usersWithBoardAccessWhere,
+  viewerOf,
+} from "@/lib/authz/boards";
+import { afterWhere, planInsert, type OrderedRef } from "@/lib/board/ordering";
+import { log, logId } from "@/lib/log";
 
 type Result<T> = { success: true; data: T } | { success: false; error: string };
 
@@ -39,6 +49,7 @@ export async function createTicket(input: {
     if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
 
     const { boardId, columnId, title } = parsed.data;
+    await assertBoardAccess(viewerOf(session.user), boardId);
 
     // Get the board's department and max order in column
     const [board, targetColumn, maxOrderResult] = await Promise.all([
@@ -80,7 +91,8 @@ export async function createTicket(input: {
 
     return { success: true, data: ticket };
   } catch (error) {
-    console.error("createTicket error:", error);
+    if (error instanceof BoardAccessError) return { success: false, error: error.message };
+    log.error("ticket.create_failed", { error, boardId: logId(input?.boardId), columnId: logId(input?.columnId) });
     return { success: false, error: "Failed to create ticket" };
   }
 }
@@ -101,6 +113,7 @@ export async function updateTicket(input: {
     if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
 
     const { ticketId, changes } = parsed.data;
+    await assertTicketAccess(viewerOf(session.user), ticketId);
 
     // Cards mirrored from Page Tracker are edited there (owner-only rules).
     if (Object.keys(changes).length > 0 && (await isTrackerManaged(ticketId))) {
@@ -163,7 +176,8 @@ export async function updateTicket(input: {
 
     return { success: true, data: ticket };
   } catch (error) {
-    console.error("updateTicket error:", error);
+    if (error instanceof BoardAccessError) return { success: false, error: error.message };
+    log.error("ticket.update_failed", { error, ticketId: logId(input?.ticketId) });
     return { success: false, error: "Failed to update ticket" };
   }
 }
@@ -179,6 +193,7 @@ export async function moveTicket(input: {
     if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
 
     const { ticketId, toColumnId, toOrder } = parsed.data;
+    await assertTicketAccess(viewerOf(session.user), ticketId);
 
     const [existingTicket, toColumn] = await Promise.all([
       prisma.ticket.findUnique({
@@ -215,11 +230,35 @@ export async function moveTicket(input: {
         );
       }
 
+      // toOrder is a POSITION (tickets before it in board order), not a stored
+      // order: see lib/board/ordering.ts. Lock the destination column row first
+      // so two drops into the same column are placed one after the other.
+      await tx.column.update({ where: { id: toColumnId }, data: { order: { increment: 0 } } });
+      const others = { boardId: existingTicket.boardId, columnId: toColumnId, id: { not: ticketId } };
+      const BOARD_ORDER = [{ order: "asc" as const }, { id: "asc" as const }];
+      const around = await tx.ticket.findMany({
+        where: others,
+        orderBy: BOARD_ORDER,
+        skip: Math.max(0, toOrder - 1),
+        take: toOrder === 0 ? 1 : 2,
+        select: { id: true, order: true },
+      });
+      let prev: OrderedRef | null = toOrder === 0 ? null : around[0] ?? null;
+      const next: OrderedRef | null = toOrder === 0 ? around[0] ?? null : around[1] ?? null;
+      if (toOrder > 0 && !prev) {
+        // Past the end: go after the current last ticket.
+        prev = await tx.ticket.findFirst({ where: others, orderBy: [{ order: "desc" }, { id: "desc" }], select: { id: true, order: true } });
+      }
+      const plan = planInsert(prev, next);
+      if (plan.kind === "shift") {
+        await tx.ticket.updateMany({ where: { ...others, ...afterWhere(plan.after) }, data: { order: { increment: 2 } } });
+      }
+
       const updated = await tx.ticket.update({
         where: { id: ticketId },
         data: {
           columnId: toColumnId,
-          order: toOrder,
+          order: plan.order,
           ...(isDone && !wasInDone && { completedAt: new Date() }),
           ...(!isDone && wasInDone && { completedAt: null }),
         },
@@ -248,8 +287,9 @@ export async function moveTicket(input: {
 
     return { success: true, data: ticket };
   } catch (error) {
+    if (error instanceof BoardAccessError) return { success: false, error: error.message };
     if (error instanceof ActionError) return { success: false, error: error.message };
-    console.error("moveTicket error:", error);
+    log.error("ticket.move_failed", { error, ticketId: logId(input?.ticketId), toColumnId: logId(input?.toColumnId) });
     return { success: false, error: "Failed to move ticket" };
   }
 }
@@ -264,6 +304,7 @@ export async function assignTicket(input: {
     if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
 
     const { ticketId, assigneeId } = parsed.data;
+    await assertTicketAccess(viewerOf(session.user), ticketId);
 
     if (await isTrackerManaged(ticketId)) return { success: false, error: TRACKER_MANAGED_MESSAGE };
 
@@ -274,13 +315,22 @@ export async function assignTicket(input: {
         include: { assignee: { select: { displayName: true } } },
       }),
       assigneeId
-        ? prisma.user.findUnique({ where: { id: assigneeId }, select: { displayName: true, role: true } })
+        ? prisma.user.findUnique({ where: { id: assigneeId }, select: { displayName: true, role: true, isActive: true } })
         : Promise.resolve(null),
     ]);
     if (!existingTicket) return { success: false, error: "Ticket not found" };
-    // The admin account is never assigned work
-    if (newAssignee?.role === "ADMIN") {
-      return { success: false, error: "Cannot assign to the admin account" };
+    if (assigneeId) {
+      // Only active people can be given work (QA-13).
+      if (!newAssignee || !newAssignee.isActive) return { success: false, error: "That person isn't an active member" };
+      // The admin account is never assigned work
+      if (newAssignee.role === "ADMIN") {
+        return { success: false, error: "Cannot assign to the admin account" };
+      }
+      // A NEW assignee must be able to open the board (QA-14); re-saving the current one is fine.
+      if (assigneeId !== existingTicket.assigneeId) {
+        const ok = await prisma.user.count({ where: { id: assigneeId, ...usersWithBoardAccessWhere(existingTicket.boardId) } });
+        if (!ok) return { success: false, error: ASSIGNEE_NO_BOARD_ACCESS_MESSAGE };
+      }
     }
     const newAssigneeName = newAssignee?.displayName;
 
@@ -303,7 +353,8 @@ export async function assignTicket(input: {
 
     return { success: true, data: ticket };
   } catch (error) {
-    console.error("assignTicket error:", error);
+    if (error instanceof BoardAccessError) return { success: false, error: error.message };
+    log.error("ticket.assign_failed", { error, ticketId: logId(input?.ticketId) });
     return { success: false, error: "Failed to assign ticket" };
   }
 }
@@ -318,6 +369,7 @@ export async function addLabel(input: {
     if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
 
     const { ticketId, labelId } = parsed.data;
+    await assertTicketAccess(viewerOf(session.user), ticketId);
 
     const label = await prisma.label.findUnique({ where: { id: labelId } });
     if (!label) return { success: false, error: "Label not found" };
@@ -340,7 +392,8 @@ export async function addLabel(input: {
 
     return { success: true, data: ticket };
   } catch (error) {
-    console.error("addLabel error:", error);
+    if (error instanceof BoardAccessError) return { success: false, error: error.message };
+    log.error("ticket.label_add_failed", { error, ticketId: logId(input?.ticketId), labelId: logId(input?.labelId) });
     return { success: false, error: "Failed to add label" };
   }
 }
@@ -355,6 +408,7 @@ export async function removeLabel(input: {
     if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
 
     const { ticketId, labelId } = parsed.data;
+    await assertTicketAccess(viewerOf(session.user), ticketId);
 
     const label = await prisma.label.findUnique({ where: { id: labelId } });
     if (!label) return { success: false, error: "Label not found" };
@@ -377,7 +431,8 @@ export async function removeLabel(input: {
 
     return { success: true, data: ticket };
   } catch (error) {
-    console.error("removeLabel error:", error);
+    if (error instanceof BoardAccessError) return { success: false, error: error.message };
+    log.error("ticket.label_remove_failed", { error, ticketId: logId(input?.ticketId), labelId: logId(input?.labelId) });
     return { success: false, error: "Failed to remove label" };
   }
 }
@@ -391,6 +446,7 @@ export async function deleteTicket(input: {
     if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
 
     const { ticketId } = parsed.data;
+    await assertTicketAccess(viewerOf(session.user), ticketId);
 
     if (await isTrackerManaged(ticketId)) return { success: false, error: TRACKER_MANAGED_MESSAGE };
 
@@ -411,7 +467,8 @@ export async function deleteTicket(input: {
 
     return { success: true, data: undefined };
   } catch (error) {
-    console.error("deleteTicket error:", error);
+    if (error instanceof BoardAccessError) return { success: false, error: error.message };
+    log.error("ticket.delete_failed", { error, ticketId: logId(input?.ticketId) });
     return { success: false, error: "Failed to delete ticket" };
   }
 }

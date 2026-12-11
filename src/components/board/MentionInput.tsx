@@ -3,6 +3,7 @@
 import { useState, useRef, useEffect, useMemo } from "react";
 import type { User } from "@prisma/client";
 import { splitBodyByMentions } from "@/lib/mentions";
+import { avatarTextColor } from "@/components/shared/avatar-text";
 
 type Member = Pick<User, "id" | "displayName" | "avatarColor"> & {
   username?: string;
@@ -119,7 +120,7 @@ export function MentionInput({
               pick(suggestions[highlight] ?? suggestions[0]);
               return;
             }
-            if (e.key === "Escape") { setOpen(false); return; }
+            if (e.key === "Escape") { e.preventDefault(); setOpen(false); return; } // keep the panel open
           }
           if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
             e.preventDefault();
@@ -129,7 +130,7 @@ export function MentionInput({
         onBlur={() => setTimeout(() => setOpen(false), 150)}
         rows={3}
         placeholder={placeholder ?? "Leave a comment… (type @ to mention)"}
-        className="w-full px-3 py-2.5 pr-10 rounded-xl text-[13px] text-foreground bg-surface-base border border-surface-border outline-none resize-none placeholder:text-muted-foreground/60 focus:border-primary/60 transition-colors"
+        className="w-full px-3 py-2.5 pr-10 rounded-xl text-sm text-foreground bg-surface-base border border-surface-border outline-none resize-none placeholder:text-tertiary focus:border-primary/60 transition-colors"
         aria-label="Comment body"
         aria-expanded={open}
         aria-autocomplete="list"
@@ -141,7 +142,7 @@ export function MentionInput({
           role="listbox"
           aria-label="Mention someone"
         >
-          <p className="px-3 pt-2 pb-1 text-[11.5px] font-medium text-muted-foreground sticky top-0 bg-surface-elevated">
+          <p className="px-3 pt-2 pb-1 text-xs font-medium text-muted-foreground sticky top-0 bg-surface-elevated">
             {token ? `Matching “${token}”` : "Team members"}
           </p>
           {suggestions.map((m, i) => (
@@ -157,21 +158,21 @@ export function MentionInput({
               aria-selected={i === highlight}
             >
               <span
-                className="w-6 h-6 rounded-full flex items-center justify-center text-white text-[10px] font-semibold flex-shrink-0"
-                style={{ background: m.avatarColor }}
+                className="w-6 h-6 rounded-full flex items-center justify-center text-white text-2xs font-semibold flex-shrink-0"
+                style={{ background: m.avatarColor, color: avatarTextColor(m.avatarColor) }}
               >
                 {initialsOf(m.displayName)}
               </span>
               <span className="min-w-0">
-                <span className="block text-[12.5px] font-semibold text-foreground truncate">{m.displayName}</span>
-                <span className="block text-[11px] text-muted-foreground font-mono truncate">@{m.username ?? m.displayName}</span>
+                <span className="block text-sm font-semibold text-foreground truncate">{m.displayName}</span>
+                <span className="block text-2xs text-muted-foreground font-mono truncate">@{m.username ?? m.displayName}</span>
               </span>
             </button>
           ))}
         </div>
       )}
 
-      <p className="text-[10.5px] text-muted-foreground/70 mt-1.5 px-0.5">
+      <p className="text-2xs text-tertiary mt-1.5 px-0.5">
         Type <span className="font-mono font-semibold text-primary">@</span> to tag a teammate — they get a notification.{" "}
         <span className="font-mono">Enter</span> selects, <span className="font-mono">Esc</span> closes, <span className="font-mono">Ctrl+Enter</span> sends.
       </p>
@@ -183,7 +184,7 @@ export function MentionInput({
 export function MentionBody({ body }: { body: string }) {
   const parts = splitBodyByMentions(body);
   return (
-    <p className="text-[13px] text-foreground/90 whitespace-pre-wrap leading-relaxed">
+    <p className="text-sm text-foreground/90 whitespace-pre-wrap leading-relaxed">
       {parts.map((p, i) =>
         p.isMention ? (
           <span key={i} className="font-semibold text-primary bg-primary/10 px-1 py-px rounded">

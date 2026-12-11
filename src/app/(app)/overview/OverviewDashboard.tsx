@@ -7,8 +7,13 @@ import { ArrowRight, ArrowRightLeft, CheckCircle, Loader2, MessageSquare, Tag, T
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
 import { Avatar } from "@/components/shared/Avatar";
 import { DeploymentDashboardWidget } from "@/components/shared/DeploymentDashboardWidget";
+import { useViewer } from "@/components/shared/ViewerContext";
 import { PriorityIcon, StageIcon, stageOf } from "@/components/shared/StatusGlyphs";
 import { Segmented, Select } from "@/components/ui";
+import { SERIES_COLORS } from "@/components/ui/chart-colors";
+import type { DailyPoint } from "@/lib/dashboard/queries";
+import { ChartTable } from "@/components/ui/ChartTable";
+import { avatarTextColor } from "@/components/shared/avatar-text";
 
 type Priority = "LOW" | "MEDIUM" | "HIGH" | "URGENT";
 
@@ -20,6 +25,8 @@ interface FocusTicket {
   boardId: string;
   board: { name: string };
   column: { name: string };
+  /** From the server: the ticket's board, or My Tasks when that board is closed to you. */
+  href?: string;
 }
 
 interface OverviewProps {
@@ -34,7 +41,8 @@ interface OverviewProps {
   projects: any[];
   activityLogs: any[];
   topActive: { id: string; displayName: string; avatarColor: string; count: number }[];
-  chartTickets: any[];
+  /** Legacy: raw rows, used only until the page passes dailySeries. */
+  chartTickets?: any[];
   upcomingDeadlines: any[];
   teamStats: {
     total: number;
@@ -46,6 +54,14 @@ interface OverviewProps {
     workload?: { id: string; displayName: string; avatarColor: string; open: number }[];
   };
   range: number;
+  /**
+   * Per-day counts from the server (BE-30): `completed` keyed on completedAt in the
+   * company's timezone, one row per day of the range including empty days. When absent,
+   * the series is computed here from chartTickets.
+   */
+  dailySeries?: DailyPoint[];
+  /** Company time zone the days are counted in (shown under the chart). */
+  timeZone?: string;
   projectId?: string;
   /** Signed-in user's display name, for the greeting. */
   viewerName?: string;
@@ -53,9 +69,12 @@ interface OverviewProps {
   myFocus?: FocusTicket[];
 }
 
-// Chart series — muted, distinguishable on light and dark, consistent across the page.
-const SERIES = { Created: "#6E70E8", Completed: "#2E9E74", "In Progress": "#C8912D", Overdue: "#D9534F" } as const;
+// Throughput series: categorical slots 1 and 2 of the validated palette (globals.css).
+// Two series only: "in progress" and "overdue" can't be dated per day from ticket rows.
+const SERIES = { Created: SERIES_COLORS[0], Completed: SERIES_COLORS[1] } as const;
 type SeriesKey = keyof typeof SERIES;
+/** Whether a rise is good news, bad news, or neither (colours the trend line under a figure). */
+type Polarity = "up-good" | "down-good" | "neutral";
 // Hairline layout for the 4 figures: 2×2 on small screens, 1×4 from lg.
 const FIGURE_CELL = [
   "pr-5 border-r border-b lg:border-b-0",
@@ -85,8 +104,8 @@ function dueLabel(due: Date | string | null): { text: string; tone: string } | n
   if (!due) return null;
   const d = startOfDay(new Date(due));
   const days = Math.round((d.getTime() - startOfDay(new Date()).getTime()) / DAY);
-  if (days < 0) return { text: `${-days}d overdue`, tone: "text-red-600 dark:text-red-400" };
-  if (days === 0) return { text: "Today", tone: "text-amber-600 dark:text-amber-400" };
+  if (days < 0) return { text: `${-days}d overdue`, tone: "text-danger" };
+  if (days === 0) return { text: "Today", tone: "text-warning" };
   if (days === 1) return { text: "Tomorrow", tone: "text-foreground" };
   if (days < 7) return { text: d.toLocaleDateString("en-US", { weekday: "short" }), tone: "text-muted-foreground" };
   return { text: d.toLocaleDateString("en-US", { month: "short", day: "numeric" }), tone: "text-muted-foreground" };
@@ -97,45 +116,54 @@ export function OverviewDashboard({
   projects,
   activityLogs,
   topActive = [],
-  chartTickets,
+  chartTickets = [],
   upcomingDeadlines,
   teamStats,
   range,
+  dailySeries: series,
+  timeZone,
   projectId,
   viewerName,
   myFocus = [],
 }: OverviewProps) {
   const router = useRouter();
+  const { isPlatformAdmin } = useViewer();
   const [isPending, startTransition] = useTransition();
   const [visibleActivities, setVisibleActivities] = useState(8);
 
-  // ── Chart data (unchanged semantics) ──
-  const chartDays = Array.from({ length: range }, (_, i) => {
-    const d = new Date();
-    d.setDate(d.getDate() - (range - 1 - i));
-    d.setHours(0, 0, 0, 0);
-    return d;
+  // ── Chart data ──
+  const dayLabel = (date: Date) => ({
+    fullDate: date.toLocaleDateString("en-US", { weekday: "short", day: "numeric", month: "short" }),
+    name: range > 7 ? date.toLocaleDateString("en-US", { month: "short", day: "numeric" }) : date.toLocaleDateString("en-US", { weekday: "short" }),
   });
-  const chartData = chartDays.map((date) => {
-    const nextDay = new Date(date);
-    nextDay.setDate(nextDay.getDate() + 1);
-    let created = 0, completed = 0, inProgress = 0, overdue = 0;
-    chartTickets.forEach((t) => {
-      const stage = t.column ? stageOf(t.column) : "todo";
-      if (t.createdAt >= date && t.createdAt < nextDay) created++;
-      if (stage === "done" && t.updatedAt >= date && t.updatedAt < nextDay) completed++;
-      if ((stage === "progress" || stage === "review") && t.updatedAt >= date && t.updatedAt < nextDay) inProgress++;
-      if (t.dueDate && new Date(t.dueDate) < new Date() && stage !== "done" && t.updatedAt >= date && t.updatedAt < nextDay) overdue++;
-    });
-    return {
-      fullDate: date.toLocaleDateString("en-US", { weekday: "short", day: "numeric", month: "short" }),
-      name: range > 7 ? date.toLocaleDateString("en-US", { month: "short", day: "numeric" }) : date.toLocaleDateString("en-US", { weekday: "short" }),
-      Created: created,
-      Completed: completed,
-      "In Progress": inProgress,
-      Overdue: overdue,
-    };
-  });
+  const chartData = series
+    ? series.map((row) => {
+        const [y, m, d] = row.date.split("-").map(Number);
+        const fallback = dayLabel(new Date(y, m - 1, d));
+        return {
+          fullDate: row.fullLabel ?? fallback.fullDate,
+          name: row.label ?? fallback.name,
+          Created: row.created,
+          Completed: row.completed,
+        };
+      })
+    : Array.from({ length: range }, (_, i) => {
+        const date = new Date();
+        date.setDate(date.getDate() - (range - 1 - i));
+        date.setHours(0, 0, 0, 0);
+        const nextDay = new Date(date);
+        nextDay.setDate(nextDay.getDate() + 1);
+        let created = 0;
+        let completed = 0;
+        chartTickets.forEach((t) => {
+          if (new Date(t.createdAt) >= date && new Date(t.createdAt) < nextDay) created++;
+          // Completed on the day it was finished (completedAt), never "last edited" (updatedAt),
+          // so editing an old card doesn't rewrite history.
+          const done = t.completedAt ? new Date(t.completedAt) : null;
+          if (done && done >= date && done < nextDay) completed++;
+        });
+        return { ...dayLabel(date), Created: created, Completed: completed };
+      });
 
   const navigate = (mutate: (u: URL) => void) =>
     startTransition(() => {
@@ -161,11 +189,12 @@ export function OverviewDashboard({
     dueThisWeek > 0 ? `${dueThisWeek} team deadline${dueThisWeek === 1 ? "" : "s"} this week` : null,
   ].filter(Boolean);
 
-  const figures: { label: string; value: number; trend: number; spark: number[]; color: string }[] = [
-    { label: "Projects", value: stats.totalProjects, trend: stats.trends.projects, spark: stats.sparklines.map((s) => s.created), color: SERIES.Created },
-    { label: "Open tasks", value: stats.openTasks, trend: stats.trends.open, spark: stats.sparklines.map((s) => s.created - s.done), color: SERIES.Created },
-    { label: "In progress", value: stats.inProgress, trend: stats.trends.inProgress, spark: stats.sparklines.map((s) => s.inProg), color: SERIES["In Progress"] },
-    { label: "Completed", value: stats.completed, trend: stats.trends.completed, spark: stats.sparklines.map((s) => s.done), color: SERIES.Completed },
+  // Sparklines are single-series shapes: drawn in ink, not a series colour.
+  const figures: { label: string; value: number; trend: number; spark: number[]; polarity: Polarity }[] = [
+    { label: "Projects", value: stats.totalProjects, trend: stats.trends.projects, spark: stats.sparklines.map((s) => s.created), polarity: "neutral" },
+    { label: "Open tasks", value: stats.openTasks, trend: stats.trends.open, spark: stats.sparklines.map((s) => s.created - s.done), polarity: "down-good" },
+    { label: "In progress", value: stats.inProgress, trend: stats.trends.inProgress, spark: stats.sparklines.map((s) => s.inProg), polarity: "neutral" },
+    { label: "Completed", value: stats.completed, trend: stats.trends.completed, spark: stats.sparklines.map((s) => s.done), polarity: "up-good" },
   ];
 
   const workload = (teamStats.workload ?? []).slice(0, 6);
@@ -177,16 +206,16 @@ export function OverviewDashboard({
       {/* ── Masthead ─────────────────────────────────────────────────────── */}
       <header className="flex flex-wrap items-end justify-between gap-x-8 gap-y-5">
         <div className="min-w-0">
-          <p className="text-[12.5px] text-muted-foreground">{today}</p>
+          <p className="text-sm text-muted-foreground">{today}</p>
           <h2 className="text-display text-[34px] sm:text-[46px] text-foreground mt-1">
             {greeting}
             {firstName && (
               <>
-                , <em className="text-muted-foreground">{firstName}</em>
+                , {firstName}
               </>
             )}
           </h2>
-          <p className="text-[14px] text-muted-foreground mt-2.5">{summary.join(" · ")}.</p>
+          <p className="text-base text-muted-foreground mt-2.5">{summary.join(" · ")}.</p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
@@ -200,6 +229,7 @@ export function OverviewDashboard({
             ))}
           </Select>
           <Segmented
+            aria-label="Date range"
             value={String(range)}
             onChange={(v) => updateRange(v === "7" ? "7d" : v === "30" ? "30d" : "90d")}
             options={[
@@ -215,15 +245,12 @@ export function OverviewDashboard({
       <section className="mt-8 grid grid-cols-2 lg:grid-cols-4 border-y border-surface-border" aria-label="Key numbers">
         {figures.map((f, i) => (
           <div key={f.label} className={`py-5 border-surface-border ${FIGURE_CELL[i]}`}>
-            <p className="text-[12.5px] text-muted-foreground">{f.label}</p>
+            <p className="text-sm text-muted-foreground">{f.label}</p>
             <div className="flex items-end justify-between gap-3 mt-2">
               <p className="text-[26px] sm:text-[32px] leading-none font-semibold tracking-[-0.03em] text-foreground tabular-nums">{f.value}</p>
-              <span className="hidden min-[400px]:block"><Sparkline color={f.color} points={f.spark} /></span>
+              <span className="hidden min-[400px]:block text-muted-foreground"><Sparkline color="currentColor" points={f.spark} /></span>
             </div>
-            <p className={`text-[12px] mt-2 tabular-nums ${f.trend >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-red-600 dark:text-red-400"}`}>
-              {f.trend >= 0 ? "+" : "−"}
-              {Math.abs(Math.round(f.trend))}% <span className="text-muted-foreground">vs last {rangeText}</span>
-            </p>
+            <TrendLine trend={f.trend} polarity={f.polarity} rangeText={rangeText} />
           </div>
         ))}
       </section>
@@ -246,16 +273,16 @@ export function OverviewDashboard({
                   return (
                     <li key={t.id}>
                       <Link
-                        href={`/board/${t.boardId}?ticket=${t.id}`}
+                        href={t.href ?? `/board/${t.boardId}?ticket=${t.id}`}
                         className="flex items-center gap-3 px-4 h-11 hover:bg-surface-hover/60 transition-colors"
                       >
                         <StageIcon stage={stageOf(t.column)} />
-                        <span className="text-[13px] text-foreground font-medium truncate flex-1 min-w-0">{t.title}</span>
-                        <span className="hidden sm:inline text-[12px] text-muted-foreground truncate max-w-[140px]">{t.board.name}</span>
+                        <span className="text-sm text-foreground font-medium truncate flex-1 min-w-0">{t.title}</span>
+                        <span className="hidden sm:inline text-xs text-muted-foreground truncate max-w-[140px]">{t.board.name}</span>
                         <span title={`Priority: ${t.priority.toLowerCase()}`}>
                           <PriorityIcon priority={t.priority} size={13} />
                         </span>
-                        <span className={`w-[78px] text-right text-[12px] tabular-nums ${due?.tone ?? "text-muted-foreground/60"}`}>{due?.text ?? "No date"}</span>
+                        <span className={`w-[78px] text-right text-xs tabular-nums ${due?.tone ?? "text-tertiary"}`}>{due?.text ?? "No date"}</span>
                       </Link>
                     </li>
                   );
@@ -267,13 +294,14 @@ export function OverviewDashboard({
           {/* Throughput */}
           <Section
             title="Throughput"
-            hint={`Last ${range} days`}
+            hint={`Last ${range} days${timeZone ? ` · days in ${timeZone.replace(/_/g, " ")}` : ""}`}
             action={
-              <ul className="hidden sm:flex items-center gap-4 text-[12px] text-muted-foreground">
+              // Always visible (also on phones): colour never carries identity alone.
+              <ul className="flex items-center gap-4 text-xs text-muted-foreground" aria-label="Legend">
                 {(Object.keys(SERIES) as SeriesKey[]).map((k) => (
                   <li key={k} className="flex items-center gap-1.5">
-                    <span className="w-2.5 h-[3px] rounded-full" style={{ background: SERIES[k] }} />
-                    {k}
+                    <span className="w-3 h-[2px] rounded-full" style={{ background: SERIES[k] }} aria-hidden="true" />
+                    {k === "Completed" ? "Completed (by finish date)" : k}
                   </li>
                 ))}
               </ul>
@@ -286,26 +314,46 @@ export function OverviewDashboard({
                 </div>
               )}
               <ResponsiveContainer width="100%" height="100%">
-                <LineChart data={chartData} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-                  <CartesianGrid stroke="hsl(var(--surface-border))" vertical={false} />
-                  <XAxis dataKey="name" tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 11.5 }} axisLine={false} tickLine={false} tickMargin={10} minTickGap={20} />
-                  <YAxis tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 11.5 }} axisLine={false} tickLine={false} tickMargin={6} allowDecimals={false} width={36} />
-                  <Tooltip content={<ChartTooltip />} cursor={{ stroke: "hsl(var(--muted-foreground) / 0.4)", strokeWidth: 1 }} />
+                <LineChart
+                  data={chartData}
+                  margin={{ top: 8, right: 76, left: 0, bottom: 0 }}
+                  accessibilityLayer
+                  title={`Issues created and completed per day, last ${range} days`}
+                >
+                  <CartesianGrid stroke="var(--chart-grid)" vertical={false} />
+                  <XAxis dataKey="name" tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 12 }} axisLine={{ stroke: "var(--chart-axis)" }} tickLine={false} tickMargin={10} minTickGap={20} />
+                  <YAxis tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 12 }} axisLine={false} tickLine={false} tickMargin={6} allowDecimals={false} width={36} />
+                  <Tooltip content={<ChartTooltip />} cursor={{ stroke: "var(--chart-axis)", strokeWidth: 1 }} />
                   {(Object.keys(SERIES) as SeriesKey[]).map((k) => (
                     <Line
                       key={k}
                       type="monotone"
                       dataKey={k}
                       stroke={SERIES[k]}
-                      strokeWidth={1.75}
+                      strokeWidth={2}
                       dot={false}
                       isAnimationActive={false}
-                      activeDot={{ r: 3.5, strokeWidth: 2, stroke: "hsl(var(--background))" }}
+                      activeDot={{ r: 4, strokeWidth: 2, stroke: "hsl(var(--background))" }}
+                      // Direct label at the line's end (≤ 4 series): identity without the legend.
+                      label={(props: { x?: number; y?: number; index?: number }) =>
+                        props.index === chartData.length - 1 && props.x != null && props.y != null ? (
+                          <text key={k} x={props.x + 8} y={props.y} dy={4} fontSize={12} fill="hsl(var(--muted-foreground))">
+                            {k}
+                          </text>
+                        ) : (
+                          <g key={`${k}-${props.index}`} />
+                        )
+                      }
                     />
                   ))}
                 </LineChart>
               </ResponsiveContainer>
             </div>
+            <ChartTable
+              caption={`Issues created and completed per day, last ${range} days`}
+              columns={["Day", "Created", "Completed"]}
+              rows={chartData.map((d) => [d.fullDate, d.Created, d.Completed])}
+            />
           </Section>
 
           {/* Projects */}
@@ -314,7 +362,7 @@ export function OverviewDashboard({
               <Quiet>No projects yet. Create one from the project switcher in the sidebar.</Quiet>
             ) : (
               <div className="rounded-xl border border-surface-border overflow-hidden">
-                <div className="hidden sm:grid grid-cols-[minmax(0,1fr)_72px_72px_200px] gap-4 px-4 h-9 items-center text-[12px] text-muted-foreground border-b border-surface-border">
+                <div className="hidden sm:grid grid-cols-[minmax(0,1fr)_72px_72px_200px] gap-4 px-4 h-9 items-center text-xs text-muted-foreground border-b border-surface-border">
                   <span>Name</span>
                   <span className="text-right">Boards</span>
                   <span className="text-right">Open</span>
@@ -324,18 +372,18 @@ export function OverviewDashboard({
                   {projects.map((p) => (
                     <li key={p.id} className="grid grid-cols-[minmax(0,1fr)_auto] sm:grid-cols-[minmax(0,1fr)_72px_72px_200px] gap-4 px-4 h-12 items-center">
                       <span className="flex items-center gap-2.5 min-w-0">
-                        <span className="w-5 h-5 rounded bg-foreground text-background flex items-center justify-center text-[10.5px] font-semibold shrink-0">
+                        <span className="w-5 h-5 rounded bg-foreground text-background flex items-center justify-center text-2xs font-semibold shrink-0">
                           {p.name.charAt(0).toUpperCase()}
                         </span>
-                        <span className="text-[13px] font-medium text-foreground truncate">{p.name}</span>
+                        <span className="text-sm font-medium text-foreground truncate">{p.name}</span>
                       </span>
-                      <span className="hidden sm:block text-right text-[13px] text-muted-foreground tabular-nums">{p.boardsCount || 0}</span>
-                      <span className="hidden sm:block text-right text-[13px] text-muted-foreground tabular-nums">{p.openTasks || 0}</span>
+                      <span className="hidden sm:block text-right text-sm text-muted-foreground tabular-nums">{p.boardsCount || 0}</span>
+                      <span className="hidden sm:block text-right text-sm text-muted-foreground tabular-nums">{p.openTasks || 0}</span>
                       <span className="flex items-center gap-3">
                         <span className="hidden sm:block flex-1 h-1 rounded-full bg-foreground/[0.07] overflow-hidden">
                           <span className="block h-full rounded-full bg-foreground/70" style={{ width: `${Math.min(100, p.progress)}%` }} />
                         </span>
-                        <span className="w-9 text-right text-[12.5px] text-muted-foreground tabular-nums">{p.progress}%</span>
+                        <span className="w-9 text-right text-sm text-muted-foreground tabular-nums">{p.progress}%</span>
                       </span>
                     </li>
                   ))}
@@ -358,11 +406,11 @@ export function OverviewDashboard({
                         {activityIcon(log.action)}
                       </span>
                       <div className="min-w-0 flex-1 pt-0.5">
-                        <p className="text-[13px] text-muted-foreground leading-snug">
+                        <p className="text-sm text-muted-foreground leading-snug">
                           <span className="font-medium text-foreground">{log.user.displayName}</span> {log.action.toLowerCase().replace(/_/g, " ")}{" "}
                           <span className="text-foreground">{log.ticket.title}</span>
                         </p>
-                        <p className="text-[12px] text-muted-foreground/80 mt-0.5">
+                        <p className="text-xs text-tertiary mt-0.5">
                           {log.ticket.board.name} · {timeAgo(log.createdAt)}
                           {timeAgo(log.createdAt) !== "just now" && " ago"}
                         </p>
@@ -373,7 +421,7 @@ export function OverviewDashboard({
                 {visibleActivities < activityLogs.length && (
                   <button
                     onClick={() => setVisibleActivities((v) => v + 8)}
-                    className="mt-4 text-[12.5px] text-muted-foreground hover:text-foreground transition-colors"
+                    className="mt-4 text-sm text-muted-foreground hover:text-foreground transition-colors"
                   >
                     Show more
                   </button>
@@ -396,16 +444,16 @@ export function OverviewDashboard({
                   return (
                     <li key={t.id}>
                       <Link
-                        href={`/board/${t.boardId}?ticket=${t.id}`}
+                        href={t.href ?? `/board/${t.boardId}?ticket=${t.id}`}
                         className="flex gap-3 -mx-2 px-2 py-2 rounded-lg hover:bg-surface-hover/60 transition-colors"
                       >
                         <span className="w-9 shrink-0 text-center leading-none pt-0.5">
-                          <span className="block text-[10.5px] text-muted-foreground">{d.toLocaleDateString("en-US", { month: "short" })}</span>
-                          <span className="block text-[17px] font-semibold text-foreground tabular-nums mt-1">{d.getDate()}</span>
+                          <span className="block text-2xs text-muted-foreground">{d.toLocaleDateString("en-US", { month: "short" })}</span>
+                          <span className="block text-xl font-semibold text-foreground tabular-nums mt-1">{d.getDate()}</span>
                         </span>
                         <span className="min-w-0 flex-1">
-                          <span className="block text-[13px] font-medium text-foreground truncate">{t.title}</span>
-                          <span className="block text-[12px] text-muted-foreground truncate mt-0.5">
+                          <span className="block text-sm font-medium text-foreground truncate">{t.title}</span>
+                          <span className="block text-xs text-muted-foreground truncate mt-0.5">
                             <span className={due?.tone}>{due?.text}</span> · {t.board.name}
                           </span>
                         </span>
@@ -429,13 +477,13 @@ export function OverviewDashboard({
                   <li key={u.id} className="flex items-center gap-3">
                     <Trophy size={14} strokeWidth={2.25} className={MEDAL[i] ?? "text-muted-foreground"} />
                     <span
-                      className="w-6 h-6 rounded-full flex items-center justify-center text-white text-[10.5px] font-semibold shrink-0"
-                      style={{ background: u.avatarColor }}
+                      className="w-6 h-6 rounded-full flex items-center justify-center text-white text-2xs font-semibold shrink-0"
+                      style={{ background: u.avatarColor, color: avatarTextColor(u.avatarColor) }}
                     >
                       {u.displayName.charAt(0).toUpperCase()}
                     </span>
-                    <span className="text-[13px] font-medium text-foreground truncate flex-1">{u.displayName}</span>
-                    <span className="text-[12.5px] text-muted-foreground tabular-nums">{u.count} actions</span>
+                    <span className="text-sm font-medium text-foreground truncate flex-1">{u.displayName}</span>
+                    <span className="text-sm text-muted-foreground tabular-nums">{u.count} actions</span>
                   </li>
                 ))}
               </ol>
@@ -454,7 +502,7 @@ export function OverviewDashboard({
                 <ul className="space-y-3">
                   {workload.map((w) => (
                     <li key={w.id}>
-                      <div className="flex items-center gap-2 text-[12.5px]">
+                      <div className="flex items-center gap-2 text-sm">
                         <span className="relative">
                           <Avatar name={w.displayName} color={w.avatarColor} size="xs" />
                           {onlineIds.has(w.id) && (
@@ -473,12 +521,12 @@ export function OverviewDashboard({
                     </li>
                   ))}
                 </ul>
-                <p className="text-[12px] text-muted-foreground mt-3.5">{teamStats.balanceText}.</p>
+                <p className="text-xs text-muted-foreground mt-3.5">{teamStats.balanceText}.</p>
               </>
             )}
           </Section>
 
-          <DeploymentDashboardWidget />
+          {isPlatformAdmin && <DeploymentDashboardWidget />}
         </aside>
       </div>
     </div>
@@ -491,9 +539,9 @@ function Section({ title, hint, action, children }: { title: string; hint?: stri
   return (
     <section>
       <div className="flex items-baseline justify-between gap-4 mb-3">
-        <h3 className="text-[14px] font-semibold text-foreground">
+        <h3 className="text-base font-semibold text-foreground">
           {title}
-          {hint && <span className="hidden sm:inline ml-2 text-[12.5px] font-normal text-muted-foreground">{hint}</span>}
+          {hint && <span className="hidden sm:inline ml-2 text-sm font-normal text-muted-foreground">{hint}</span>}
         </h3>
         {action}
       </div>
@@ -504,7 +552,7 @@ function Section({ title, hint, action, children }: { title: string; hint?: stri
 
 function SectionLink({ href, children }: { href: string; children: React.ReactNode }) {
   return (
-    <Link href={href} className="group inline-flex items-center gap-1 text-[12.5px] text-muted-foreground hover:text-foreground transition-colors whitespace-nowrap">
+    <Link href={href} className="group inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground transition-colors whitespace-nowrap">
       {children}
       <ArrowRight size={12} className="group-hover:translate-x-0.5 transition-transform" />
     </Link>
@@ -512,7 +560,7 @@ function SectionLink({ href, children }: { href: string; children: React.ReactNo
 }
 
 function Quiet({ children }: { children: React.ReactNode }) {
-  return <p className="text-[13px] text-muted-foreground py-6 px-4 rounded-xl border border-dashed border-surface-border">{children}</p>;
+  return <p className="text-sm text-muted-foreground py-6 px-4 rounded-xl border border-dashed border-surface-border">{children}</p>;
 }
 
 function Sparkline({ color, points = [] }: { color: string; points?: number[] }) {
@@ -529,14 +577,30 @@ function Sparkline({ color, points = [] }: { color: string; points?: number[] })
   );
 }
 
+/** "▲ 12% vs last week", coloured only when the direction is good or bad news. */
+function TrendLine({ trend, polarity, rangeText }: { trend: number; polarity: Polarity; rangeText: string }) {
+  const pct = Math.abs(Math.round(trend));
+  const flat = pct === 0;
+  const up = trend > 0;
+  const good = polarity === "neutral" || flat ? null : (polarity === "up-good") === up;
+  const tone = good === null ? "text-muted-foreground" : good ? "text-success" : "text-danger";
+  return (
+    <p className={`text-xs mt-2 tabular-nums ${tone}`}>
+      <span aria-hidden="true">{flat ? "–" : up ? "▲" : "▼"} </span>
+      <span className="sr-only">{flat ? "No change" : up ? "Up" : "Down"} </span>
+      {flat ? "No change" : `${pct}%`} <span className="text-muted-foreground">vs last {rangeText}</span>
+    </p>
+  );
+}
+
 function ChartTooltip({ active, payload }: any) {
   if (!active || !payload?.length) return null;
   return (
     <div className="bg-popover rounded-lg shadow-pop px-3 py-2.5 min-w-[160px]">
-      <p className="text-[12px] font-medium text-foreground mb-2">{payload[0].payload.fullDate}</p>
+      <p className="text-xs font-medium text-foreground mb-2">{payload[0].payload.fullDate}</p>
       <div className="space-y-1.5">
         {payload.map((e: any) => (
-          <div key={e.name} className="flex items-center justify-between gap-6 text-[12px]">
+          <div key={e.name} className="flex items-center justify-between gap-6 text-xs">
             <span className="flex items-center gap-2 text-muted-foreground">
               <span className="w-2.5 h-[3px] rounded-full" style={{ background: e.color }} />
               {e.name}

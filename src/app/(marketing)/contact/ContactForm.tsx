@@ -25,8 +25,8 @@ export function ContactForm({ preset }: { preset?: "business" | "enterprise" }) 
     return (
       <div className="rounded-2xl border border-surface-border bg-surface-elevated p-8 h-fit">
         <CircleCheck size={24} className="text-emerald-500" />
-        <h2 className="text-[22px] font-semibold mt-4">Thanks, we&apos;ll be in touch.</h2>
-        <p className="text-[14.5px] text-muted-foreground mt-2 leading-relaxed">
+        <h2 className="text-3xl font-semibold mt-4">Thanks, we&apos;ll be in touch.</h2>
+        <p className="text-md text-muted-foreground mt-2 leading-relaxed">
           Someone from the IFlow team will email you within one working day to find a time that suits you.
         </p>
       </div>
@@ -80,11 +80,11 @@ export function ContactForm({ preset }: { preset?: "business" | "enterprise" }) 
       </Field>
       {/* Honeypot for bots; hidden from people and screen readers. */}
       <input type="text" name="website" tabIndex={-1} autoComplete="off" aria-hidden="true" className="hidden" value={v.website} onChange={set("website")} />
-      {errors.form && <p className="text-[13px] text-red-600 dark:text-red-400">{errors.form}</p>}
+      {errors.form && <p className="text-sm text-danger">{errors.form}</p>}
       <Button type="submit" variant="primary" size="lg" loading={busy} className="w-full">
         Send
       </Button>
-      <p className="text-[12px] text-muted-foreground">We only use these details to reply to you.</p>
+      <p className="text-xs text-muted-foreground">We only use these details to reply to you.</p>
     </form>
   );
 }

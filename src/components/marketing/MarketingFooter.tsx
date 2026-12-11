@@ -36,16 +36,16 @@ export function MarketingFooter() {
         <div>
           <Link href="/" className="flex items-center gap-2">
             <img src="/logo-large.png" alt="" className="h-6 w-auto" />
-            <span className="text-[16px] font-semibold">IFlow</span>
+            <span className="text-lg font-semibold">IFlow</span>
           </Link>
-          <p className="text-[13px] text-muted-foreground mt-3 max-w-[260px] leading-relaxed">
+          <p className="text-sm text-muted-foreground mt-3 max-w-[260px] leading-relaxed">
             Plan the work, track every page to done, and keep the team on the same page.
           </p>
         </div>
         {COLUMNS.map((c) => (
           <div key={c.title}>
-            <p className="text-[12.5px] font-semibold">{c.title}</p>
-            <ul className="mt-3 space-y-2 text-[13px] text-muted-foreground">
+            <p className="text-sm font-semibold">{c.title}</p>
+            <ul className="mt-3 space-y-2 text-sm text-muted-foreground">
               {c.links.map((l) => (
                 <li key={l.href}>
                   <Link href={l.href} className="hover:text-foreground transition-colors">
@@ -58,7 +58,7 @@ export function MarketingFooter() {
         ))}
       </div>
       <div className="border-t border-surface-border">
-        <div className="max-w-6xl mx-auto px-5 h-14 flex items-center justify-between text-[12px] text-muted-foreground">
+        <div className="max-w-6xl mx-auto px-5 h-14 flex items-center justify-between text-xs text-muted-foreground">
           <span>© {new Date().getFullYear()} Imaginum. All rights reserved.</span>
           <span>IFlow by Imaginum</span>
         </div>

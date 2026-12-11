@@ -31,7 +31,7 @@ export function stageOf(column: string | { name: string; category?: ColumnCatego
 /** Ring that fills as work moves right: dashed → empty → half → ¾ → checked. */
 export function StageIcon({ stage, size = 14 }: { stage: Stage; size?: number }) {
   const color = {
-    backlog: "text-muted-foreground/70",
+    backlog: "text-tertiary",
     todo: "text-muted-foreground",
     progress: "text-amber-500",
     review: "text-primary",

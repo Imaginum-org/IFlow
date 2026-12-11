@@ -1,15 +1,15 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
-import { Server, ExternalLink, Loader2, RefreshCw } from "lucide-react";
+import { useState } from "react";
+import { Popover, useCloseOverlay } from "@/components/ui";
+import { Server, Loader2, RefreshCw } from "lucide-react";
 import Link from "next/link";
+import { useVisibleInterval } from "./use-visible-interval";
 import { getDeploymentStatuses, DeploymentHealth } from "@/server/actions/deployments.actions";
 
 export function DeploymentIndicator() {
-  const [open, setOpen] = useState(false);
   const [health, setHealth] = useState<DeploymentHealth | null>(null);
   const [loading, setLoading] = useState(true);
-  const popoverRef = useRef<HTMLDivElement>(null);
 
   const fetchHealth = async () => {
     setLoading(true);
@@ -22,22 +22,9 @@ export function DeploymentIndicator() {
     setLoading(false);
   };
 
-  useEffect(() => {
-    fetchHealth();
-    // Poll every 30 seconds
-    const interval = setInterval(fetchHealth, 30000);
-    return () => clearInterval(interval);
-  }, []);
+  // Staff-only widget; polls every 30 s, and not at all while the tab is hidden.
+  useVisibleInterval(fetchHealth, 30_000);
 
-  useEffect(() => {
-    function handleClickOutside(event: MouseEvent) {
-      if (popoverRef.current && !popoverRef.current.contains(event.target as Node)) {
-        setOpen(false);
-      }
-    }
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, []);
 
   const formatTimeAgo = (dateString?: string | null) => {
     if (!dateString) return "—";
@@ -88,35 +75,38 @@ export function DeploymentIndicator() {
   }
 
   return (
-    <div className="relative" ref={popoverRef}>
-      <button 
-        onClick={() => setOpen(!open)}
-        className="relative px-2 h-8 flex items-center justify-center gap-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-surface-hover transition-colors group"
+    <Popover
+      label="System health"
+      className="w-80 overflow-hidden flex flex-col"
+      trigger={(props) => (
+      <button
+        {...props}
+        className="relative px-2 h-8 flex items-center justify-center gap-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-surface-hover transition-colors group focus-visible:outline-none focus-visible:shadow-focus"
+        aria-label="System health"
       >
         <Server size={14} strokeWidth={2} className={isBuilding ? "animate-pulse" : ""} />
-        <span className="text-[12.5px] font-medium hidden xl:inline">
+        <span className="text-sm font-medium hidden xl:inline">
            {!health ? "Checking" : isBuilding ? "Building" : overallColor === 'bg-red-500' ? "Failing" : unavailable ? "Unavailable" : "Healthy"}
         </span>
         {health && (
           <span className={`w-2 h-2 rounded-full ${overallColor} ${isBuilding ? 'animate-pulse' : ''}`} />
         )}
       </button>
-
-      {open && (
-        <div className="absolute top-full right-0 mt-2 w-80 bg-popover rounded-xl shadow-pop overflow-hidden flex flex-col z-50 animate-in fade-in slide-in-from-top-2">
+      )}
+    >
           <div className="px-4 py-3 border-b border-surface-border flex items-center justify-between">
-            <h3 className="text-[13px] font-semibold text-foreground flex items-center gap-2">
+            <h3 className="text-sm font-semibold text-foreground flex items-center gap-2">
               System Health
               {loading && <Loader2 size={12} className="animate-spin text-muted-foreground" />}
             </h3>
-            <button onClick={fetchHealth} className="text-muted-foreground hover:text-foreground">
+            <button onClick={fetchHealth} className="text-muted-foreground hover:text-foreground" aria-label="Refresh">
               <RefreshCw size={14} />
             </button>
           </div>
 
           <div className="p-4 space-y-4">
             {!health?.configured && (
-              <div className="bg-orange-500/10 border border-orange-500/20 text-orange-500 text-[12px] p-3 rounded-xl">
+              <div className="bg-orange-500/10 border border-orange-500/20 text-warning text-xs p-3 rounded-xl">
                 <strong>Demo Mode:</strong> Add VERCEL_TOKEN and RAILWAY_TOKEN to your .env to see your actual live deployments.
               </div>
             )}
@@ -126,18 +116,18 @@ export function DeploymentIndicator() {
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <div className={`w-2.5 h-2.5 rounded-full ${getStatusColor(health?.frontend?.status)}`} />
-                  <span className="text-[13px] font-bold text-foreground">Frontend (Vercel)</span>
+                  <span className="text-sm font-bold text-foreground">Frontend (Vercel)</span>
                 </div>
-                <span className="text-[11px] font-medium text-muted-foreground">
+                <span className="text-2xs font-medium text-muted-foreground">
                   {health?.frontend ? formatTimeAgo(health.frontend.createdAt) : ''}
                 </span>
               </div>
               <div className="bg-surface-base border border-surface-border rounded-xl p-3">
-                <p className="text-[12px] font-medium text-foreground line-clamp-1">{health?.frontend?.commitMessage}</p>
+                <p className="text-xs font-medium text-foreground line-clamp-1">{health?.frontend?.commitMessage}</p>
                 <div className="flex items-center justify-between mt-2">
-                  <span className="text-[11px] text-muted-foreground">{health?.frontend?.authorName}</span>
+                  <span className="text-2xs text-muted-foreground">{health?.frontend?.authorName}</span>
                   <div className="flex items-center gap-3">
-                    <span className={`text-[10px] font-bold uppercase ${getStatusColor(health?.frontend?.status).replace('bg-', 'text-')}`}>
+                    <span className={`text-2xs font-bold uppercase ${getStatusColor(health?.frontend?.status).replace('bg-', 'text-')}`}>
                       {getStatusText(health?.frontend?.status)}
                     </span>
                   </div>
@@ -150,18 +140,18 @@ export function DeploymentIndicator() {
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <div className={`w-2.5 h-2.5 rounded-full ${getStatusColor(health?.backend?.status)}`} />
-                  <span className="text-[13px] font-bold text-foreground">Backend (Railway)</span>
+                  <span className="text-sm font-bold text-foreground">Backend (Railway)</span>
                 </div>
-                <span className="text-[11px] font-medium text-muted-foreground">
+                <span className="text-2xs font-medium text-muted-foreground">
                   {health?.backend ? formatTimeAgo(health.backend.createdAt) : ''}
                 </span>
               </div>
               <div className="bg-surface-base border border-surface-border rounded-xl p-3">
-                <p className="text-[12px] font-medium text-foreground line-clamp-1">{health?.backend?.commitMessage}</p>
+                <p className="text-xs font-medium text-foreground line-clamp-1">{health?.backend?.commitMessage}</p>
                 <div className="flex items-center justify-between mt-2">
-                  <span className="text-[11px] text-muted-foreground">{health?.backend?.authorName}</span>
+                  <span className="text-2xs text-muted-foreground">{health?.backend?.authorName}</span>
                   <div className="flex items-center gap-3">
-                    <span className={`text-[10px] font-bold uppercase ${getStatusColor(health?.backend?.status).replace('bg-', 'text-')}`}>
+                    <span className={`text-2xs font-bold uppercase ${getStatusColor(health?.backend?.status).replace('bg-', 'text-')}`}>
                       {getStatusText(health?.backend?.status)}
                     </span>
                   </div>
@@ -171,16 +161,19 @@ export function DeploymentIndicator() {
           </div>
 
           <div className="p-2 bg-surface-base border-t border-surface-border">
-            <Link 
-              href="/deployments" 
-              onClick={() => setOpen(false)}
-              className="block w-full text-center py-2 text-[12px] font-bold text-muted-foreground hover:text-foreground transition-colors"
+            <CloseLink
+              href="/deployments"
+              className="block w-full text-center py-2 text-xs font-bold text-muted-foreground hover:text-foreground transition-colors"
             >
-              View All Deployments
-            </Link>
+              View all deployments
+            </CloseLink>
           </div>
-        </div>
-      )}
-    </div>
+    </Popover>
   );
+}
+
+/** A link that also closes the popover it sits in. */
+function CloseLink(props: React.ComponentProps<typeof Link>) {
+  const close = useCloseOverlay();
+  return <Link {...props} onClick={() => close(false)} />;
 }

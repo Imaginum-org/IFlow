@@ -4,6 +4,8 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { Role } from "@prisma/client";
 import { z } from "zod";
+import { isId } from "@/lib/validators";
+import { log, logId } from "@/lib/log";
 
 type Result<T> = { success: true; data: T } | { success: false; error: string };
 
@@ -88,7 +90,7 @@ export async function createExpense(input: {
 
     return { success: true, data: expense };
   } catch (error) {
-    console.error("createExpense error:", error);
+    log.error("expense.create_failed", { error });
     return { success: false, error: "Failed to create expense" };
   }
 }
@@ -102,7 +104,7 @@ export async function deleteExpense(input: { expenseId: string }): Promise<Resul
       return { success: false, error: "Only admins or managers can delete expenses" };
     }
 
-    if (!input.expenseId) return { success: false, error: "Expense ID required" };
+    if (!isId(input?.expenseId)) return { success: false, error: "Expense not found" };
 
     await prisma.expense.delete({
       where: { id: input.expenseId }
@@ -110,7 +112,7 @@ export async function deleteExpense(input: { expenseId: string }): Promise<Resul
 
     return { success: true, data: undefined };
   } catch (error) {
-    console.error("deleteExpense error:", error);
+    log.error("expense.delete_failed", { error, expenseId: logId(input?.expenseId) });
     return { success: false, error: "Failed to delete expense" };
   }
 }
@@ -124,7 +126,7 @@ export async function toggleSplitPaid(input: { splitId: string; isPaid: boolean 
       return { success: false, error: "Only admins or managers can update payment status" };
     }
 
-    if (!input.splitId) return { success: false, error: "Split ID required" };
+    if (!isId(input?.splitId) || typeof input.isPaid !== "boolean") return { success: false, error: "Split not found" };
 
     await prisma.expenseSplit.update({
       where: { id: input.splitId },
@@ -133,7 +135,7 @@ export async function toggleSplitPaid(input: { splitId: string; isPaid: boolean 
 
     return { success: true, data: undefined };
   } catch (error) {
-    console.error("toggleSplitPaid error:", error);
+    log.error("expense.split_update_failed", { error, splitId: logId(input?.splitId) });
     return { success: false, error: "Failed to update payment status" };
   }
 }

@@ -147,15 +147,15 @@ export function AdminClient({ users: initialUsers, currentUserId }: AdminClientP
                       <div className="flex items-center gap-3">
                         <Avatar displayName={user.displayName} avatarColor={user.avatarColor} size="sm" />
                         <div className="min-w-0">
-                          <p className="text-[13.5px] font-semibold text-foreground truncate">
-                            {user.displayName} {user.id === currentUserId && <span className="text-[11px] text-muted-foreground font-normal">(you)</span>}
+                          <p className="text-base font-semibold text-foreground truncate">
+                            {user.displayName} {user.id === currentUserId && <span className="text-2xs text-muted-foreground font-normal">(you)</span>}
                           </p>
-                          {user.mustChangePassword && <span className="text-[11px] text-amber-500">Must change password</span>}
+                          {user.mustChangePassword && <span className="text-2xs text-amber-500">Must change password</span>}
                         </div>
                       </div>
                     </td>
                     <td className="px-4 py-3 hidden sm:table-cell">
-                      <span className="text-[12.5px] text-muted-foreground font-mono">{user.username}</span>
+                      <span className="text-sm text-muted-foreground font-mono">{user.username}</span>
                     </td>
                     <td className="px-4 py-3 hidden md:table-cell">
                       <DepartmentTag department={user.department} />
@@ -170,7 +170,7 @@ export function AdminClient({ users: initialUsers, currentUserId }: AdminClientP
                           value={user.role}
                           onChange={(e) => setRoleChange({ user, role: e.target.value as Role })}
                           disabled={busy === user.id + "-role"}
-                          className="!w-auto !min-h-8 !py-1 text-[12.5px]"
+                          className="!w-auto !min-h-8 !py-1 text-sm"
                           aria-label={`Role for ${user.displayName}`}
                         >
                           <option value="MEMBER">Member</option>
@@ -249,7 +249,7 @@ export function AdminClient({ users: initialUsers, currentUserId }: AdminClientP
             </>
           }
         >
-          <p className="text-[13px] text-muted-foreground">You can’t undo this from the interface — reactivation needs a database change.</p>
+          <p className="text-sm text-muted-foreground">You can’t undo this from the interface — reactivation needs a database change.</p>
         </Dialog>
       )}
 
@@ -268,7 +268,7 @@ export function AdminClient({ users: initialUsers, currentUserId }: AdminClientP
             </>
           }
         >
-          <p className="text-[13px] text-muted-foreground">
+          <p className="text-sm text-muted-foreground">
             {roleChange.role === "ADMIN"
               ? "Admins can manage users, environments, projects and every board."
               : roleChange.role === "MANAGER"

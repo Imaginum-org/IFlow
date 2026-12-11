@@ -114,7 +114,7 @@ export default function WikiClient({
             <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
             <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search notebooks…" className="pl-9" aria-label="Search notebooks" />
           </div>
-          <span className="text-[12.5px] text-muted-foreground hidden sm:block">
+          <span className="text-sm text-muted-foreground hidden sm:block">
             <b className="text-foreground tabular-nums">{notebooks.length}</b> notebook{notebooks.length === 1 ? "" : "s"}
           </span>
           <Button variant="primary" className="ml-auto" onClick={() => setIsCreating(true)}>
@@ -159,8 +159,8 @@ export default function WikiClient({
                       </IconButton>
                     )}
                   </div>
-                  <h3 className="font-semibold text-[15px] tracking-tight text-foreground line-clamp-2">{nb.title}</h3>
-                  <div className="flex items-center justify-between text-[12px] text-muted-foreground mt-auto pt-4 gap-2">
+                  <h3 className="font-semibold text-md tracking-tight text-foreground line-clamp-2">{nb.title}</h3>
+                  <div className="flex items-center justify-between text-xs text-muted-foreground mt-auto pt-4 gap-2">
                     <span className="truncate">{nb.createdBy.displayName}</span>
                     <span className="flex-shrink-0">{formatDistanceToNow(new Date(nb.updatedAt), { addSuffix: true })}</span>
                   </div>

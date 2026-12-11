@@ -8,7 +8,7 @@ import { useRouter } from "next/navigation";
 import { createProject } from "@/server/actions/project.actions";
 import { deleteProject } from "@/server/actions/project";
 import { toast } from "sonner";
-import { Button, Dialog, Field, Input, Textarea } from "@/components/ui";
+import { Button, Dialog, Field, Input, Menu, MenuItem, MenuLabel, Textarea } from "@/components/ui";
 import { cn } from "@/lib/utils";
 
 export function ProjectSwitcher({
@@ -22,7 +22,6 @@ export function ProjectSwitcher({
   collapsed: boolean;
   isAdmin?: boolean;
 }) {
-  const [open, setOpen] = useState(false);
   const [isCreating, setIsCreating] = useState(false);
   const [isDeleting, setIsDeleting] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -30,7 +29,6 @@ export function ProjectSwitcher({
 
   async function handleSwitch(projectId: string) {
     await setProjectCookie(projectId);
-    setOpen(false);
     router.refresh();
   }
 
@@ -53,82 +51,75 @@ export function ProjectSwitcher({
     }
     setIsSubmitting(false);
     setIsDeleting(null);
-    setOpen(false);
   }
+
+  const badge = (
+    <span className="w-5 h-5 rounded bg-foreground text-background flex items-center justify-center flex-shrink-0 text-2xs font-semibold uppercase" aria-hidden="true">
+      {activeProject.name.trim().charAt(0) || <Folder size={11} />}
+    </span>
+  );
 
   return (
     <div className="relative">
-      <button
-        onClick={() => setOpen(!open)}
-        className={cn(
-          "w-full flex items-center justify-between gap-2 h-9 px-2 rounded-lg bg-surface-elevated border border-surface-border hover:border-foreground/20 transition-colors",
-          collapsed && "justify-center px-0"
-        )}
-        aria-haspopup="listbox"
-        aria-expanded={open}
-        title={collapsed ? activeProject.name : undefined}
-      >
-        <div className="flex items-center gap-2 overflow-hidden">
-          <div className="w-5 h-5 rounded bg-foreground text-background flex items-center justify-center flex-shrink-0 text-[10.5px] font-semibold uppercase">
-            {activeProject.name.trim().charAt(0) || <Folder size={11} />}
-          </div>
-          {!collapsed && <span className="text-[13px] font-medium text-foreground truncate">{activeProject.name}</span>}
+      {collapsed ? (
+        // The collapsed rail is too narrow for the list; expand the sidebar to switch.
+        <div className="w-full flex items-center justify-center h-9 rounded-lg bg-surface-elevated border border-surface-border" title={activeProject.name} aria-label={`Project: ${activeProject.name}`} role="img">
+          {badge}
         </div>
-        {!collapsed && <ChevronsUpDown size={13} className="text-muted-foreground shrink-0" />}
-      </button>
-
-      {open && !collapsed && (
-        <>
-          <div className="fixed inset-0 z-10" onClick={() => setOpen(false)} />
-          <div className="absolute top-full left-0 right-0 mt-1 bg-popover rounded-lg shadow-pop overflow-hidden z-20 animate-in fade-in zoom-in-95 duration-150">
-            <p className="px-3 pt-2.5 pb-1 text-[11.5px] font-medium text-muted-foreground">Projects</p>
-            <div className="max-h-60 overflow-y-auto p-1">
-              {projects.map((p) => (
-                <div key={p.id} className="flex items-center justify-between group">
-                  <button
-                    onClick={() => handleSwitch(p.id)}
-                    className={cn(
-                      "flex-1 flex items-center justify-between gap-2 text-left px-2 h-8 rounded-md text-[13px] transition-colors",
-                      p.id === activeProject.id
-                        ? "text-foreground font-medium"
-                        : "text-muted-foreground hover:text-foreground hover:bg-surface-hover"
-                    )}
-                  >
-                    <span className="truncate">{p.name}</span>
-                    {p.id === activeProject.id && <Check size={13} className="shrink-0" />}
-                  </button>
-                  {isAdmin && (
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setIsDeleting(p.id);
-                      }}
-                      className="p-1.5 text-muted-foreground hover:text-red-500 opacity-0 group-hover:opacity-100 transition-opacity"
-                      title="Delete project"
-                      aria-label={`Delete project ${p.name}`}
-                    >
-                      <Trash2 size={13} />
-                    </button>
-                  )}
-                </div>
-              ))}
-            </div>
-            {isAdmin && (
-              <div className="p-1 border-t border-surface-border">
-                <button
-                  onClick={() => {
-                    setOpen(false);
-                    setIsCreating(true);
-                  }}
-                  className="w-full flex items-center gap-2 px-2.5 h-8 rounded-lg text-[13px] font-medium text-primary hover:bg-primary/10 transition-colors"
+      ) : (
+        <Menu
+          label="Projects"
+          align="stretch"
+          className="p-0 overflow-hidden"
+          trigger={(props) => (
+            <button
+              {...props}
+              className="w-full flex items-center justify-between gap-2 h-9 px-2 rounded-lg bg-surface-elevated border border-surface-border hover:border-foreground/20 transition-colors focus-visible:outline-none focus-visible:shadow-focus"
+              aria-label={`Project: ${activeProject.name}. Switch project`}
+            >
+              <span className="flex items-center gap-2 overflow-hidden">
+                {badge}
+                <span className="text-sm font-medium text-foreground truncate">{activeProject.name}</span>
+              </span>
+              <ChevronsUpDown size={13} className="text-muted-foreground shrink-0" />
+            </button>
+          )}
+        >
+          <MenuLabel className="px-3 pt-2.5">Projects</MenuLabel>
+          <div className="max-h-60 overflow-y-auto p-1">
+            {projects.map((p) => (
+              <div key={p.id} className="flex items-center gap-0.5 group">
+                <MenuItem
+                  type="radio"
+                  checked={p.id === activeProject.id}
+                  onSelect={() => p.id !== activeProject.id && handleSwitch(p.id)}
+                  className={cn("flex-1 justify-between", p.id === activeProject.id ? "text-foreground font-medium" : "text-muted-foreground")}
                 >
-                  <Plus size={14} />
-                  Create project
-                </button>
+                  <span className="truncate">{p.name}</span>
+                  {p.id === activeProject.id && <Check size={13} className="shrink-0" aria-hidden="true" />}
+                </MenuItem>
+                {/* The last project can't be deleted: every page needs one. */}
+                {isAdmin && projects.length > 1 && (
+                  <MenuItem
+                    onSelect={() => setIsDeleting(p.id)}
+                    aria-label={`Delete project ${p.name}`}
+                    danger
+                    className="!w-8 shrink-0 justify-center px-0 text-muted-foreground opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus:opacity-100"
+                  >
+                    <Trash2 size={13} aria-hidden="true" />
+                  </MenuItem>
+                )}
               </div>
-            )}
+            ))}
           </div>
-        </>
+          {isAdmin && (
+            <div className="p-1 border-t border-surface-border">
+              <MenuItem onSelect={() => setIsCreating(true)} icon={<Plus size={14} />} className="font-medium !text-primary hover:!bg-primary/10 focus:!bg-primary/10">
+                Create project
+              </MenuItem>
+            </div>
+          )}
+        </Menu>
       )}
 
       {isDeleting && (
@@ -152,7 +143,7 @@ export function ProjectSwitcher({
             <div className="w-10 h-10 rounded-xl bg-red-500/10 text-red-500 flex items-center justify-center shrink-0">
               <Trash2 size={18} />
             </div>
-            <p className="text-[13px] text-muted-foreground leading-relaxed pt-1">
+            <p className="text-sm text-muted-foreground leading-relaxed pt-1">
               You are about to permanently delete <b className="text-foreground">{projects.find((p) => p.id === isDeleting)?.name}</b>.
             </p>
           </div>

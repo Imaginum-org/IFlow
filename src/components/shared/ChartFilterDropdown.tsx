@@ -18,7 +18,7 @@ export function ChartFilterDropdown() {
     <select 
       value={currentRange}
       onChange={handleChange}
-      className="bg-transparent text-[13px] text-muted-foreground font-medium outline-none cursor-pointer"
+      className="bg-transparent text-sm text-muted-foreground font-medium outline-none cursor-pointer"
     >
       <option value="7d" className="bg-surface-elevated">Last 7 Days</option>
       <option value="30d" className="bg-surface-elevated">Last 30 Days</option>

@@ -72,6 +72,28 @@ The Terms of Service promise daily backups and deletion within 30 days of a requ
 - Look at Vercel's logs and Railway's logs when something is reported.
 - Watch the database's storage and connection count in the Neon console.
 
+## One-time steps after the 2026-12 revamp
+
+Both scripts are **dry runs by default**: they print what they would change and change nothing. Run each one with the
+production `DIRECT_URL`, read the output, take a backup (or a Neon branch), then add `--apply`.
+
+| Script | What it does | When |
+| --- | --- | --- |
+| `pnpm tsx scripts/db/backfill-board-access.ts` | Board access used to be a display filter only; it is now enforced. This grants access rows so nobody loses a board they actually use (empty or deactivated-only lists, people with no boards, people who created, were assigned, commented on or worked on tickets there). It only **adds** rows. The "still denied" list shows deliberate restrictions that stay in place. `--mode=all` grants every missing pair instead. | In the same release that ships board-access enforcement |
+| `pnpm tsx scripts/db/reencrypt-secrets.ts` | Rewrites environment-variable values and the Google refresh token in the new encryption format. | After the release; then set `ENCRYPTION_LEGACY_FALLBACK=off` and redeploy |
+
+## Routine clean-up
+
+`pnpm db:purge-tokens` deletes sign-in links, email confirmations, password-reset tokens and invitations that
+expired more than 30 days ago (`--days=N` to change, `--org=<slug>` for one company). Dry run by default; add
+`--apply` to delete. It prints the target database first. Safe to schedule weekly.
+
+## Health check
+
+`/api/health` returns `ok`, `db`, response time and version to anyone (point uptime monitors at it). With the header
+`x-health-token: $HEALTH_TOKEN` it also shows whether rate limits use Upstash and whether email and realtime are
+configured. Expect `rateLimit: "upstash"` in production.
+
 ## Secrets
 
 | Secret | Rotation |

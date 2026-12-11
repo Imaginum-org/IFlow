@@ -2,9 +2,9 @@ import { cache } from "react";
 import { currentOrgId, prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import { getActiveProject } from "@/lib/project";
-import { getExtraAssigneesMap } from "@/lib/assignees";
-import { getTrackerLinksForTickets } from "@/lib/page-tracker/server";
+import { loadBoardColumnTickets } from "@/lib/board/tickets";
 import { getHeavyCachedUsers, getHeavyCachedLabels, getHeavyCachedProjects, getHeavyCachedBoards } from "@/lib/cached";
+import { accessibleBoardIds, boardAccessWhere, viewerOf } from "@/lib/authz/boards";
 
 // Deduplicate auth() calls within a single render tree (layout + page both call auth)
 export const getCachedSession = cache(auth);
@@ -18,48 +18,43 @@ export const getCachedActiveProject = cache(getActiveProject);
 export const getCachedUsers = cache(async () => getHeavyCachedUsers(await currentOrgId()));
 export const getCachedLabels = cache(async () => getHeavyCachedLabels(await currentOrgId()));
 export const getCachedProjects = cache(async () => getHeavyCachedProjects(await currentOrgId()));
-export const getCachedBoards = cache(async () => getHeavyCachedBoards(await currentOrgId()));
+/** The company's boards that the signed-in person may open (board access lists; admins see all). */
+export const getCachedBoards = cache(async () => {
+  const [session, all] = await Promise.all([getCachedSession(), getHeavyCachedBoards(await currentOrgId())]);
+  if (!session?.user?.id) return [];
+  const allowed = await accessibleBoardIds(session.user.id, session.user.role);
+  return allowed === "all" ? all : all.filter((b) => allowed.has(b.id));
+});
 
-// Deduplicate board fetch between generateMetadata and page() for /board/[boardId]
+// Deduplicate board fetch between generateMetadata and page() for /board/[boardId].
+// Returns null (→ 404) when the board doesn't exist OR the signed-in person has no access to it.
 export const getCachedBoard = cache(async (boardId: string) => {
-  const board = await prisma.board.findUnique({
-    where: { id: boardId },
+  const session = await getCachedSession();
+  if (!session?.user?.id || typeof boardId !== "string") return null;
+  const board = await prisma.board.findFirst({
+    where: { id: boardId, ...boardAccessWhere(viewerOf(session.user)) },
     include: {
+      // The board's access list (ids only): the assignee picker offers just these people (QA-14).
+      members: { select: { id: true } },
       columns: {
         orderBy: { order: "asc" },
-        include: {
-          tickets: {
-            orderBy: { order: "asc" },
-            include: {
-              assignee: { select: { id: true, displayName: true, avatarColor: true } },
-              labels: { select: { id: true, name: true, color: true } },
-              _count: { select: { comments: true } },
-            },
-          },
-        },
+        include: { _count: { select: { tickets: true } } },
       },
     },
   });
 
   if (!board) return board;
 
-  // Attach multi-assignees additively (fail-soft until migration is applied).
-  const ticketIds = board.columns.flatMap((c) => c.tickets.map((t) => t.id));
-  const [extrasMap, trackerMap] = await Promise.all([
-    getExtraAssigneesMap(ticketIds),
-    // Page Tracker breadcrumbs — additive and fail-soft like the line above.
-    getTrackerLinksForTickets(ticketIds),
-  ]);
+  // Done columns load one page (BE-13); the rest come through loadMoreColumnTickets.
+  const { byColumn, nextCursor } = await loadBoardColumnTickets(board.id, board.columns);
 
   return {
     ...board,
-    columns: board.columns.map((col) => ({
+    columns: board.columns.map(({ _count, ...col }) => ({
       ...col,
-      tickets: col.tickets.map((t) => ({
-        ...t,
-        extraAssignees: (extrasMap.get(t.id) ?? []).map((user) => ({ user })),
-        trackerLink: trackerMap.get(t.id) ?? null,
-      })),
+      tickets: byColumn.get(col.id) ?? [],
+      ticketCount: _count.tickets,
+      nextCursor: nextCursor.get(col.id) ?? null,
     })),
   };
 });

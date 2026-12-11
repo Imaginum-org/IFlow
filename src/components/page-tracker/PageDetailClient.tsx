@@ -67,7 +67,7 @@ import {
   type Viewer,
 } from "./ui";
 import { WorkItemDrawer } from "./WorkItemDrawer";
-import { Button, Segmented } from "@/components/ui";
+import { Button, Segmented, useConfirm } from "@/components/ui";
 import { BugsPanel } from "./BugComponents";
 
 type Detail = NonNullable<Awaited<ReturnType<typeof getPageDetail>>>;
@@ -93,6 +93,7 @@ export function PageDetailClient({
   initialTab: "board" | "bugs";
 }) {
   const router = useRouter();
+  const { confirm: ask, dialog: confirmDialog } = useConfirm();
   const lead = isLeadRole(viewer);
   const [tab, setTab] = useState<"board" | "bugs" | "activity">(initialTab);
   const [selectedId, setSelectedId] = useState<string | null>(initialItemId);
@@ -134,7 +135,12 @@ export function PageDetailClient({
   const links = (Array.isArray(page.links) ? page.links : []) as { label: string; url: string }[];
 
   const doArchive = async () => {
-    if (!confirm(page.archivedAt ? "Restore this page?" : "Archive this page? It will be hidden from the tracker (nothing is deleted).")) return;
+    const ok = await ask(
+      page.archivedAt
+        ? { title: "Restore this page?", confirmLabel: "Restore page" }
+        : { title: "Archive this page?", description: "It will be hidden from the tracker. Nothing is deleted.", confirmLabel: "Archive page" }
+    );
+    if (!ok) return;
     setBusy(true);
     const r = await setPageArchived({ pageId: page.id, archived: !page.archivedAt });
     setBusy(false);
@@ -172,9 +178,10 @@ export function PageDetailClient({
 
   return (
     <div className="h-full overflow-y-auto custom-scrollbar">
+      {confirmDialog}
       <div className="px-4 sm:px-6 lg:px-10 pt-5 pb-16 max-w-[1240px]">
         {/* Breadcrumb */}
-        <nav className="flex items-center gap-1.5 text-[12.5px] text-muted-foreground" aria-label="Breadcrumb">
+        <nav className="flex items-center gap-1.5 text-sm text-muted-foreground" aria-label="Breadcrumb">
           <Link href="/page-tracker" className="inline-flex items-center gap-1 hover:text-foreground transition-colors">
             <ArrowLeft size={13} /> Pages
           </Link>
@@ -185,7 +192,7 @@ export function PageDetailClient({
         {/* Header */}
         <header className="mt-4 flex flex-wrap items-start justify-between gap-x-6 gap-y-4">
           <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[12.5px] text-muted-foreground">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm text-muted-foreground">
               <span>{page.type === "MODULE" ? "Module" : "Page"}</span>
               <span className="opacity-40">·</span>
               <PriorityBadge priority={page.priority as Priority} />
@@ -194,11 +201,11 @@ export function PageDetailClient({
                 <span className="w-1.5 h-1.5 rounded-full" style={{ background: LIFECYCLE_COLOR[life.lifecycle] }} />
                 {LIFECYCLE_LABEL[life.lifecycle]}
               </span>
-              {page.archivedAt && <span className="text-amber-600 dark:text-amber-400">· Archived</span>}
+              {page.archivedAt && <span className="text-warning">· Archived</span>}
             </div>
             <h1 className="text-[26px] font-semibold tracking-[-0.025em] text-foreground mt-1.5 leading-tight">{page.name}</h1>
-            {page.description && <p className="text-[14px] text-muted-foreground mt-2 max-w-3xl leading-relaxed whitespace-pre-wrap line-clamp-3">{page.description}</p>}
-            <div className="mt-3.5 flex flex-wrap items-center gap-x-5 gap-y-2 text-[12.5px] text-muted-foreground">
+            {page.description && <p className="text-base text-muted-foreground mt-2 max-w-3xl leading-relaxed whitespace-pre-wrap line-clamp-3">{page.description}</p>}
+            <div className="mt-3.5 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-muted-foreground">
               <span className="inline-flex items-center gap-2">
                 Owner <UserChip user={page.owner} empty="none" />
               </span>
@@ -232,29 +239,29 @@ export function PageDetailClient({
               const state = !s.required && s.total === 0
                 ? { text: "Not required", tone: "text-muted-foreground" }
                 : s.complete
-                  ? { text: "Done", tone: "text-emerald-600 dark:text-emerald-400" }
+                  ? { text: "Done", tone: "text-success" }
                   : s.blocked
-                    ? { text: `${s.blocked} blocked`, tone: "text-red-600 dark:text-red-400" }
+                    ? { text: `${s.blocked} blocked`, tone: "text-danger" }
                     : s.inReview
                       ? { text: `${s.inReview} in review`, tone: "text-primary" }
                       : s.inProgress || s.changes
-                        ? { text: "In progress", tone: "text-amber-600 dark:text-amber-400" }
+                        ? { text: "In progress", tone: "text-warning" }
                         : { text: s.total ? "Not started" : "No items yet", tone: "text-muted-foreground" };
               return (
                 <li key={w} className="bg-surface-elevated px-4 py-3.5">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="flex items-center gap-2 text-[13px] font-medium text-foreground">
+                    <span className="flex items-center gap-2 text-sm font-medium text-foreground">
                       <span className="w-2 h-2 rounded-sm" style={{ background: WORKSTREAM_COLOR[w] }} />
                       {WORKSTREAM_LABEL[w]}
                     </span>
                     {s.complete && <CheckCircle2 size={15} className="text-emerald-500" />}
                   </div>
-                  <p className={`text-[12.5px] mt-1.5 ${state.tone}`}>{state.text}</p>
+                  <p className={`text-sm mt-1.5 ${state.tone}`}>{state.text}</p>
                   <div className="mt-2.5 flex items-center gap-2">
                     <div className="flex-1">
                       <Meter done={s.done} total={s.total} color={WORKSTREAM_COLOR[w]} />
                     </div>
-                    <span className="text-[11.5px] text-muted-foreground tabular-nums">
+                    <span className="text-xs text-muted-foreground tabular-nums">
                       {s.done}/{s.total}
                     </span>
                   </div>
@@ -263,12 +270,12 @@ export function PageDetailClient({
             })}
             <li className="bg-surface-elevated px-4 py-3.5">
               <div className="flex items-center justify-between gap-2">
-                <span className="flex items-center gap-2 text-[13px] font-medium text-foreground">
+                <span className="flex items-center gap-2 text-sm font-medium text-foreground">
                   <Rocket size={13} className="text-muted-foreground" /> Release
                 </span>
                 {life.lifecycle === "COMPLETED" && <CheckCircle2 size={15} className="text-emerald-500" />}
               </div>
-              <p className={`text-[12.5px] mt-1.5 ${life.gatePassed ? "text-emerald-600 dark:text-emerald-400" : "text-muted-foreground"}`}>
+              <p className={`text-sm mt-1.5 ${life.gatePassed ? "text-success" : "text-muted-foreground"}`}>
                 {life.lifecycle === "COMPLETED"
                   ? "Completed"
                   : life.gatePassed
@@ -282,24 +289,24 @@ export function PageDetailClient({
                   Approve release
                 </Button>
               ) : (
-                <p className="text-[11.5px] text-muted-foreground mt-2.5">{openBugs.length ? `${openBugs.length} open bug${openBugs.length > 1 ? "s" : ""}` : "No open bugs"}</p>
+                <p className="text-xs text-muted-foreground mt-2.5">{openBugs.length ? `${openBugs.length} open bug${openBugs.length > 1 ? "s" : ""}` : "No open bugs"}</p>
               )}
             </li>
           </ol>
           {!life.gatePassed && life.gateProblems.length > 0 && (
             <details className="mt-3 group">
-              <summary className="list-none cursor-pointer inline-flex items-center gap-1.5 text-[12.5px] text-muted-foreground hover:text-foreground select-none">
+              <summary className="list-none cursor-pointer inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground select-none">
                 <ChevronRight size={13} className="transition-transform group-open:rotate-90" />
                 What's left before this is complete
               </summary>
-              <ul className="mt-2 ml-5 space-y-1 text-[13px] text-foreground/85">
+              <ul className="mt-2 ml-5 space-y-1 text-sm text-foreground/85">
                 {life.gateProblems.map((p, i) => (
                   <li key={i} className="flex items-start gap-2">
                     <span className="mt-[7px] w-1 h-1 rounded-full bg-muted-foreground shrink-0" />
                     {p}
                   </li>
                 ))}
-                <li className="text-[12px] text-muted-foreground pt-1">Progress bars are informational — completion needs every required item approved.</li>
+                <li className="text-xs text-muted-foreground pt-1">Progress bars are informational — completion needs every required item approved.</li>
               </ul>
             </details>
           )}
@@ -321,24 +328,25 @@ export function PageDetailClient({
                 role="tab"
                 aria-selected={tab === t.id}
                 onClick={() => setTab(t.id)}
-                className={`h-10 flex items-center gap-1.5 border-b-[1.5px] text-[13px] whitespace-nowrap transition-colors ${
+                className={`h-10 flex items-center gap-1.5 border-b-[1.5px] text-sm whitespace-nowrap transition-colors ${
                   tab === t.id ? "border-foreground text-foreground font-medium" : "border-transparent text-muted-foreground hover:text-foreground"
                 }`}
               >
                 {t.label}
-                {t.count > 0 && <span className="text-[11.5px] text-muted-foreground tabular-nums">{t.count}</span>}
+                {t.count > 0 && <span className="text-xs text-muted-foreground tabular-nums">{t.count}</span>}
               </button>
             ))}
           </div>
           {tab === "board" && (
             <div className="flex items-center gap-3 pb-2">
               {lead && archivedCount > 0 && (
-                <label className="flex items-center gap-1.5 text-[12.5px] text-muted-foreground cursor-pointer whitespace-nowrap">
+                <label className="flex items-center gap-1.5 text-sm text-muted-foreground cursor-pointer whitespace-nowrap">
                   <input type="checkbox" className="accent-[hsl(var(--primary))]" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} />
                   Archived ({archivedCount})
                 </label>
               )}
               <Segmented
+                aria-label="Filter work items"
                 value={filter}
                 onChange={setFilter}
                 options={[
@@ -359,10 +367,10 @@ export function PageDetailClient({
               return (
                 <section key={w} aria-label={WORKSTREAM_LABEL[w]}>
                   <div className="flex items-center justify-between gap-3 mb-2.5">
-                    <h2 className="flex items-center gap-2 text-[14px] font-semibold text-foreground">
+                    <h2 className="flex items-center gap-2 text-base font-semibold text-foreground">
                       <span className="w-2.5 h-2.5 rounded-sm" style={{ background: WORKSTREAM_COLOR[w] }} />
                       {WORKSTREAM_LABEL[w]}
-                      <span className="text-[12.5px] font-normal text-muted-foreground tabular-nums">
+                      <span className="text-sm font-normal text-muted-foreground tabular-nums">
                         {s.done}/{s.total} done{!s.required && " · optional"}
                       </span>
                     </h2>
@@ -373,7 +381,7 @@ export function PageDetailClient({
                     )}
                   </div>
                   {items.length === 0 ? (
-                    <div className="rounded-xl border border-dashed border-surface-border px-4 py-5 text-[13px] text-muted-foreground flex flex-wrap items-center justify-between gap-3">
+                    <div className="rounded-xl border border-dashed border-surface-border px-4 py-5 text-sm text-muted-foreground flex flex-wrap items-center justify-between gap-3">
                       <span>
                         {filter === "all" ? `No ${WORKSTREAM_LABEL[w].toLowerCase()} items yet.` : filter === "mine" ? "None assigned to you here." : "Nothing waiting for your review here."}
                       </span>
@@ -427,11 +435,11 @@ export function PageDetailClient({
         {tab === "activity" && (
           <div className="mt-6">
             {activity.length === 0 ? (
-              <p className="text-[13px] text-muted-foreground">No activity yet.</p>
+              <p className="text-sm text-muted-foreground">No activity yet.</p>
             ) : (
               <ol className="space-y-4">
                 {activity.map((a) => (
-                  <li key={a.id} className="flex gap-3 text-[13px]">
+                  <li key={a.id} className="flex gap-3 text-sm">
                     <UserDot user={a.actor} size={22} />
                     <div className="min-w-0 flex-1">
                       <p className="text-muted-foreground">
@@ -445,11 +453,11 @@ export function PageDetailClient({
                             </button>
                           </>
                         )}
-                        {a.isOverride && <span className="ml-2 text-[11.5px] font-medium text-red-600 dark:text-red-400">admin override</span>}
+                        {a.isOverride && <span className="ml-2 text-xs font-medium text-danger">admin override</span>}
                       </p>
                       {a.reason && <p className="text-muted-foreground/90 mt-0.5">“{a.reason}”</p>}
                     </div>
-                    <span className="text-[12px] text-muted-foreground whitespace-nowrap">{formatDistanceToNow(new Date(a.createdAt), { addSuffix: true })}</span>
+                    <span className="text-xs text-muted-foreground whitespace-nowrap">{formatDistanceToNow(new Date(a.createdAt), { addSuffix: true })}</span>
                   </li>
                 ))}
               </ol>
@@ -550,25 +558,25 @@ function WorkItemRow({
 
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <span className={`text-[13.5px] truncate ${closed ? "text-muted-foreground line-through decoration-muted-foreground/40" : "text-foreground font-medium"}`}>{item.title}</span>
+          <span className={`text-base truncate ${closed ? "text-muted-foreground line-through decoration-muted-foreground/40" : "text-foreground font-medium"}`}>{item.title}</span>
           {reviewing && <Tag tone="review">Your review</Tag>}
           {mine && !item.ownerAcknowledged && <Tag tone="warning">Acknowledge</Tag>}
           {!item.isRequired && <Tag>Optional</Tag>}
           {item.archivedAt && <Tag>Archived</Tag>}
         </div>
         {item.status === "BLOCKED" && item.blockedReason ? (
-          <p className="text-[12px] text-red-600 dark:text-red-400 truncate mt-0.5">Blocked: {item.blockedReason}</p>
+          <p className="text-xs text-danger truncate mt-0.5">Blocked: {item.blockedReason}</p>
         ) : (
-          <p className="text-[12px] text-muted-foreground truncate mt-0.5 sm:hidden">
+          <p className="text-xs text-muted-foreground truncate mt-0.5 sm:hidden">
             {STATUS_LABEL[item.status as never]} · {item.assignee.displayName}
           </p>
         )}
       </div>
 
       {/* Signals */}
-      <div className="hidden md:flex items-center gap-3 text-[12px] text-muted-foreground shrink-0">
+      <div className="hidden md:flex items-center gap-3 text-xs text-muted-foreground shrink-0">
         {bugs > 0 && (
-          <span className="inline-flex items-center gap-1 text-orange-600 dark:text-orange-400" title="Open linked bugs">
+          <span className="inline-flex items-center gap-1 text-warning" title="Open linked bugs">
             <Bug size={12} />
             {bugs}
           </span>
@@ -585,34 +593,47 @@ function WorkItemRow({
             {item._count.submissions}
           </span>
         )}
-        {item.ticket && (
-          <Link
-            href={`/board/${item.ticket.boardId}?ticket=${item.ticket.id}`}
-            onClick={(e) => e.stopPropagation()}
-            className="inline-flex items-center hover:text-foreground"
-            title={`On board “${item.ticket.board.name}” (${item.ticket.column.name})`}
-          >
-            <Kanban size={12} />
-          </Link>
-        )}
+        {/* The server decides where a linked ticket opens (its board, or My Tasks
+            for an assignee without board access). No href means the viewer may
+            not open it, and its board and column are withheld. */}
+        {item.ticket &&
+          (item.ticket.href ? (
+            <Link
+              href={item.ticket.href}
+              onClick={(e) => e.stopPropagation()}
+              className="inline-flex items-center hover:text-foreground"
+              title={
+                item.ticket.board && item.ticket.column
+                  ? `On board “${item.ticket.board.name}” (${item.ticket.column.name})`
+                  : "Open linked ticket"
+              }
+              aria-label={item.ticket.board ? `Open linked ticket on board ${item.ticket.board.name}` : "Open linked ticket"}
+            >
+              <Kanban size={12} />
+            </Link>
+          ) : (
+            <span className="inline-flex items-center text-tertiary" title="Linked ticket (no access)" role="img" aria-label="Linked ticket (no access)">
+              <Kanban size={12} />
+            </span>
+          ))}
       </div>
 
-      <span className="hidden lg:block w-[92px] shrink-0 text-[12px] text-muted-foreground truncate" title={item.reviewer ? `Reviewer: ${item.reviewer.displayName}` : undefined}>
-        {item.reviewer ? `→ ${item.reviewer.displayName.split(" ")[0]}` : item.requiresReview ? <span className="text-amber-600 dark:text-amber-400">No reviewer</span> : ""}
+      <span className="hidden lg:block w-[92px] shrink-0 text-xs text-muted-foreground truncate" title={item.reviewer ? `Reviewer: ${item.reviewer.displayName}` : undefined}>
+        {item.reviewer ? `→ ${item.reviewer.displayName.split(" ")[0]}` : item.requiresReview ? <span className="text-warning">No reviewer</span> : ""}
       </span>
 
       <span className="hidden sm:flex items-center gap-2 w-[132px] shrink-0 min-w-0" title={`Owner: ${item.assignee.displayName}`}>
         <UserDot user={item.assignee} size={20} />
-        <span className="text-[12.5px] text-foreground/85 truncate">{item.assignee.displayName}</span>
-        {!mine && <Lock size={11} className="text-muted-foreground/50 shrink-0" />}
+        <span className="text-sm text-foreground/85 truncate">{item.assignee.displayName}</span>
+        {!mine && <Lock size={11} className="text-tertiary shrink-0" />}
       </span>
 
-      <span className={`w-[72px] shrink-0 text-right text-[12px] tabular-nums ${overdue ? "text-red-600 dark:text-red-400 font-medium" : "text-muted-foreground"}`}>
+      <span className={`w-[72px] shrink-0 text-right text-xs tabular-nums ${overdue ? "text-danger font-medium" : "text-muted-foreground"}`}>
         {item.dueDate ? new Date(item.dueDate).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "—"}
       </span>
 
       {lead && (
-        <div className="absolute right-1 top-1/2 -translate-y-1/2 hidden group-hover:flex focus-within:flex flex-col bg-surface-elevated rounded-md border border-surface-border shadow-sm">
+        <div className="absolute right-1 top-1/2 -translate-y-1/2 flex opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto flex-col bg-surface-elevated rounded-md border border-surface-border shadow-sm">
           <button type="button" disabled={!canMoveUp} onClick={(e) => move(e, "up")} className="h-5 w-6 flex items-center justify-center text-muted-foreground hover:text-foreground disabled:opacity-25" aria-label="Move up">
             <ChevronUp size={13} />
           </button>
@@ -630,9 +651,9 @@ function Tag({ children, tone }: { children: React.ReactNode; tone?: "review" | 
     tone === "review"
       ? "border-primary/30 text-primary bg-primary/[0.06]"
       : tone === "warning"
-        ? "border-amber-500/30 text-amber-700 dark:text-amber-400 bg-amber-500/[0.06]"
+        ? "border-amber-500/30 text-warning bg-amber-500/[0.06]"
         : "border-surface-border text-muted-foreground";
-  return <span className={`inline-flex items-center h-5 px-1.5 rounded-md border text-[11px] font-medium whitespace-nowrap ${cls}`}>{children}</span>;
+  return <span className={`inline-flex items-center h-5 px-1.5 rounded-md border text-2xs font-medium whitespace-nowrap ${cls}`}>{children}</span>;
 }
 
 // ── Create work item ────────────────────────────────────────────────────────
@@ -714,7 +735,7 @@ function CreateWorkItemModal({
           <div>
             <label className={labelCls}>Owner (assignee)</label>
             <UserSelect users={assignable} value={f.assigneeId} onChange={(v) => set("assigneeId", v)} emptyLabel="Select…" disabled={!lead} />
-            {!lead && <p className="text-[11px] text-muted-foreground mt-1">Members can only create items for themselves.</p>}
+            {!lead && <p className="text-2xs text-muted-foreground mt-1">Members can only create items for themselves.</p>}
           </div>
           <div>
             <label className={labelCls}>Reviewer</label>
@@ -733,11 +754,11 @@ function CreateWorkItemModal({
             <input type="date" className={inputCls} value={f.dueDate} onChange={(e) => set("dueDate", e.target.value)} />
           </div>
         </div>
-        <label className="flex items-start gap-2.5 text-[12.5px] cursor-pointer">
+        <label className="flex items-start gap-2.5 text-sm cursor-pointer">
           <input type="checkbox" className="mt-0.5 accent-[hsl(var(--primary))]" checked={f.requiresReview} onChange={(e) => set("requiresReview", e.target.checked)} />
           <span>
             <span className="font-medium text-foreground">Requires review</span>
-            <span className="block text-[11.5px] text-muted-foreground">The reviewer must approve the submitted evidence before the item is Done.</span>
+            <span className="block text-xs text-muted-foreground">The reviewer must approve the submitted evidence before the item is Done.</span>
           </span>
         </label>
         {boards.length > 0 && (
@@ -749,7 +770,7 @@ function CreateWorkItemModal({
                 <option key={b.id} value={b.id}>{b.name}</option>
               ))}
             </select>
-            <p className="text-[11px] text-muted-foreground mt-1">The card stays in sync; only the owner can move it, and only to To Do / In Progress.</p>
+            <p className="text-2xs text-muted-foreground mt-1">The card stays in sync; only the owner can move it, and only to To Do / In Progress.</p>
           </div>
         )}
         <div className="flex justify-end gap-2 pt-1">
@@ -819,7 +840,7 @@ function PageSettingsModal({
   };
 
   const check = (k: keyof typeof f, label: string) => (
-    <label className="flex items-center gap-2.5 text-[12.5px] cursor-pointer">
+    <label className="flex items-center gap-2.5 text-sm cursor-pointer">
       <input type="checkbox" className="accent-[hsl(var(--primary))]" checked={f[k] as boolean} onChange={(e) => set(k, e.target.checked as never)} />
       {label}
     </label>
@@ -873,11 +894,11 @@ function PageSettingsModal({
                 <button type="button" className={btnGhost} onClick={() => setLinks((p) => p.filter((_, j) => j !== i))} aria-label="Remove link">✕</button>
               </div>
             ))}
-            <button type="button" className="text-[12px] text-primary font-semibold" onClick={() => setLinks((p) => [...p, { label: "", url: "" }])}>+ Add link</button>
+            <button type="button" className="text-xs text-primary font-semibold" onClick={() => setLinks((p) => [...p, { label: "", url: "" }])}>+ Add link</button>
           </div>
         </div>
         <div className="rounded-xl border border-surface-border bg-surface-base p-3.5 space-y-2">
-          <p className="text-[12px] font-medium text-muted-foreground">Completion rules</p>
+          <p className="text-xs font-medium text-muted-foreground">Completion rules</p>
           {check("designRequired", "Design is required")}
           {check("developmentRequired", "Development is required")}
           {check("testingRequired", "Testing is required")}

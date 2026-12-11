@@ -1,15 +1,17 @@
 "use client";
 
-import { useState } from "react";
+import { memo, useMemo, useState } from "react";
 import { SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { useDroppable } from "@dnd-kit/core";
 
 import type { Board, Column, Ticket, User, Label } from "@prisma/client";
 import { TicketCard } from "./TicketCard";
 import { QuickAddInput } from "./QuickAddInput";
-import { Plus, AlertTriangle, Settings2 } from "lucide-react";
+import { Plus, AlertTriangle, Settings2, Loader2 } from "lucide-react";
 import { ColumnSettingsDialog } from "./ColumnSettingsDialog";
 import { StageIcon, stageOf } from "@/components/shared/StatusGlyphs";
+import { useUIStore } from "@/stores/ui.store";
+import { matchesBoardFilters } from "./board-dnd";
 
 type ExtraAssignee = { user: Pick<User, "id" | "displayName" | "avatarColor"> };
 
@@ -22,22 +24,38 @@ type TicketWithRelations = Ticket & {
 
 type ColumnWithTickets = Column & {
   tickets: TicketWithRelations[];
+  ticketCount?: number;
+  nextCursor?: string | null;
 };
 
 interface ColumnContainerProps {
   column: ColumnWithTickets;
   board: Board;
   currentUserId: string;
-  savingTickets: Set<string>;
   canEditColumns?: boolean;
+  /** Loads the next page of a paged (Done) column. */
+  onLoadMore?: (columnId: string) => void;
+  loadingMore?: boolean;
 }
 
-export function ColumnContainer({ column, board, currentUserId, savingTickets, canEditColumns }: ColumnContainerProps) {
+export const ColumnContainer = memo(function ColumnContainer({ column, board, currentUserId, canEditColumns, onLoadMore, loadingMore = false }: ColumnContainerProps) {
   const [showQuickAdd, setShowQuickAdd] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const { setNodeRef, isOver } = useDroppable({ id: column.id });
-  const ticketIds = column.tickets.map((t) => t.id);
-  const ticketCount = column.tickets.length;
+  const query = useUIStore((s) => s.boardQuery);
+  const assigneeId = useUIStore((s) => s.filterAssigneeId);
+  const priority = useUIStore((s) => s.filterPriority);
+  // Filter here, not per card: hidden cards are neither rendered nor sortable.
+  const visibleTickets = useMemo(
+    () => column.tickets.filter((t) => matchesBoardFilters(t, { query, assigneeId, priority })),
+    [column.tickets, query, assigneeId, priority]
+  );
+  const ticketIds = useMemo(() => visibleTickets.map((t) => t.id), [visibleTickets]);
+  const filteredOut = column.tickets.length - visibleTickets.length;
+  // The column's real total: Done columns hold only the pages loaded so far.
+  const ticketCount = column.ticketCount ?? column.tickets.length;
+  const notLoaded = Math.max(0, ticketCount - column.tickets.length);
+  const hasMore = !!column.nextCursor;
   const overWipLimit = column.wipLimit !== null && column.wipLimit !== undefined && ticketCount > column.wipLimit;
 
   return (
@@ -46,9 +64,9 @@ export function ColumnContainer({ column, board, currentUserId, savingTickets, c
       <div className="flex items-center justify-between h-8 pl-2 pr-1">
         <div className="flex items-center gap-2 min-w-0">
           <StageIcon stage={stageOf(column)} />
-          <h3 className="text-[13px] font-medium text-foreground truncate">{column.name}</h3>
+          <h3 className="text-sm font-medium text-foreground truncate">{column.name}</h3>
           <span
-            className={`text-[12px] tabular-nums ${overWipLimit ? "text-amber-600 dark:text-amber-400 font-medium" : "text-muted-foreground"}`}
+            className={`text-xs tabular-nums ${overWipLimit ? "text-warning font-medium" : "text-muted-foreground"}`}
             title={column.wipLimit ? `WIP limit ${column.wipLimit}` : undefined}
           >
             {ticketCount}
@@ -92,15 +110,34 @@ export function ColumnContainer({ column, board, currentUserId, savingTickets, c
         }`}
       >
         <SortableContext items={ticketIds} strategy={verticalListSortingStrategy}>
-          {column.tickets.map((ticket) => (
-            <TicketCard key={ticket.id} ticket={ticket} isSaving={savingTickets.has(ticket.id)} />
+          {visibleTickets.map((ticket) => (
+            <TicketCard key={ticket.id} ticket={ticket} />
           ))}
         </SortableContext>
 
-        {column.tickets.length === 0 && !showQuickAdd && !isOver && (
+        {hasMore && onLoadMore && (
+          <button
+            type="button"
+            onClick={() => onLoadMore(column.id)}
+            disabled={loadingMore}
+            aria-busy={loadingMore}
+            className="mt-1 flex items-center justify-center gap-1.5 h-8 rounded-lg border border-dashed border-surface-border text-xs text-muted-foreground hover:text-foreground hover:border-foreground/25 transition-colors disabled:opacity-60 focus-visible:outline-none focus-visible:shadow-focus"
+          >
+            {loadingMore ? <Loader2 size={13} className="animate-spin" aria-hidden="true" /> : null}
+            {loadingMore ? "Loading…" : `Show more (${notLoaded} older)`}
+          </button>
+        )}
+
+        {visibleTickets.length === 0 && !hasMore && !showQuickAdd && !isOver && (
           <div className="flex flex-col items-center justify-center py-8 px-3 text-center">
-            <p className="text-[12px] text-muted-foreground">No issues</p>
-            <p className="text-[11.5px] text-muted-foreground/70 mt-0.5">Drag a card here</p>
+            {filteredOut > 0 ? (
+              <p className="text-xs text-muted-foreground">{filteredOut} hidden by filters</p>
+            ) : (
+              <>
+                <p className="text-xs text-muted-foreground">No issues</p>
+                <p className="text-xs text-tertiary mt-0.5">Drag a card here</p>
+              </>
+            )}
           </div>
         )}
 
@@ -117,7 +154,7 @@ export function ColumnContainer({ column, board, currentUserId, savingTickets, c
       {!showQuickAdd && (
         <button
           onClick={() => setShowQuickAdd(true)}
-          className="flex items-center gap-1.5 h-8 px-2 rounded-lg text-[12.5px] text-muted-foreground hover:text-foreground hover:bg-surface-hover transition-colors w-full"
+          className="flex items-center gap-1.5 h-8 px-2 rounded-lg text-sm text-muted-foreground hover:text-foreground hover:bg-surface-hover transition-colors w-full"
         >
           <Plus size={14} />
           New issue
@@ -125,4 +162,4 @@ export function ColumnContainer({ column, board, currentUserId, savingTickets, c
       )}
     </div>
   );
-}
+});

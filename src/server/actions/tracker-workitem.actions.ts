@@ -2,6 +2,7 @@
 
 import { z } from "zod";
 import { getActiveProject } from "@/lib/project";
+import { canAccessBoard, viewerOf } from "@/lib/authz/boards";
 import { extractMentionedUserIds } from "@/lib/mentions";
 import { ACTION } from "@/lib/page-tracker/constants";
 import {
@@ -73,6 +74,8 @@ export async function createWorkItem(
     const rv = validateReviewerChoice(v.reviewerId ?? null, v.assigneeId, { requiresReview: v.requiresReview });
     if (!rv.ok) return fail(rv.error);
     if (v.reviewerId) await assertActiveUser(v.reviewerId, "reviewer");
+    // A mirror ticket may only go on a board the creator may open (same "not found" as a missing board).
+    if (v.boardId && !(await canAccessBoard(viewerOf(actor), v.boardId))) return fail("Board not found");
     // Only leads choose the board mirror / reviewer for others.
     const dueDate = v.dueDate ? new Date(v.dueDate) : null;
 

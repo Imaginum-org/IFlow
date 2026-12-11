@@ -38,14 +38,14 @@ export function MobileTabBar({ myTasksCount = 0, pendingReviews = 0 }: { myTasks
                 href={href}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "relative h-full flex flex-col items-center justify-center gap-0.5 text-[10.5px] font-medium transition-colors active:scale-95",
+                  "relative h-full flex flex-col items-center justify-center gap-0.5 text-2xs font-medium transition-colors active:scale-95",
                   active ? "text-foreground" : "text-muted-foreground"
                 )}
               >
                 <span className="relative">
                   <Icon size={21} strokeWidth={active ? 2.1 : 1.7} />
                   {n > 0 && (
-                    <span className="absolute -top-1.5 -right-2.5 min-w-4 h-4 px-1 rounded-full bg-primary text-primary-foreground text-[9.5px] font-semibold flex items-center justify-center tabular-nums ring-2 ring-background">
+                    <span className="absolute -top-1.5 -right-2.5 min-w-4 h-4 px-1 rounded-full bg-primary text-primary-foreground text-2xs font-semibold flex items-center justify-center tabular-nums ring-2 ring-background">
                       {n > 99 ? "99+" : n}
                     </span>
                   )}
@@ -58,7 +58,7 @@ export function MobileTabBar({ myTasksCount = 0, pendingReviews = 0 }: { myTasks
         <li>
           <button
             onClick={() => window.dispatchEvent(new Event(OPEN_NAV_EVENT))}
-            className="h-full w-full flex flex-col items-center justify-center gap-0.5 text-[10.5px] font-medium text-muted-foreground active:scale-95 transition-transform"
+            className="h-full w-full flex flex-col items-center justify-center gap-0.5 text-2xs font-medium text-muted-foreground active:scale-95 transition-transform"
             aria-label="Open full menu"
           >
             <Menu size={21} strokeWidth={1.7} />

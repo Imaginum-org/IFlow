@@ -173,6 +173,9 @@ async function seedOrg(org: SeedOrg, hash: string) {
           order: i,
           assigneeId: t.assigneeId,
           createdById: adminId,
+          // Same moment as the CREATED activity below, and before any completedAt above
+          // (default now() would put "finished" days before "created").
+          createdAt: new Date(now - 10 * day),
           completedAt: t.completedAt,
           dueDate: t.dueDate,
           labels: { connect: t.labels.map((n) => ({ id: labels[n]!.id })) },

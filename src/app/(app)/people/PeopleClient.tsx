@@ -3,7 +3,7 @@
 import { useState, useMemo, useEffect } from "react";
 import Link from "next/link";
 import { Avatar } from "@/components/shared";
-import { Badge, Button, Dialog, EmptyState, IconButton, Input, SectionLabel, Segmented, Select, useConfirm } from "@/components/ui";
+import { Badge, Button, Dialog, EmptyState, IconButton, Input, Menu, MenuItem, SectionLabel, Segmented, Select, useConfirm } from "@/components/ui";
 import { Plus, UserX, ShieldCheck, Loader2, Search, Filter, LayoutGrid, List as ListIcon, MoreVertical, Clock, Users } from "lucide-react";
 import { deactivateUser } from "@/server/actions/user.actions";
 import { updateUserBoards } from "@/server/actions/user.boards";
@@ -87,9 +87,7 @@ export function PeopleClient({ initialUsers, pendingInvites, seatsFree, isAdmin,
     });
   }, [users, debouncedSearch, roleFilter, statusFilter]);
 
-  const handleDeactivate = async (e: React.MouseEvent, userId: string, name: string) => {
-    e.preventDefault();
-    e.stopPropagation();
+  const handleDeactivate = async (userId: string, name: string) => {
     if (!(await ask({ title: `Deactivate ${name}?`, description: "They won’t be able to sign in. Their work and history stay intact.", confirmLabel: "Deactivate", danger: true }))) return;
     setActionLoading(userId);
     try {
@@ -108,9 +106,7 @@ export function PeopleClient({ initialUsers, pendingInvites, seatsFree, isAdmin,
     setActionLoading(null);
   };
 
-  const openManageAccess = (e: React.MouseEvent, user: UserData) => {
-    e.preventDefault();
-    e.stopPropagation();
+  const openManageAccess = (user: UserData) => {
     setManagingAccessFor(user);
     setSelectedBoards(new Set(user.boardIds));
     setActiveDropdown(null);
@@ -164,48 +160,42 @@ export function PeopleClient({ initialUsers, pendingInvites, seatsFree, isAdmin,
 
   const RoleBadges = ({ user }: { user: UserData }) => (
     <div className="flex items-center gap-1.5 flex-wrap">
-      <span className="text-[12px] text-muted-foreground capitalize">{user.department.toLowerCase()}</span>
+      <span className="text-xs text-muted-foreground capitalize">{user.department.toLowerCase()}</span>
       {user.role === "ADMIN" && <Badge tone="primary">Admin</Badge>}
       {user.role === "MANAGER" && <Badge tone="purple">Manager</Badge>}
     </div>
   );
 
-  const RowMenu = ({ user }: { user: UserData }) =>
+  // A plain function, not a component defined in render: that would remount the menu
+  // (and drop its focus) on every re-render of this page.
+  const rowMenu = (user: UserData) =>
     isAdmin && user.id !== currentUserId ? (
-      <div className="relative">
-        <IconButton
+      // Sits above the card's stretched link; keep its clicks from reaching it.
+      <div className="relative z-10" onClick={(e) => e.stopPropagation()}>
+        <Menu
           label={`Actions for ${user.displayName}`}
-          onClick={(e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            setActiveDropdown(activeDropdown === user.id ? null : user.id);
-          }}
+          open={activeDropdown === user.id}
+          onOpenChange={(o) => setActiveDropdown(o ? user.id : null)}
+          className="w-52"
+          trigger={(props) => (
+            <IconButton {...props} label={`Actions for ${user.displayName}`}>
+              <MoreVertical size={16} />
+            </IconButton>
+          )}
         >
-          <MoreVertical size={16} />
-        </IconButton>
-        {activeDropdown === user.id && (
-          <>
-            <div className="fixed inset-0 z-40" onClick={() => setActiveDropdown(null)} />
-            <div className="absolute top-full right-0 mt-1 w-48 bg-surface-elevated border border-surface-border rounded-xl shadow-pop overflow-hidden z-50 animate-in fade-in zoom-in-95 duration-150 p-1">
-              <button
-                onClick={(e) => openManageAccess(e, user)}
-                className="w-full flex items-center gap-2 px-3 h-9 text-[13px] font-medium text-foreground hover:bg-surface-hover rounded-lg transition-colors text-left"
-              >
-                <ShieldCheck size={14} className="text-muted-foreground" /> Manage board access
-              </button>
-              <button
-                onClick={(e) => {
-                  setActiveDropdown(null);
-                  handleDeactivate(e, user.id, user.displayName);
-                }}
-                disabled={actionLoading === user.id}
-                className="w-full flex items-center gap-2 px-3 h-9 text-[13px] font-medium text-red-500 hover:bg-red-500/10 rounded-lg transition-colors text-left"
-              >
-                {actionLoading === user.id ? <Loader2 size={14} className="animate-spin" /> : <UserX size={14} />} Deactivate user
-              </button>
-            </div>
-          </>
-        )}
+          <MenuItem icon={<ShieldCheck size={14} className="text-muted-foreground" />} onSelect={() => openManageAccess(user)}>
+            Manage board access
+          </MenuItem>
+          <MenuItem
+            danger
+            disabled={actionLoading === user.id}
+            icon={actionLoading === user.id ? <Loader2 size={14} className="animate-spin" /> : <UserX size={14} />}
+            onSelect={() => handleDeactivate(user.id, user.displayName)}
+            className="text-danger"
+          >
+            Deactivate user
+          </MenuItem>
+        </Menu>
       </div>
     ) : null;
 
@@ -239,18 +229,19 @@ export function PeopleClient({ initialUsers, pendingInvites, seatsFree, isAdmin,
               setRoleFilter("All Roles");
               setStatusFilter("All Status");
             }}
-            className="h-9 px-2.5 text-[12.5px] font-semibold text-muted-foreground hover:text-foreground transition-colors"
+            className="h-9 px-2.5 text-sm font-semibold text-muted-foreground hover:text-foreground transition-colors"
           >
             Clear
           </button>
         )}
 
         <div className="flex items-center gap-2 ml-auto">
-          <span className="hidden md:flex items-center gap-1.5 text-[12.5px] text-muted-foreground mr-2">
+          <span className="hidden md:flex items-center gap-1.5 text-sm text-muted-foreground mr-2">
             <span className="w-2 h-2 rounded-full bg-emerald-500" />
             <b className="text-foreground tabular-nums">{onlineCount}</b> online · <b className="text-foreground tabular-nums">{users.length}</b> members
           </span>
           <Segmented
+            aria-label="View"
             value={viewMode}
             onChange={setViewMode}
             options={[
@@ -285,7 +276,9 @@ export function PeopleClient({ initialUsers, pendingInvites, seatsFree, isAdmin,
           {filteredUsers.map((user) => {
             const isOnline = isUserOnline(user);
             return (
-              <Link key={user.id} href={`/people/${user.id}`} className="surface-card p-4 transition-[border-color,box-shadow] hover:border-foreground/20 hover:shadow-md relative flex flex-col group">
+              // The name is a stretched link (the whole card opens the profile); the
+              // actions menu sits above it, so no button is nested inside a link.
+              <div key={user.id} className="surface-card p-4 transition-[border-color,box-shadow] hover:border-foreground/20 hover:shadow-md focus-within:border-foreground/20 relative flex flex-col group">
                 <div className="flex justify-between items-start gap-2 mb-5">
                   <div className="flex items-center gap-3.5 min-w-0">
                     <div className="relative flex-shrink-0">
@@ -293,11 +286,16 @@ export function PeopleClient({ initialUsers, pendingInvites, seatsFree, isAdmin,
                       {isOnline && <span className="absolute bottom-0 right-0 w-3.5 h-3.5 bg-emerald-500 rounded-full border-2 border-surface-elevated" title="Online" />}
                     </div>
                     <div className="min-w-0">
-                      <span className="text-[14px] font-semibold text-foreground block truncate">{user.displayName}</span>
+                      <Link
+                        href={`/people/${user.id}`}
+                        className="text-base font-semibold text-foreground block truncate focus-visible:outline-none after:absolute after:inset-0 after:rounded-[inherit] focus-visible:after:shadow-focus"
+                      >
+                        {user.displayName}
+                      </Link>
                       <RoleBadges user={user} />
                     </div>
                   </div>
-                  <RowMenu user={user} />
+                  {rowMenu(user)}
                 </div>
 
                 <div className="grid grid-cols-3 rounded-lg border border-surface-border divide-x divide-surface-border mb-4">
@@ -307,19 +305,19 @@ export function PeopleClient({ initialUsers, pendingInvites, seatsFree, isAdmin,
                     { v: onTimeScore(user), l: "On-time" },
                   ].map((st) => (
                     <div key={st.l} className="py-2.5 text-center">
-                      <p className="text-[17px] font-semibold text-foreground tabular-nums leading-none">{st.v}</p>
-                      <p className="text-[10.5px] text-muted-foreground mt-1.5">{st.l}</p>
+                      <p className="text-xl font-semibold text-foreground tabular-nums leading-none">{st.v}</p>
+                      <p className="text-2xs text-muted-foreground mt-1.5">{st.l}</p>
                     </div>
                   ))}
                 </div>
 
                 <div className="flex items-center justify-between mt-auto text-muted-foreground">
-                  <span className="flex items-center gap-1.5 text-[12px]">
+                  <span className="flex items-center gap-1.5 text-xs">
                     <Clock size={13} /> Last active
                   </span>
-                  <span className="text-[12px] font-medium text-foreground/80">{user.lastActivity ? formatRelativeTime(user.lastActivity) : "—"}</span>
+                  <span className="text-xs font-medium text-foreground/80">{user.lastActivity ? formatRelativeTime(user.lastActivity) : "—"}</span>
                 </div>
-              </Link>
+              </div>
             );
           })}
         </div>
@@ -349,17 +347,17 @@ export function PeopleClient({ initialUsers, pendingInvites, seatsFree, isAdmin,
                             <Avatar displayName={user.displayName} avatarColor={user.avatarColor} size="md" />
                             {isOnline && <span className="absolute bottom-0 right-0 w-3 h-3 bg-emerald-500 rounded-full border-2 border-surface-elevated" />}
                           </div>
-                          <Link href={`/people/${user.id}`} className="text-[13.5px] font-semibold text-foreground hover:underline underline-offset-2 decoration-foreground/30">
+                          <Link href={`/people/${user.id}`} className="text-base font-semibold text-foreground hover:underline underline-offset-2 decoration-foreground/30">
                             {user.displayName}
                           </Link>
                         </div>
                       </td>
                       <td className="px-4 py-3"><RoleBadges user={user} /></td>
-                      <td className="px-4 py-3 text-center text-[13px] tabular-nums">{user.assignedCount}</td>
-                      <td className="px-4 py-3 text-center text-[13px] tabular-nums">{user.completedCount}</td>
-                      <td className="px-4 py-3 text-center text-[13px] tabular-nums">{onTimeScore(user)}</td>
-                      <td className="px-4 py-3 text-[12.5px] text-muted-foreground">{user.lastActivity ? formatRelativeTime(user.lastActivity) : "—"}</td>
-                      <td className="px-4 py-3 text-right"><RowMenu user={user} /></td>
+                      <td className="px-4 py-3 text-center text-sm tabular-nums">{user.assignedCount}</td>
+                      <td className="px-4 py-3 text-center text-sm tabular-nums">{user.completedCount}</td>
+                      <td className="px-4 py-3 text-center text-sm tabular-nums">{onTimeScore(user)}</td>
+                      <td className="px-4 py-3 text-sm text-muted-foreground">{user.lastActivity ? formatRelativeTime(user.lastActivity) : "—"}</td>
+                      <td className="px-4 py-3 text-right">{rowMenu(user)}</td>
                     </tr>
                   );
                 })}
@@ -386,11 +384,11 @@ export function PeopleClient({ initialUsers, pendingInvites, seatsFree, isAdmin,
           }
         >
           <div className="space-y-2 max-h-72 overflow-y-auto custom-scrollbar">
-            {boards.length === 0 && <p className="text-[13px] text-muted-foreground">There are no boards yet.</p>}
+            {boards.length === 0 && <p className="text-sm text-muted-foreground">There are no boards yet.</p>}
             {boards.map((b) => (
               <label key={b.id} className="flex items-center gap-3 p-3 rounded-xl bg-surface-base border border-surface-border cursor-pointer hover:border-foreground/20 transition-colors">
                 <input type="checkbox" checked={selectedBoards.has(b.id)} onChange={() => toggleBoard(b.id)} className="accent-primary w-4 h-4" />
-                <span className="text-[13px] font-medium text-foreground">{b.name}</span>
+                <span className="text-sm font-medium text-foreground">{b.name}</span>
               </label>
             ))}
           </div>

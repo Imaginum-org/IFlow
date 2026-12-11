@@ -4,14 +4,15 @@ import { after } from "next/server";
 import { revalidatePath } from "next/cache";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { inviteSchema } from "@/lib/validators";
+import { inviteSchema, isId } from "@/lib/validators";
 import { rateLimit } from "@/lib/rate-limit";
 import { DAY, newToken } from "@/lib/tokens";
-import { appUrl } from "@/lib/app-url";
+import { APP_URL_UNAVAILABLE, appUrlOrNull } from "@/lib/app-url";
 import { emailConfigured, sendEmail } from "@/lib/email/send";
 import { inviteMessage } from "@/lib/email/templates";
-import { getSeatUsage, seatLimitMessage } from "@/lib/seats";
+import { getSeatUsage, lockOrganization, seatLimitMessage, seatUsageIn, type SeatUsage } from "@/lib/seats";
 import { audit } from "@/lib/audit";
+import { log, logId } from "@/lib/log";
 
 type Result<T> = { success: true; data: T } | { success: false; error: string };
 
@@ -27,8 +28,18 @@ async function requireAdmin() {
   return session;
 }
 
+class SeatsFullError extends Error {
+  constructor(usage: SeatUsage) {
+    super(seatLimitMessage(usage));
+  }
+}
+
 const knownError = (e: unknown) =>
-  e instanceof Error && (e.message === "Unauthorized" || e.message === "Admin only") ? e.message : null;
+  e instanceof SeatsFullError
+    ? e.message
+    : e instanceof Error && (e.message === "Unauthorized" || e.message === "Admin only")
+      ? e.message
+      : null;
 
 /**
  * Invite people by email. Returns a copyable link for each invite; emails are
@@ -65,12 +76,22 @@ export async function createInvitations(input: {
       return { success: false, error: seatLimitMessage(seats) };
     }
 
-    const base = await appUrl();
+    const base = await appUrlOrNull();
+    if (!base) return { success: false, error: APP_URL_UNAVAILABLE };
     const canEmail = emailConfigured() && session.user.hasVerifiedEmail;
     const invited: CreatedInvite[] = [];
     await prisma.$transaction(async (tx) => {
-      if (pending.length) {
-        await tx.invitation.updateMany({ where: { id: { in: pending.map((p) => p.id) } }, data: { revokedAt: new Date() } });
+      // Re-check seats under the company lock, so concurrent invites can't
+      // overshoot the plan's seats (QA-12). The check above is only a fast path.
+      await lockOrganization(tx);
+      const stillPending = await tx.invitation.findMany({
+        where: { email: { in: toInvite }, acceptedAt: null, revokedAt: null, expiresAt: { gt: new Date() } },
+        select: { id: true },
+      });
+      const locked = await seatUsageIn(tx);
+      if (locked.free !== null && toInvite.length - stillPending.length > locked.free) throw new SeatsFullError(locked);
+      if (stillPending.length) {
+        await tx.invitation.updateMany({ where: { id: { in: stillPending.map((p) => p.id) } }, data: { revokedAt: new Date() } });
       }
       for (const email of toInvite) {
         const { token, hash } = newToken();
@@ -94,7 +115,7 @@ export async function createInvitations(input: {
   } catch (e) {
     const known = knownError(e);
     if (known) return { success: false, error: known };
-    console.error("createInvitations error:", e);
+    log.error("invite.create_failed", { error: e });
     return { success: false, error: "Couldn't create the invites" };
   }
 }
@@ -102,6 +123,7 @@ export async function createInvitations(input: {
 export async function revokeInvitation(input: { invitationId: string }): Promise<Result<void>> {
   try {
     const session = await requireAdmin();
+    if (!isId(input?.invitationId)) return { success: false, error: "Invite not found or already used" };
     const res = await prisma.invitation.updateMany({
       where: { id: input.invitationId, acceptedAt: null, revokedAt: null },
       data: { revokedAt: new Date() },
@@ -113,7 +135,7 @@ export async function revokeInvitation(input: { invitationId: string }): Promise
   } catch (e) {
     const known = knownError(e);
     if (known) return { success: false, error: known };
-    console.error("revokeInvitation error:", e);
+    log.error("invite.revoke_failed", { error: e, invitationId: logId(input?.invitationId) });
     return { success: false, error: "Couldn't revoke the invite" };
   }
 }
@@ -122,17 +144,20 @@ export async function revokeInvitation(input: { invitationId: string }): Promise
 export async function resendInvitation(input: { invitationId: string }): Promise<Result<CreatedInvite>> {
   try {
     const session = await requireAdmin();
+    if (!isId(input?.invitationId)) return { success: false, error: "Invite not found or already used" };
     const inv = await prisma.invitation.findFirst({
       where: { id: input.invitationId, acceptedAt: null, revokedAt: null },
       select: { id: true, email: true },
     });
     if (!inv) return { success: false, error: "Invite not found or already used" };
+    const base = await appUrlOrNull();
+    if (!base) return { success: false, error: APP_URL_UNAVAILABLE };
     const { token, hash } = newToken();
     await prisma.invitation.update({
       where: { id: inv.id },
       data: { tokenHash: hash, expiresAt: new Date(Date.now() + INVITE_TTL), invitedById: session.user.id },
     });
-    const link = `${await appUrl()}/invite/${token}`;
+    const link = `${base}/invite/${token}`;
     const canEmail = emailConfigured() && session.user.hasVerifiedEmail;
     if (canEmail) {
       const msg = inviteMessage({ to: inv.email, inviterName: session.user.displayName, orgName: session.user.orgName, url: link });
@@ -143,7 +168,7 @@ export async function resendInvitation(input: { invitationId: string }): Promise
   } catch (e) {
     const known = knownError(e);
     if (known) return { success: false, error: known };
-    console.error("resendInvitation error:", e);
+    log.error("invite.resend_failed", { error: e, invitationId: logId(input?.invitationId) });
     return { success: false, error: "Couldn't resend the invite" };
   }
 }

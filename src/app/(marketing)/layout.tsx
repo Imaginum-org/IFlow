@@ -3,7 +3,7 @@ import { MarketingFooter } from "@/components/marketing/MarketingFooter";
 
 export default function MarketingLayout({ children }: { children: React.ReactNode }) {
   return (
-    <div className="min-h-[100dvh] flex flex-col bg-background text-foreground">
+    <div className="marketing-surface min-h-[100dvh] flex flex-col bg-background text-foreground">
       <MarketingHeader />
       <main className="flex-1">{children}</main>
       <MarketingFooter />

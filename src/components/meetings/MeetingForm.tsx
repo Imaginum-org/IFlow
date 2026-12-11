@@ -25,6 +25,7 @@ import {
 import { dateOnly, formatInZone, isValidTimeZone, listTimeZones, zoneAbbr, zonedToUtc } from "@/lib/meetings/time";
 import type { MeetingRow, MemberRow } from "@/lib/meetings/queries";
 import { ruleFromRow, timeRange, viewerNote } from "./helpers";
+import { avatarTextColor } from "@/components/shared/avatar-text";
 
 interface Props {
   members: MemberRow[];
@@ -328,8 +329,8 @@ export function MeetingForm({ members, meeting, viewerTz, onClose, onSaved }: Pr
               <div className="flex flex-wrap gap-2">
                 {PRESETS.map((p) => (
                   <button key={p.id} type="button" onClick={() => applyPreset(p.id)} className="text-left px-3 py-2 rounded-lg border border-surface-border bg-surface-base hover:border-foreground/20 hover:bg-primary/5 transition-colors">
-                    <span className="block text-[12.5px] font-semibold text-foreground">{p.label}</span>
-                    <span className="block text-[11px] text-muted-foreground">{p.hint}</span>
+                    <span className="block text-sm font-semibold text-foreground">{p.label}</span>
+                    <span className="block text-2xs text-muted-foreground">{p.hint}</span>
                   </button>
                 ))}
               </div>
@@ -352,6 +353,7 @@ export function MeetingForm({ members, meeting, viewerTz, onClose, onSaved }: Pr
             <div className="flex items-center justify-between gap-3">
               <SectionLabel>When</SectionLabel>
               <Segmented
+                aria-label="Meeting type"
                 value={f.kind}
                 onChange={(v) => {
                   if (editing) return;
@@ -363,7 +365,7 @@ export function MeetingForm({ members, meeting, viewerTz, onClose, onSaved }: Pr
                 ]}
               />
             </div>
-            {editing && <p className="text-[12px] text-muted-foreground -mt-1.5">A one-time meeting can’t become a series (or the reverse). Cancel it and schedule a new one instead.</p>}
+            {editing && <p className="text-xs text-muted-foreground -mt-1.5">A one-time meeting can’t become a series (or the reverse). Cancel it and schedule a new one instead.</p>}
 
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               <Field label="Date" className="col-span-1">
@@ -373,24 +375,28 @@ export function MeetingForm({ members, meeting, viewerTz, onClose, onSaved }: Pr
                 <Input type="time" value={f.time} onChange={(e) => set("time", e.target.value)} aria-label="Start time" />
               </Field>
               <Field label="Duration (min)">
-                <Input type="number" min={5} max={1440} step={5} value={f.durationMin} onChange={(e) => set("durationMin", Math.max(0, parseInt(e.target.value || "0", 10)))} aria-label="Duration in minutes" />
+                <Input type="number" min={5} max={1440} step={5} value={f.durationMin} onChange={(e) => set("durationMin", Math.max(0, parseInt(e.target.value || "0", 10)))} />
               </Field>
-              <Field label="Time zone">
-                <Input list="meeting-zones" value={f.timezone} onChange={(e) => set("timezone", e.target.value)} placeholder="Asia/Kolkata" aria-label="Time zone" />
-                <datalist id="meeting-zones">
-                  {zones.map((z) => (
-                    <option key={z} value={z} />
-                  ))}
-                </datalist>
+              <Field
+                label="Time zone"
+                error={isValidTimeZone(f.timezone) ? undefined : "Unknown time zone. Pick one from the list."}
+                after={
+                  <datalist id="meeting-zones">
+                    {zones.map((z) => (
+                      <option key={z} value={z} />
+                    ))}
+                  </datalist>
+                }
+              >
+                <Input list="meeting-zones" value={f.timezone} onChange={(e) => set("timezone", e.target.value)} placeholder="Asia/Kolkata" />
               </Field>
             </div>
             <div className="flex flex-wrap gap-1.5 -mt-1">
               {[15, 30, 45, 60, 90, 120].map((m) => (
-                <button key={m} type="button" onClick={() => set("durationMin", m)} className={cn("h-7 px-2.5 rounded-md border text-[12.5px] font-medium transition-colors", f.durationMin === m ? "border-primary/50 bg-primary/10 text-primary" : "border-surface-border text-muted-foreground hover:text-foreground")}>
+                <button key={m} type="button" onClick={() => set("durationMin", m)} className={cn("h-7 px-2.5 rounded-md border text-sm font-medium transition-colors", f.durationMin === m ? "border-primary/50 bg-primary/10 text-primary" : "border-surface-border text-muted-foreground hover:text-foreground")}>
                   {m < 60 ? `${m} min` : m % 60 === 0 ? `${m / 60} hr` : `${m / 60} hr`}
                 </button>
               ))}
-              {!isValidTimeZone(f.timezone) && <span className="text-[12px] text-red-500 self-center ml-2">Unknown time zone — pick one from the list</span>}
             </div>
 
             {f.kind === "RECURRING" && (
@@ -418,14 +424,14 @@ export function MeetingForm({ members, meeting, viewerTz, onClose, onSaved }: Pr
 
                 {f.freq === "WEEKLY" && (
                   <div>
-                    <label className="block text-[12px] font-semibold text-foreground/80 mb-1.5">On</label>
+                    <label className="block text-xs font-semibold text-foreground/80 mb-1.5">On</label>
                     <div className="flex flex-wrap gap-1.5">
                       {WEEKDAYS.map((d) => (
-                        <button key={d} type="button" onClick={() => weekdayToggle(d)} aria-pressed={f.byWeekday.includes(d)} className={cn("h-9 w-12 rounded-lg border text-[12.5px] font-semibold transition-colors", f.byWeekday.includes(d) ? "border-primary bg-primary text-primary-foreground" : "border-surface-border bg-surface-elevated text-muted-foreground hover:text-foreground")}>
+                        <button key={d} type="button" onClick={() => weekdayToggle(d)} aria-pressed={f.byWeekday.includes(d)} className={cn("h-9 w-12 rounded-lg border text-sm font-semibold transition-colors", f.byWeekday.includes(d) ? "border-primary bg-primary text-primary-foreground" : "border-surface-border bg-surface-elevated text-muted-foreground hover:text-foreground")}>
                           {WEEKDAY_LABEL[d]}
                         </button>
                       ))}
-                      <button type="button" onClick={() => set("byWeekday", ["MO", "TU", "WE", "TH", "FR"])} className="h-8 px-2.5 rounded-lg text-[12.5px] font-medium text-primary hover:bg-primary/10 transition-colors">
+                      <button type="button" onClick={() => set("byWeekday", ["MO", "TU", "WE", "TH", "FR"])} className="h-8 px-2.5 rounded-lg text-sm font-medium text-primary hover:bg-primary/10 transition-colors">
                         Weekdays
                       </button>
                     </div>
@@ -444,9 +450,10 @@ export function MeetingForm({ members, meeting, viewerTz, onClose, onSaved }: Pr
                 )}
 
                 <div className="space-y-2">
-                  <label className="block text-[12px] font-semibold text-foreground/80">Ends</label>
+                  <label className="block text-xs font-semibold text-foreground/80">Ends</label>
                   <div className="flex flex-wrap items-center gap-3">
                     <Segmented
+                      aria-label="Ends"
                       value={f.endType}
                       onChange={(v) => set("endType", v)}
                       options={[
@@ -457,7 +464,7 @@ export function MeetingForm({ members, meeting, viewerTz, onClose, onSaved }: Pr
                     />
                     {f.endType === "ON_DATE" && <Input type="date" value={f.untilDate} min={f.date} onChange={(e) => set("untilDate", e.target.value)} className="!w-44" aria-label="End date" />}
                     {f.endType === "AFTER_COUNT" && (
-                      <span className="flex items-center gap-2 text-[13px] text-muted-foreground">
+                      <span className="flex items-center gap-2 text-sm text-muted-foreground">
                         <Input type="number" min={1} max={MAX_COUNT} value={f.count} onChange={(e) => set("count", Math.max(1, parseInt(e.target.value || "1", 10)))} className="!w-24" aria-label="Number of occurrences" /> meetings
                       </span>
                     )}
@@ -471,19 +478,19 @@ export function MeetingForm({ members, meeting, viewerTz, onClose, onSaved }: Pr
           <section className="space-y-3">
             <div className="flex items-center justify-between gap-3">
               <SectionLabel>Who’s invited</SectionLabel>
-              <span className="text-[12px] text-muted-foreground tabular-nums">{attendeeCount} invited</span>
+              <span className="text-xs text-muted-foreground tabular-nums">{attendeeCount} invited</span>
             </div>
 
             <div className="flex flex-wrap items-center gap-1.5">
-              <button type="button" onClick={() => selectGroup(null)} className="h-7 px-2.5 rounded-full border border-surface-border text-[12px] font-semibold text-muted-foreground hover:text-foreground hover:border-foreground/20 transition-colors">
+              <button type="button" onClick={() => selectGroup(null)} className="h-7 px-2.5 rounded-full border border-surface-border text-xs font-semibold text-muted-foreground hover:text-foreground hover:border-foreground/20 transition-colors">
                 Everyone
               </button>
               {Array.from(new Set(members.map((m) => m.department))).map((d) => (
-                <button key={d} type="button" onClick={() => selectGroup(d)} className="h-7 px-2.5 rounded-full border border-surface-border text-[12px] font-semibold text-muted-foreground hover:text-foreground hover:border-foreground/20 transition-colors">
+                <button key={d} type="button" onClick={() => selectGroup(d)} className="h-7 px-2.5 rounded-full border border-surface-border text-xs font-semibold text-muted-foreground hover:text-foreground hover:border-foreground/20 transition-colors">
                   + {DEPT_LABEL[d] ?? d}
                 </button>
               ))}
-              <button type="button" onClick={() => setTeam({})} className="h-7 px-2.5 rounded-full text-[12px] font-semibold text-muted-foreground hover:text-red-500 transition-colors">
+              <button type="button" onClick={() => setTeam({})} className="h-7 px-2.5 rounded-full text-xs font-semibold text-muted-foreground hover:text-red-500 transition-colors">
                 Clear
               </button>
             </div>
@@ -503,20 +510,20 @@ export function MeetingForm({ members, meeting, viewerTz, onClose, onSaved }: Pr
                       <button type="button" onClick={() => toggleMember(m.id)} aria-pressed={on} aria-label={`${on ? "Remove" : "Invite"} ${m.displayName}`} className={cn("w-5 h-5 rounded-md border flex items-center justify-center shrink-0 transition-colors", on ? "bg-primary border-primary text-primary-foreground" : "border-muted-foreground/40 hover:border-primary")}>
                         {on && <Check size={13} strokeWidth={3} />}
                       </button>
-                      <span className="w-7 h-7 rounded-full flex items-center justify-center text-white text-[11px] font-semibold shrink-0" style={{ background: m.avatarColor }}>
+                      <span className="w-7 h-7 rounded-full flex items-center justify-center text-white text-2xs font-semibold shrink-0" style={{ background: m.avatarColor, color: avatarTextColor(m.avatarColor) }}>
                         {m.displayName.charAt(0).toUpperCase()}
                       </span>
                       <div className="min-w-0 flex-1">
-                        <p className="text-[13px] font-semibold text-foreground truncate">{m.displayName}</p>
-                        <p className="text-[11.5px] text-muted-foreground truncate">{email ?? <span className="text-amber-500">No email yet</span>} · {DEPT_LABEL[m.department] ?? m.department}</p>
+                        <p className="text-sm font-semibold text-foreground truncate">{m.displayName}</p>
+                        <p className="text-xs text-muted-foreground truncate">{email ?? <span className="text-amber-500">No email yet</span>} · {DEPT_LABEL[m.department] ?? m.department}</p>
                       </div>
                       {on && (
-                        <button type="button" onClick={() => setTeam((p) => ({ ...p, [m.id]: { optional: !p[m.id].optional } }))} className={cn("h-6 px-2 rounded-full text-[11px] font-semibold border transition-colors", team[m.id].optional ? "border-sky-500/40 bg-sky-500/10 text-sky-600 dark:text-sky-400" : "border-surface-border text-muted-foreground hover:text-foreground")} title="Optional attendees aren't required to attend">
+                        <button type="button" onClick={() => setTeam((p) => ({ ...p, [m.id]: { optional: !p[m.id].optional } }))} className={cn("h-6 px-2 rounded-full text-2xs font-semibold border transition-colors", team[m.id].optional ? "border-sky-500/40 bg-sky-500/10 text-sky-600 dark:text-sky-400" : "border-surface-border text-muted-foreground hover:text-foreground")} title="Optional attendees aren't required to attend">
                           {team[m.id].optional ? "Optional" : "Required"}
                         </button>
                       )}
                       {!email && (
-                        <button type="button" onClick={() => setNeedsEmail(needsEmail === m.id ? null : m.id)} className="h-6 px-2 rounded-full text-[11px] font-semibold text-primary hover:bg-primary/10 transition-colors flex items-center gap-1">
+                        <button type="button" onClick={() => setNeedsEmail(needsEmail === m.id ? null : m.id)} className="h-6 px-2 rounded-full text-2xs font-semibold text-primary hover:bg-primary/10 transition-colors flex items-center gap-1">
                           <Mail size={11} /> Add email
                         </button>
                       )}
@@ -532,11 +539,11 @@ export function MeetingForm({ members, meeting, viewerTz, onClose, onSaved }: Pr
                   </li>
                 );
               })}
-              {visibleMembers.length === 0 && <li className="px-3 py-6 text-center text-[13px] text-muted-foreground">No team members match.</li>}
+              {visibleMembers.length === 0 && <li className="px-3 py-6 text-center text-sm text-muted-foreground">No team members match.</li>}
             </ul>
 
             <div>
-              <label className="block text-[12px] font-semibold text-foreground/80 mb-1.5">External guests</label>
+              <label className="block text-xs font-semibold text-foreground/80 mb-1.5">External guests</label>
               <div className="flex gap-2">
                 <Input type="email" value={guestDraft} onChange={(e) => setGuestDraft(e.target.value)} onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), addGuest())} placeholder="client@example.com" aria-label="Guest email" />
                 <Button type="button" onClick={addGuest}>
@@ -546,9 +553,9 @@ export function MeetingForm({ members, meeting, viewerTz, onClose, onSaved }: Pr
               {guests.length > 0 && (
                 <div className="flex flex-wrap gap-1.5 mt-2.5">
                   {guests.map((g) => (
-                    <span key={g.email} className="inline-flex items-center gap-1.5 h-7 pl-2.5 pr-1 rounded-full border border-surface-border bg-surface-base text-[12.5px]">
+                    <span key={g.email} className="inline-flex items-center gap-1.5 h-7 pl-2.5 pr-1 rounded-full border border-surface-border bg-surface-base text-sm">
                       {g.email}
-                      <button type="button" onClick={() => setGuests((p) => p.map((x) => (x.email === g.email ? { ...x, optional: !x.optional } : x)))} className={cn("h-5 px-1.5 rounded-full text-[10.5px] font-semibold", g.optional ? "bg-sky-500/10 text-sky-600 dark:text-sky-400" : "text-muted-foreground hover:text-foreground")}>
+                      <button type="button" onClick={() => setGuests((p) => p.map((x) => (x.email === g.email ? { ...x, optional: !x.optional } : x)))} className={cn("h-5 px-1.5 rounded-full text-2xs font-semibold", g.optional ? "bg-sky-500/10 text-sky-600 dark:text-sky-400" : "text-muted-foreground hover:text-foreground")}>
                         {g.optional ? "Optional" : "Required"}
                       </button>
                       <button type="button" aria-label={`Remove ${g.email}`} onClick={() => setGuests((p) => p.filter((x) => x.email !== g.email))} className="w-5 h-5 rounded-full hover:bg-red-500/10 hover:text-red-500 flex items-center justify-center text-muted-foreground">
@@ -576,8 +583,8 @@ export function MeetingForm({ members, meeting, viewerTz, onClose, onSaved }: Pr
                   <input type="checkbox" className="mt-1 accent-primary w-4 h-4" checked={f[o.k]} disabled={o.disabled} onChange={(e) => set(o.k, e.target.checked)} />
                   <span className="mt-0.5 text-muted-foreground">{o.icon}</span>
                   <span className="min-w-0">
-                    <span className="block text-[13px] font-medium text-foreground">{o.title}</span>
-                    {o.body && <span className="block text-[12px] text-muted-foreground">{o.body}</span>}
+                    <span className="block text-sm font-medium text-foreground">{o.title}</span>
+                    {o.body && <span className="block text-xs text-muted-foreground">{o.body}</span>}
                   </span>
                 </label>
               ))}
@@ -601,10 +608,10 @@ export function MeetingForm({ members, meeting, viewerTz, onClose, onSaved }: Pr
         <aside className="lg:sticky lg:top-0 self-start space-y-3">
           <div className="rounded-lg border border-surface-border bg-surface-base p-4 space-y-3.5">
             <SectionLabel>Summary</SectionLabel>
-            <p className="text-[15px] font-semibold text-foreground leading-snug break-words">{f.title.trim() || <span className="text-muted-foreground font-normal">Untitled meeting</span>}</p>
+            <p className="text-md font-semibold text-foreground leading-snug break-words">{f.title.trim() || <span className="text-muted-foreground font-normal">Untitled meeting</span>}</p>
 
             {startUtc && endUtc ? (
-              <div className="space-y-2 text-[12.5px]">
+              <div className="space-y-2 text-sm">
                 <p className="flex gap-2 text-foreground">
                   <CalendarClock size={14} className="mt-0.5 text-primary shrink-0" />
                   <span>
@@ -628,19 +635,19 @@ export function MeetingForm({ members, meeting, viewerTz, onClose, onSaved }: Pr
                 </p>
               </div>
             ) : (
-              <p className="text-[12.5px] text-muted-foreground">Pick a valid date, time and time zone.</p>
+              <p className="text-sm text-muted-foreground">Pick a valid date, time and time zone.</p>
             )}
 
             {next5.length > 1 && (
               <div className="border-t border-surface-border pt-3">
-                <p className="text-[11.5px] font-semibold text-muted-foreground mb-1.5">Next dates</p>
+                <p className="text-xs font-semibold text-muted-foreground mb-1.5">Next dates</p>
                 <ul className="space-y-1">
                   {next5.map((o) => (
-                    <li key={o} className="text-[12px] text-foreground tabular-nums">
+                    <li key={o} className="text-xs text-foreground tabular-nums">
                       {formatInZone(zonedToUtc(o, f.timezone), f.timezone, { weekday: "short", month: "short", day: "numeric" })}
                     </li>
                   ))}
-                  <li className="text-[11.5px] text-muted-foreground">…</li>
+                  <li className="text-xs text-muted-foreground">…</li>
                 </ul>
               </div>
             )}
@@ -659,7 +666,7 @@ export function MeetingForm({ members, meeting, viewerTz, onClose, onSaved }: Pr
           </div>
 
           {(inPast || selectedWithoutEmail > 0 || (showErrors && error)) && (
-            <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-[12.5px] text-amber-700 dark:text-amber-400 space-y-1.5">
+            <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-warning space-y-1.5">
               {inPast && !editing && (
                 <p className="flex gap-2">
                   <AlertTriangle size={14} className="mt-0.5 shrink-0" /> That start time is in the past.
@@ -678,7 +685,7 @@ export function MeetingForm({ members, meeting, viewerTz, onClose, onSaved }: Pr
             </div>
           )}
           {editing && f.kind === "RECURRING" && (
-            <p className="text-[11.5px] text-muted-foreground leading-relaxed">Changing the time or repeat rule resets any individually edited or cancelled occurrences.</p>
+            <p className="text-xs text-muted-foreground leading-relaxed">Changing the time or repeat rule resets any individually edited or cancelled occurrences.</p>
           )}
         </aside>
       </div>

@@ -12,6 +12,7 @@ import {
   type Workstream,
   type WorkItemStatus,
 } from "@/lib/page-tracker/constants";
+import { avatarTextColor } from "@/components/shared/avatar-text";
 
 export interface Person {
   id: string;
@@ -29,7 +30,7 @@ export interface Viewer {
 export const isLeadRole = (v: Viewer) => v.role === "ADMIN" || v.role === "MANAGER";
 
 export const inputCls = controlCls;
-export const labelCls = "block text-[12.5px] font-medium text-foreground mb-1.5";
+export const labelCls = "block text-sm font-medium text-foreground mb-1.5";
 export const btnPrimary = buttonStyles("primary", "md");
 export const btnGhost = buttonStyles("secondary", "md");
 export const btnDanger = buttonStyles("danger", "md");
@@ -57,7 +58,7 @@ export function Pill({ color, children, title }: { color: string; children: Reac
   return (
     <span
       title={title}
-      className="inline-flex items-center gap-1.5 h-5 px-1.5 rounded-md border border-surface-border bg-surface-elevated text-[11.5px] text-foreground/85 whitespace-nowrap"
+      className="inline-flex items-center gap-1.5 h-5 px-1.5 rounded-md border border-surface-border bg-surface-elevated text-xs text-foreground/85 whitespace-nowrap"
     >
       <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ background: color }} />
       {children}
@@ -119,7 +120,7 @@ export function WorkItemStatusIcon({ status, size = 14 }: { status: WorkItemStat
 /** Status as glyph + label — calm, no coloured pill. */
 export function StatusBadge({ status }: { status: WorkItemStatus }) {
   return (
-    <span className="inline-flex items-center gap-1.5 text-[12.5px] text-foreground/85 whitespace-nowrap">
+    <span className="inline-flex items-center gap-1.5 text-sm text-foreground/85 whitespace-nowrap">
       <WorkItemStatusIcon status={status} size={13} />
       {STATUS_LABEL[status]}
     </span>
@@ -127,7 +128,7 @@ export function StatusBadge({ status }: { status: WorkItemStatus }) {
 }
 export function PriorityBadge({ priority }: { priority: Priority }) {
   return (
-    <span className="inline-flex items-center gap-1.5 text-[12.5px] text-foreground/85 whitespace-nowrap" title={`Priority: ${priority.toLowerCase()}`}>
+    <span className="inline-flex items-center gap-1.5 text-sm text-foreground/85 whitespace-nowrap" title={`Priority: ${priority.toLowerCase()}`}>
       <PriorityIcon priority={priority} size={13} />
       {priority[0] + priority.slice(1).toLowerCase()}
     </span>
@@ -135,7 +136,7 @@ export function PriorityBadge({ priority }: { priority: Priority }) {
 }
 export function WorkstreamBadge({ ws }: { ws: Workstream }) {
   return (
-    <span className="inline-flex items-center gap-1.5 text-[12.5px] text-foreground/85 whitespace-nowrap">
+    <span className="inline-flex items-center gap-1.5 text-sm text-foreground/85 whitespace-nowrap">
       <span className="w-2 h-2 rounded-sm shrink-0" style={{ background: WORKSTREAM_COLOR[ws] }} />
       {WORKSTREAM_LABEL[ws]}
     </span>
@@ -146,7 +147,7 @@ export function UserDot({ user, size = 22 }: { user: Person; size?: number }) {
   return (
     <span
       className="inline-flex items-center justify-center rounded-full text-white font-semibold shrink-0"
-      style={{ width: size, height: size, background: user.avatarColor, fontSize: size * 0.45 }}
+      style={{ width: size, height: size, background: user.avatarColor, color: avatarTextColor(user.avatarColor), fontSize: size * 0.45 }}
       title={user.displayName}
     >
       {user.displayName.charAt(0).toUpperCase()}
@@ -155,11 +156,11 @@ export function UserDot({ user, size = 22 }: { user: Person; size?: number }) {
 }
 
 export function UserChip({ user, empty = "Unassigned" }: { user: Person | null | undefined; empty?: string }) {
-  if (!user) return <span className="text-[12px] text-muted-foreground italic">{empty}</span>;
+  if (!user) return <span className="text-xs text-muted-foreground italic">{empty}</span>;
   return (
     <span className="inline-flex items-center gap-1.5 min-w-0">
       <UserDot user={user} />
-      <span className="text-[12.5px] font-medium text-foreground truncate">{user.displayName}</span>
+      <span className="text-sm font-medium text-foreground truncate">{user.displayName}</span>
     </span>
   );
 }
@@ -252,7 +253,7 @@ export function SafeLink({ href, children, className }: { href: string; children
 
 export function EmptyBlock({ children }: { children: React.ReactNode }) {
   return (
-    <div className="border border-dashed border-surface-border rounded-xl py-5 px-4 text-center text-[12.5px] text-muted-foreground">
+    <div className="border border-dashed border-surface-border rounded-xl py-5 px-4 text-center text-sm text-muted-foreground">
       {children}
     </div>
   );

@@ -33,8 +33,11 @@ export function verifyEmailMessage(p: { to: string; name: string; url: string; w
     ? `Welcome to IFlow, ${p.name}. Your ${p.welcomeOrg} workspace is ready with a first project and board.`
     : `Hi ${p.name},`;
   return {
+    kind: "verify_email",
     to: p.to,
-    subject: p.welcomeOrg ? `Your ${p.welcomeOrg} workspace is ready: confirm your email` : "Confirm your email for IFlow",
+    // Fixed subject: the company name is typed by whoever signs up (with anyone's email
+    // address), so it must not become the headline of an email IFlow sends.
+    subject: p.welcomeOrg ? "Your IFlow workspace is ready: confirm your email" : "Confirm your email for IFlow",
     html: layout({
       preheader: "Confirm this is your email address.",
       heading: p.welcomeOrg ? "Confirm your email to finish setting up" : "Confirm your email",
@@ -48,6 +51,7 @@ export function verifyEmailMessage(p: { to: string; name: string; url: string; w
 
 export function resetPasswordMessage(p: { to: string; name: string; url: string }): EmailMessage {
   return {
+    kind: "reset_password",
     to: p.to,
     subject: "Reset your IFlow password",
     html: layout({
@@ -63,6 +67,7 @@ export function resetPasswordMessage(p: { to: string; name: string; url: string 
 
 export function inviteMessage(p: { to: string; inviterName: string; orgName: string; url: string }): EmailMessage {
   return {
+    kind: "invite",
     to: p.to,
     subject: `${p.inviterName} invited you to ${p.orgName} on IFlow`,
     html: layout({
@@ -79,6 +84,7 @@ export function inviteMessage(p: { to: string; inviterName: string; orgName: str
 export function salesLeadMessage(p: { to: string; name: string; email: string; company: string; teamSize?: string; message?: string }): EmailMessage {
   const lines = [`Name: ${p.name}`, `Email: ${p.email}`, `Company: ${p.company}`, `Team size: ${p.teamSize ?? "-"}`, `Message: ${p.message ?? "-"}`];
   return {
+    kind: "sales_lead",
     to: p.to,
     subject: `New IFlow sales lead: ${p.company}`,
     html: layout({ preheader: `${p.company} wants to talk.`, heading: "New sales lead", body: lines, footer: "Sent from the IFlow website contact form." }),

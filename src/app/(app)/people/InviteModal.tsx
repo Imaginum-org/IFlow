@@ -46,7 +46,7 @@ export function InviteModal({ onClose, seatsFree }: { onClose: () => void; seats
             <div className="w-10 h-10 rounded-xl bg-emerald-500/10 text-emerald-500 flex items-center justify-center shrink-0">
               <CheckCircle2 size={18} />
             </div>
-            <p className="text-[13px] text-muted-foreground leading-relaxed pt-0.5">
+            <p className="text-sm text-muted-foreground leading-relaxed pt-0.5">
               {anyEmailed
                 ? "We emailed each person their link. You can also copy a link and send it yourself. Links work for 7 days."
                 : "Copy each link and send it to the person (email isn't set up yet, or your own email isn't confirmed). Links work for 7 days."}
@@ -55,7 +55,7 @@ export function InviteModal({ onClose, seatsFree }: { onClose: () => void; seats
           {result.invited.length > 0 && (
             <ul className="rounded-xl border border-surface-border divide-y divide-surface-border">
               {result.invited.map((i) => (
-                <li key={i.email} className="flex items-center gap-3 px-3.5 py-2.5 text-[13px]">
+                <li key={i.email} className="flex items-center gap-3 px-3.5 py-2.5 text-sm">
                   {i.emailed && <Mail size={14} className="text-muted-foreground shrink-0" aria-label="Emailed" />}
                   <span className="truncate flex-1">{i.email}</span>
                   <Button
@@ -72,7 +72,7 @@ export function InviteModal({ onClose, seatsFree }: { onClose: () => void; seats
             </ul>
           )}
           {result.skipped.length > 0 && (
-            <div className="text-[12.5px] text-muted-foreground">
+            <div className="text-sm text-muted-foreground">
               Skipped:{" "}
               {result.skipped.map((s) => (
                 <span key={s.email} className="mr-2">

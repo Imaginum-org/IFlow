@@ -13,13 +13,17 @@
  *  - Every data surface has loading, empty and error states.
  */
 
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { Children, cloneElement, isValidElement, useCallback, useEffect, useId, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { AlertTriangle, Loader2, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { buttonStyles, controlCls, TONE_SOFT, type ButtonSize, type ButtonVariant, type Tone } from "./styles";
+import { useModalOverlay } from "./overlay";
 
 // Pure helpers live in ./styles (server-safe); re-exported so callers can import everything from one place.
 export { buttonStyles, controlCls, TONE_SOFT };
+export { useModalOverlay, hasOpenOverlay } from "./overlay";
+export { Popover, Menu, MenuItem, MenuSeparator, MenuLabel, useCloseOverlay, type TriggerProps } from "./menu";
 export type { ButtonSize, ButtonVariant, Tone };
 
 // ── Buttons ─────────────────────────────────────────────────────────────────
@@ -53,7 +57,7 @@ export function IconButton({
       aria-label={label}
       title={label}
       className={cn(
-        "inline-flex items-center justify-center h-8 w-8 rounded-lg text-muted-foreground hover:text-foreground hover:bg-surface-hover transition-colors focus-visible:outline-none focus-visible:shadow-ring disabled:opacity-50",
+        "inline-flex items-center justify-center h-8 w-8 rounded-lg text-muted-foreground hover:text-foreground hover:bg-surface-hover transition-colors focus-visible:outline-none focus-visible:shadow-focus disabled:opacity-50",
         className
       )}
       {...props}
@@ -100,8 +104,8 @@ export function CardHeader({
       <div className="flex items-center gap-2 min-w-0">
         {icon && <span className="text-muted-foreground shrink-0 flex items-center [&>svg]:w-[15px] [&>svg]:h-[15px]">{icon}</span>}
         <div className="min-w-0">
-          <h3 className="text-[13px] font-semibold text-foreground truncate">{title}</h3>
-          {description && <p className="text-[12px] text-muted-foreground truncate">{description}</p>}
+          <h3 className="text-sm font-semibold text-foreground truncate">{title}</h3>
+          {description && <p className="text-xs text-muted-foreground truncate">{description}</p>}
         </div>
       </div>
       {action}
@@ -111,7 +115,7 @@ export function CardHeader({
 
 export function SectionLabel({ children, className }: { children: React.ReactNode; className?: string }) {
   return (
-    <p className={cn("text-[12px] font-medium text-muted-foreground", className)}>{children}</p>
+    <p className={cn("text-xs font-medium text-muted-foreground", className)}>{children}</p>
   );
 }
 
@@ -151,8 +155,8 @@ export function Toolbar({
     <div className={cn("flex flex-wrap items-center justify-between gap-3", className)}>
       {(title || description) && (
         <div className="min-w-0">
-          {title && <h2 className="text-[15px] font-semibold text-foreground">{title}</h2>}
-          {description && <p className="text-[13px] text-muted-foreground mt-0.5">{description}</p>}
+          {title && <h2 className="text-md font-semibold text-foreground">{title}</h2>}
+          {description && <p className="text-sm text-muted-foreground mt-0.5">{description}</p>}
         </div>
       )}
       {children && <div className="flex flex-wrap items-center gap-2 ml-auto">{children}</div>}
@@ -182,15 +186,15 @@ export function StatCard({
         <SectionLabel>{label}</SectionLabel>
       </div>
       <p className="text-[26px] leading-none font-semibold tracking-[-0.02em] text-foreground mt-3 tabular-nums">{value}</p>
-      {hint && <p className="text-[12px] text-muted-foreground mt-2">{hint}</p>}
+      {hint && <p className="text-xs text-muted-foreground mt-2">{hint}</p>}
     </Card>
   );
 }
 
 const TONE_TEXT: Record<Tone, string> = {
   primary: "text-muted-foreground",
-  success: "text-emerald-600 dark:text-emerald-400",
-  warning: "text-amber-600 dark:text-amber-400",
+  success: "text-success",
+  warning: "text-warning",
   danger: "text-red-500",
   info: "text-sky-600 dark:text-sky-400",
   purple: "text-purple-600 dark:text-purple-400",
@@ -231,7 +235,7 @@ export function Badge({
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1.5 h-5 px-1.5 rounded-md text-[11.5px] font-medium whitespace-nowrap",
+        "inline-flex items-center gap-1.5 h-5 px-1.5 rounded-md text-xs font-medium whitespace-nowrap",
         TONE_SOFT[tone],
         className
       )}
@@ -244,7 +248,7 @@ export function Badge({
 
 export function Kbd({ children }: { children: React.ReactNode }) {
   return (
-    <kbd className="inline-flex items-center h-[18px] px-1.5 rounded border border-surface-border bg-surface-base text-[10.5px] font-sans font-medium text-muted-foreground">
+    <kbd className="inline-flex items-center h-[18px] px-1.5 rounded border border-surface-border bg-surface-base text-2xs font-sans font-medium text-muted-foreground">
       {children}
     </kbd>
   );
@@ -264,60 +268,124 @@ export function Textarea({ className, ...props }: React.ComponentProps<"textarea
   return <textarea className={cn(controlCls, "min-h-[84px] py-2.5 leading-relaxed resize-y", className)} {...props} />;
 }
 
+/**
+ * Label + control + hint/error. When the child is a single control (Input, Select,
+ * Textarea, PasswordInput…), Field wires it up: label[for]↔id, aria-describedby → the
+ * hint/error, aria-invalid when there is an error. Put anything else (a "Forgot password?"
+ * link) in `after`, not in children: with several children nothing can be wired up.
+ * For a custom control that isn't the only child, pass its id as `htmlFor`.
+ */
 export function Field({
   label,
   hint,
   error,
   children,
   className,
+  after,
+  htmlFor,
 }: {
   label: string;
   hint?: string;
   error?: string;
   children: React.ReactNode;
   className?: string;
+  /** Extra content under the control and its message (links, helper actions). */
+  after?: React.ReactNode;
+  /** The control's id, when children aren't a single control Field can wire up itself. */
+  htmlFor?: string;
 }) {
+  const autoId = useId();
+  const msgId = `${autoId}-msg`;
+  const only = Children.count(children) === 1 && isValidElement(children) ? (children as React.ReactElement<Record<string, unknown>>) : null;
+  const controlId = only ? ((only.props.id as string | undefined) ?? `${autoId}-control`) : htmlFor;
+  const message = error || hint;
+
+  const control = only
+    ? cloneElement(only, {
+        id: controlId,
+        "aria-describedby": [only.props["aria-describedby"], message ? msgId : null].filter(Boolean).join(" ") || undefined,
+        "aria-invalid": error ? true : only.props["aria-invalid"],
+      })
+    : children;
+
   return (
     <div className={className}>
-      <label className="block text-[12.5px] font-medium text-foreground mb-1.5">{label}</label>
-      {children}
+      <label htmlFor={controlId} className="block text-sm font-medium text-foreground mb-1.5">
+        {label}
+      </label>
+      {control}
       {error ? (
-        <p className="text-[12px] text-red-500 mt-1.5">{error}</p>
+        <p id={msgId} className="text-xs text-danger mt-1.5">
+          {error}
+        </p>
       ) : hint ? (
-        <p className="text-[12px] text-muted-foreground mt-1.5">{hint}</p>
+        <p id={msgId} className="text-xs text-muted-foreground mt-1.5">
+          {hint}
+        </p>
       ) : null}
+      {after}
     </div>
   );
 }
 
+/**
+ * Single-choice toggle (a radio group, not tabs: it switches a view or value in place).
+ * Arrow keys move and select; only the selected option is in the Tab order.
+ */
 export function Segmented<T extends string>({
   value,
   onChange,
   options,
   className,
+  "aria-label": ariaLabel,
 }: {
   value: T;
   onChange: (v: T) => void;
   options: { value: T; label: React.ReactNode }[];
   className?: string;
+  "aria-label"?: string;
 }) {
+  const groupRef = useRef<HTMLDivElement>(null);
+  const selectedIndex = Math.max(0, options.findIndex((o) => o.value === value));
+
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    const delta = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
+    let next: number | null = delta ? (selectedIndex + delta + options.length) % options.length : null;
+    if (e.key === "Home") next = 0;
+    if (e.key === "End") next = options.length - 1;
+    if (next === null) return;
+    e.preventDefault();
+    onChange(options[next].value);
+    groupRef.current?.querySelectorAll<HTMLButtonElement>('[role="radio"]')[next]?.focus();
+  };
+
   return (
-    <div className={cn("inline-flex p-0.5 rounded-lg bg-foreground/[0.05] border border-surface-border", className)} role="tablist">
-      {options.map((o) => (
-        <button
-          key={o.value}
-          type="button"
-          role="tab"
-          aria-selected={value === o.value}
-          onClick={() => onChange(o.value)}
-          className={cn(
-            "h-7 px-2.5 rounded-md text-[12.5px] font-medium transition-colors",
-            value === o.value ? "bg-surface-elevated text-foreground shadow-sm ring-1 ring-surface-border" : "text-muted-foreground hover:text-foreground"
-          )}
-        >
-          {o.label}
-        </button>
-      ))}
+    <div
+      ref={groupRef}
+      role="radiogroup"
+      aria-label={ariaLabel}
+      onKeyDown={onKeyDown}
+      className={cn("inline-flex p-0.5 rounded-lg bg-foreground/[0.05] border border-surface-border", className)}
+    >
+      {options.map((o, i) => {
+        const selected = i === selectedIndex;
+        return (
+          <button
+            key={o.value}
+            type="button"
+            role="radio"
+            aria-checked={selected}
+            tabIndex={selected ? 0 : -1}
+            onClick={() => onChange(o.value)}
+            className={cn(
+              "h-7 px-2.5 rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:shadow-focus",
+              selected ? "bg-surface-elevated text-foreground shadow-sm ring-1 ring-surface-border" : "text-muted-foreground hover:text-foreground"
+            )}
+          >
+            {o.label}
+          </button>
+        );
+      })}
     </div>
   );
 }
@@ -363,10 +431,10 @@ export function EmptyState({
       )}
     >
       {icon && (
-        <div className="text-muted-foreground/70 mb-3 [&>svg]:w-6 [&>svg]:h-6">{icon}</div>
+        <div className="text-tertiary mb-3 [&>svg]:w-6 [&>svg]:h-6">{icon}</div>
       )}
-      <h3 className="text-[14px] font-semibold text-foreground">{title}</h3>
-      {description && <p className="text-[13px] text-muted-foreground mt-1 max-w-sm leading-relaxed">{description}</p>}
+      <h3 className="text-base font-semibold text-foreground">{title}</h3>
+      {description && <p className="text-sm text-muted-foreground mt-1 max-w-sm leading-relaxed">{description}</p>}
       {action && <div className="mt-4">{action}</div>}
     </div>
   );
@@ -384,8 +452,8 @@ export function ErrorState({
   return (
     <div className="flex flex-col items-center justify-center text-center rounded-xl border border-red-500/20 bg-red-500/[0.04] px-6 py-12">
       <AlertTriangle size={22} className="text-red-500 mb-3" />
-      <h3 className="text-[14px] font-semibold text-foreground">{title}</h3>
-      {description && <p className="text-[13px] text-muted-foreground mt-1.5 max-w-sm">{description}</p>}
+      <h3 className="text-base font-semibold text-foreground">{title}</h3>
+      {description && <p className="text-sm text-muted-foreground mt-1.5 max-w-sm">{description}</p>}
       {action && <div className="mt-5">{action}</div>}
     </div>
   );
@@ -397,60 +465,41 @@ export function Spinner({ size = 16, className }: { size?: number; className?: s
 
 // ── Dialog ──────────────────────────────────────────────────────────────────
 
-export function Dialog({
-  title,
-  description,
-  onClose,
-  children,
-  footer,
-  size = "md",
-}: {
+interface DialogProps {
   title: string;
   description?: string;
   onClose: () => void;
   children: React.ReactNode;
   footer?: React.ReactNode;
   size?: "sm" | "md" | "lg" | "xl";
-}) {
-  const titleId = useId();
-  const ref = useRef<HTMLDivElement>(null);
+}
 
-  // Callers usually pass an inline `onClose`, which is a new function on every render.
-  // Keep the latest one in a ref so the effect below runs ONCE per open — re-running it
-  // on each render stole focus from the field being typed in and scrolled the dialog to the top.
+/**
+ * Modal dialog, portalled to <body>: a dialog opened from inside a transformed or
+ * clipped container (the mobile nav drawer, an animated card, a backdrop-blurred bar)
+ * would otherwise be positioned and clipped by that container.
+ */
+export function Dialog(props: DialogProps) {
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+  return mounted ? createPortal(<DialogPanel {...props} />, document.body) : null;
+}
+
+function DialogPanel({ title, description, onClose, children, footer, size = "md" }: DialogProps) {
+  const titleId = useId();
+  const descId = useId();
+  const ref = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
   useEffect(() => {
     onCloseRef.current = onClose;
   });
-
-  useEffect(() => {
-    const prev = document.activeElement as HTMLElement | null;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      // Let an open native picker / menu inside the dialog handle Escape first.
-      if (e.defaultPrevented) return;
-      onCloseRef.current();
-    };
-    document.addEventListener("keydown", onKey);
-    // Initial focus for screen readers / keyboard users, without jumping the scroll position,
-    // and never over a field that already took focus (e.g. an autoFocus input).
-    if (ref.current && !ref.current.contains(document.activeElement)) {
-      ref.current.focus({ preventScroll: true });
-    }
-    // Background page must not scroll behind the dialog (also stops iOS "scroll chaining").
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.removeEventListener("keydown", onKey);
-      document.body.style.overflow = prevOverflow;
-      prev?.focus?.({ preventScroll: true });
-    };
-  }, []);
+  // Escape (top-most overlay only), focus trap, scroll lock and focus return.
+  useModalOverlay(ref, onClose);
 
   const width = { sm: "sm:max-w-sm", md: "sm:max-w-lg", lg: "sm:max-w-2xl", xl: "sm:max-w-4xl" }[size];
   return (
     <div
-      className="fixed inset-0 z-[60] bg-black/45 flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in"
+      className="fixed inset-0 z-modal bg-black/45 flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in"
       onMouseDown={(e) => e.target === e.currentTarget && onCloseRef.current()}
     >
       <div
@@ -459,6 +508,7 @@ export function Dialog({
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
+        aria-describedby={description ? descId : undefined}
         className={cn(
           "bg-surface-elevated w-full max-h-[92vh] flex flex-col rounded-t-xl sm:rounded-xl shadow-2xl border border-surface-border overflow-hidden outline-none animate-in zoom-in-95 slide-in-from-bottom-4 sm:slide-in-from-bottom-0 duration-200",
           width
@@ -466,10 +516,14 @@ export function Dialog({
       >
         <div className="px-5 py-4 border-b border-surface-border flex items-start justify-between gap-4 shrink-0">
           <div className="min-w-0">
-            <h2 id={titleId} className="text-[14px] font-semibold text-foreground">
+            <h2 id={titleId} className="text-base font-semibold text-foreground">
               {title}
             </h2>
-            {description && <p className="text-[12.5px] text-muted-foreground mt-0.5">{description}</p>}
+            {description && (
+              <p id={descId} className="text-sm text-muted-foreground mt-0.5">
+                {description}
+              </p>
+            )}
           </div>
           <IconButton label="Close" onClick={onClose} className="-mr-1.5 -mt-1">
             <X size={16} />
@@ -478,6 +532,57 @@ export function Dialog({
         <div className="p-5 overflow-y-auto custom-scrollbar">{children}</div>
         {footer && <div className="px-5 py-3 border-t border-surface-border flex justify-end gap-2 shrink-0">{footer}</div>}
       </div>
+    </div>
+  );
+}
+
+// ── Sheet (right-hand side panel; full screen on phones) ───────────────────
+
+/**
+ * Modal side panel. Same behaviour as Dialog: Escape closes only the top-most
+ * overlay, focus is trapped and returned, page scroll is locked, backdrop closes.
+ */
+export function Sheet({
+  label,
+  onClose,
+  children,
+  width = "min(880px,100vw)",
+  className,
+}: {
+  /** Accessible name of the panel, e.g. "Issue: Fix login". */
+  label: string;
+  onClose: () => void;
+  children: React.ReactNode;
+  /** CSS width from the sm breakpoint up (phones are always full width). */
+  width?: string;
+  className?: string;
+}) {
+  const ref = useRef<HTMLElement>(null);
+  const onCloseRef = useRef(onClose);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  });
+  useModalOverlay(ref, onClose);
+
+  return (
+    <div
+      className="fixed inset-0 z-overlay flex justify-end bg-black/35 animate-in fade-in duration-150"
+      onMouseDown={(e) => e.target === e.currentTarget && onCloseRef.current()}
+    >
+      <aside
+        ref={ref}
+        tabIndex={-1}
+        role="dialog"
+        aria-modal="true"
+        aria-label={label}
+        style={{ ["--sheet-w" as string]: width }}
+        className={cn(
+          "w-full sm:w-[var(--sheet-w)] h-[100dvh] flex flex-col overflow-hidden outline-none shadow-2xl sm:border-l border-surface-border animate-in slide-in-from-right-4 duration-200",
+          className
+        )}
+      >
+        {children}
+      </aside>
     </div>
   );
 }

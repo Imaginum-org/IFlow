@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { log } from "@/lib/log";
 
 export interface ExtraAssigneeUser {
   id: string;
@@ -30,7 +31,7 @@ export async function getExtraAssigneesMap(
     }
     return map;
   } catch (error) {
-    console.error("getExtraAssigneesMap fallback (non-blocking):", error);
+    log.error("ticket.extra_assignees_load_failed", { error, ticketCount: ticketIds.length });
     return empty;
   }
 }

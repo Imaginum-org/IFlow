@@ -54,7 +54,7 @@ import {
 } from "@/server/actions/tracker-workitem.actions";
 import { approveSubmission, requestChanges } from "@/server/actions/tracker-review.actions";
 import { getWorkItemDetail, type WorkItemDetail } from "@/server/actions/tracker-read.actions";
-import { Button, Textarea } from "@/components/ui";
+import { Button, Sheet, Textarea } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import {
   PriorityBadge,
@@ -146,10 +146,10 @@ export function WorkItemDrawer({
   }, [load, onChanged]);
 
   return (
-    <Sheet onClose={onClose}>
+    <Sheet label="Work item" onClose={onClose} width="min(1040px,100vw)" className="bg-background">
       {error ? (
         <div className="flex-1 flex flex-col items-center justify-center gap-3 p-8 text-center">
-          <p className="text-[13px] text-red-600 dark:text-red-400">{error}</p>
+          <p className="text-sm text-danger">{error}</p>
           <Button onClick={onClose}>Close</Button>
         </div>
       ) : !data ? (
@@ -160,36 +160,6 @@ export function WorkItemDrawer({
         <WorkItemView data={data} viewer={viewer} members={members} devItems={devItems} onClose={onClose} reload={reload} refetch={load} />
       )}
     </Sheet>
-  );
-}
-
-/** Right-hand sheet; full screen on phones. Locks page scroll, closes on Esc / backdrop. */
-function Sheet({ onClose, children }: { onClose: () => void; children: React.ReactNode }) {
-  const closeRef = useRef(onClose);
-  useEffect(() => {
-    closeRef.current = onClose;
-  });
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && !e.defaultPrevented && closeRef.current();
-    document.addEventListener("keydown", onKey);
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.removeEventListener("keydown", onKey);
-      document.body.style.overflow = prev;
-    };
-  }, []);
-  return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-black/35 animate-in fade-in duration-150" onMouseDown={(e) => e.target === e.currentTarget && closeRef.current()}>
-      <aside
-        role="dialog"
-        aria-modal="true"
-        aria-label="Work item"
-        className="w-full sm:w-[min(1040px,100vw)] h-[100dvh] bg-background sm:border-l border-surface-border shadow-2xl flex flex-col animate-in slide-in-from-right-4 duration-200"
-      >
-        {children}
-      </aside>
-    </div>
   );
 }
 
@@ -348,7 +318,7 @@ export function WorkItemView({
     <>
       {/* Top bar */}
       <div className="h-12 shrink-0 px-4 sm:px-5 flex items-center justify-between gap-3 border-b border-surface-border pt-[env(safe-area-inset-top)] box-content">
-        <nav className="flex items-center gap-1.5 text-[12.5px] text-muted-foreground min-w-0" aria-label="Breadcrumb">
+        <nav className="flex items-center gap-1.5 text-sm text-muted-foreground min-w-0" aria-label="Breadcrumb">
           <Link href={`/page-tracker/${item.page.id}`} className="truncate hover:text-foreground transition-colors">
             {item.page.name}
           </Link>
@@ -371,7 +341,7 @@ export function WorkItemView({
             {/* Title + stepper */}
             <h1
               className={cn(
-                "text-[22px] font-semibold tracking-[-0.02em] leading-snug text-foreground",
+                "text-3xl font-semibold tracking-[-0.02em] leading-snug text-foreground",
                 (status === "DONE" || status === "CANCELLED") && "text-muted-foreground"
               )}
             >
@@ -465,12 +435,12 @@ export function WorkItemView({
                     aria-selected={tab === t.id}
                     onClick={() => setTab(t.id)}
                     className={cn(
-                      "h-10 -mb-px flex items-center gap-1.5 border-b-[1.5px] text-[13px] whitespace-nowrap transition-colors",
+                      "h-10 -mb-px flex items-center gap-1.5 border-b-[1.5px] text-sm whitespace-nowrap transition-colors",
                       tab === t.id ? "border-foreground text-foreground font-medium" : "border-transparent text-muted-foreground hover:text-foreground"
                     )}
                   >
                     {t.label}
-                    {!!t.count && <span className="text-[11.5px] text-muted-foreground tabular-nums">{t.count}</span>}
+                    {!!t.count && <span className="text-xs text-muted-foreground tabular-nums">{t.count}</span>}
                   </button>
                 ))}
             </div>
@@ -488,7 +458,7 @@ export function WorkItemView({
                   <EvidenceSection form={form} set={set} saved={savedEvidence} canEdit={canEdit} workstream={workstream} />
                   {workstream === "TESTING" && (
                     <section>
-                      <h3 className="text-[13px] font-semibold text-foreground mb-3">Test cases</h3>
+                      <h3 className="text-sm font-semibold text-foreground mb-3">Test cases</h3>
                       <TestCasesPanel
                         workItemId={item.id}
                         pageId={item.page.id}
@@ -502,7 +472,7 @@ export function WorkItemView({
                         onChanged={reload}
                       />
                       {canEdit && status !== "IN_PROGRESS" && item.testCases.length > 0 && (
-                        <p className="text-[12px] text-muted-foreground mt-3">Start the work to record results.</p>
+                        <p className="text-xs text-muted-foreground mt-3">Start the work to record results.</p>
                       )}
                     </section>
                   )}
@@ -543,7 +513,7 @@ export function WorkItemView({
           {/* Unsaved-changes bar */}
           {canEdit && dirty && (
             <div className="sticky bottom-0 border-t border-surface-border bg-background/95 supports-[backdrop-filter]:bg-background/80 backdrop-blur px-5 sm:px-8 py-3 flex items-center justify-between gap-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
-              <span className="text-[12.5px] text-muted-foreground">You have unsaved changes</span>
+              <span className="text-sm text-muted-foreground">You have unsaved changes</span>
               <div className="flex gap-2">
                 <Button onClick={discard} disabled={busy}>
                   Discard
@@ -572,30 +542,42 @@ export function WorkItemView({
               <PriorityBadge priority={item.priority as never} />
             </Prop>
             <Prop label="Due">
-              <span className={cn("text-[12.5px] tabular-nums", overdue ? "text-red-600 dark:text-red-400 font-medium" : "text-foreground/85")}>
+              <span className={cn("text-sm tabular-nums", overdue ? "text-danger font-medium" : "text-foreground/85")}>
                 {item.dueDate ? fmtDate(item.dueDate) : "—"}
                 {overdue && " · overdue"}
               </span>
             </Prop>
             <Prop label="Completion">
-              <span className="text-[12.5px] text-foreground/85" title={item.exclusionReason ?? undefined}>
+              <span className="text-sm text-foreground/85" title={item.exclusionReason ?? undefined}>
                 {item.isRequired ? "Required" : "Optional"}
                 {item.archivedAt && " · archived"}
               </span>
             </Prop>
+            {/* The server decides where a linked ticket opens (its board, or My
+                Tasks for an assignee without board access). No href means the
+                viewer may not open it, and its board and column are withheld. */}
             {item.ticket && (
               <Prop label="Board">
-                <Link href={`/board/${item.ticket.boardId}?ticket=${item.ticket.id}`} className="inline-flex items-center gap-1.5 text-[12.5px] text-foreground/85 hover:underline underline-offset-2 min-w-0">
-                  <Kanban size={13} className="shrink-0 text-muted-foreground" />
-                  <span className="truncate">
-                    {item.ticket.board.name} · {item.ticket.column.name}
+                {item.ticket.href ? (
+                  <Link href={item.ticket.href} className="inline-flex items-center gap-1.5 text-sm text-foreground/85 hover:underline underline-offset-2 min-w-0">
+                    <Kanban size={13} className="shrink-0 text-muted-foreground" />
+                    <span className="truncate">
+                      {item.ticket.board && item.ticket.column
+                        ? `${item.ticket.board.name} · ${item.ticket.column.name}`
+                        : "Open linked ticket"}
+                    </span>
+                  </Link>
+                ) : (
+                  <span className="inline-flex items-center gap-1.5 text-sm text-muted-foreground min-w-0" title="This item is linked to a ticket you can't open.">
+                    <Lock size={13} className="shrink-0" />
+                    <span className="truncate">Linked ticket (no access)</span>
                   </span>
-                </Link>
+                )}
               </Prop>
             )}
             {openBugs.length > 0 && (
               <Prop label="Bugs">
-                <button type="button" onClick={() => setTab("bugs")} className="text-[12.5px] text-orange-600 dark:text-orange-400 hover:underline underline-offset-2">
+                <button type="button" onClick={() => setTab("bugs")} className="text-sm text-warning hover:underline underline-offset-2">
                   {openBugs.length} open
                 </button>
               </Prop>
@@ -606,13 +588,13 @@ export function WorkItemView({
                 <button
                   type="button"
                   onClick={() => setManageOpen((o) => !o)}
-                  className="w-full flex items-center justify-between text-[12.5px] font-medium text-foreground"
+                  className="w-full flex items-center justify-between text-sm font-medium text-foreground"
                   aria-expanded={manageOpen}
                 >
                   Manage
                   <ChevronDown size={14} className={cn("text-muted-foreground transition-transform", manageOpen && "rotate-180")} />
                 </button>
-                <p className="text-[11.5px] text-muted-foreground mt-1">Reassign, change reviewer, required/optional, cancel.</p>
+                <p className="text-xs text-muted-foreground mt-1">Reassign, change reviewer, required/optional, cancel.</p>
                 {manageOpen && (
                   <div className="mt-4 space-y-5">
                     {lead && <LeadControls item={item} members={members} onChanged={reload} />}
@@ -633,7 +615,7 @@ export function WorkItemView({
 function Prop({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="grid grid-cols-[84px_minmax(0,1fr)] items-center gap-2 min-h-6">
-      <span className="text-[12px] text-muted-foreground">{label}</span>
+      <span className="text-xs text-muted-foreground">{label}</span>
       <div className="min-w-0">{children}</div>
     </div>
   );
@@ -642,7 +624,7 @@ function Prop({ label, children }: { label: string; children: React.ReactNode })
 /** Not started → In progress → (In review) → Done, with the current step and its state highlighted. */
 function Stepper({ status, requiresReview }: { status: WorkItemStatus; requiresReview: boolean }) {
   if (status === "CANCELLED") {
-    return <p className="mt-3 text-[12.5px] text-muted-foreground">This item was cancelled.</p>;
+    return <p className="mt-3 text-sm text-muted-foreground">This item was cancelled.</p>;
   }
   const steps = requiresReview ? ["Not started", "In progress", "In review", "Done"] : ["Not started", "In progress", "Done"];
   const at =
@@ -658,16 +640,16 @@ function Stepper({ status, requiresReview }: { status: WorkItemStatus; requiresR
             {i > 0 && <span className={cn("w-6 h-px", done || current ? "bg-foreground/40" : "bg-surface-border")} />}
             <span
               className={cn(
-                "inline-flex items-center gap-1.5 h-6 px-2 rounded-full text-[12px] border",
+                "inline-flex items-center gap-1.5 h-6 px-2 rounded-full text-xs border",
                 current
                   ? note === "Blocked"
-                    ? "border-red-500/40 text-red-600 dark:text-red-400 bg-red-500/[0.06]"
+                    ? "border-red-500/40 text-danger bg-red-500/[0.06]"
                     : note
-                      ? "border-amber-500/40 text-amber-600 dark:text-amber-400 bg-amber-500/[0.06]"
+                      ? "border-amber-500/40 text-warning bg-amber-500/[0.06]"
                       : "border-foreground/25 text-foreground bg-surface-hover font-medium"
                   : done
                     ? "border-transparent text-foreground/70"
-                    : "border-transparent text-muted-foreground/70"
+                    : "border-transparent text-tertiary"
               )}
             >
               {done && <CheckCircle2 size={12} className="text-emerald-500" />}
@@ -708,8 +690,8 @@ function Banner({
     <div className={cn("rounded-xl border p-4", toneCls)}>
       <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
-          <p className="text-[13.5px] font-semibold text-foreground">{title}</p>
-          {body && <div className="text-[13px] text-muted-foreground mt-1 leading-relaxed">{body}</div>}
+          <p className="text-base font-semibold text-foreground">{title}</p>
+          {body && <div className="text-sm text-muted-foreground mt-1 leading-relaxed">{body}</div>}
         </div>
         {action && <div className="flex flex-wrap gap-2 shrink-0 [&>button]:flex-1 sm:[&>button]:flex-none">{action}</div>}
       </div>
@@ -741,7 +723,7 @@ function OwnerStep(p: {
   nextNumber: number;
   onSubmit: () => void;
 }) {
-  const saveFirst = p.dirty ? <p className="text-[12px] text-amber-600 dark:text-amber-400 mt-2">Save your changes first.</p> : null;
+  const saveFirst = p.dirty ? <p className="text-xs text-warning mt-2">Save your changes first.</p> : null;
 
   if (p.status === "NOT_STARTED")
     return (
@@ -832,13 +814,13 @@ function OwnerStep(p: {
         )}
         {p.submitOpen && (
           <div className="space-y-3">
-            {p.nextNumber > 1 && <p className="text-[12.5px] text-muted-foreground">This becomes submission #{p.nextNumber}. Earlier submissions stay in the history.</p>}
+            {p.nextNumber > 1 && <p className="text-sm text-muted-foreground">This becomes submission #{p.nextNumber}. Earlier submissions stay in the history.</p>}
             <div>
               <label className={labelCls}>What did you complete?</label>
               <ImageTextarea autoFocus value={p.summary} maxLength={3000} onValueChange={p.setSummary} placeholder="A short summary for your reviewer — paste screenshots too" />
             </div>
             {(p.problems.length > 0 || p.dirty) && (
-              <ul className="text-[12.5px] text-amber-700 dark:text-amber-400 space-y-1">
+              <ul className="text-sm text-warning space-y-1">
                 {p.dirty && <li>• Save your changes first — the submission uses saved evidence.</li>}
                 {p.problems.map((x, i) => (
                   <li key={i}>• {x}</li>
@@ -846,13 +828,13 @@ function OwnerStep(p: {
               </ul>
             )}
             {p.submitErrors.length > 0 && (
-              <ul className="text-[12.5px] text-red-600 dark:text-red-400 space-y-1">
+              <ul className="text-sm text-danger space-y-1">
                 {p.submitErrors.map((x, i) => (
                   <li key={i}>• {x}</li>
                 ))}
               </ul>
             )}
-            {!p.hasReviewer && p.requiresReview && <p className="text-[12.5px] text-red-600 dark:text-red-400">No reviewer is assigned — ask a lead to set one.</p>}
+            {!p.hasReviewer && p.requiresReview && <p className="text-sm text-danger">No reviewer is assigned — ask a lead to set one.</p>}
             <div className="flex justify-end gap-2">
               <Button variant="ghost" onClick={() => p.setSubmitOpen(false)}>
                 Cancel
@@ -897,7 +879,7 @@ function ObserverStep({
           ? `Waiting for ${item.assignee.displayName} to address the requested changes.`
           : `${item.assignee.displayName} owns this item${status === "IN_PROGRESS" ? " and is working on it" : ""}.`;
   return (
-    <div className="flex items-start gap-2.5 rounded-xl border border-surface-border px-4 py-3 text-[13px] text-muted-foreground">
+    <div className="flex items-start gap-2.5 rounded-xl border border-surface-border px-4 py-3 text-sm text-muted-foreground">
       <Lock size={14} className="mt-0.5 shrink-0" />
       <span>
         {waiting} Only <span className="text-foreground font-medium">{item.assignee.displayName}</span> can update it.
@@ -928,18 +910,18 @@ function ReviewBox(p: {
       body={`From ${p.submission.submittedBy.displayName} · ${fmtDateTime(p.submission.submittedAt)}. You can approve or request changes; you can't edit their work.`}
     >
       <div className="space-y-4">
-        <RichText text={p.submission.summary} className="text-[13.5px] text-foreground/90 leading-relaxed" />
+        <RichText text={p.submission.summary} className="text-base text-foreground/90 leading-relaxed" />
         {ev.length > 0 && (
           <div className="flex flex-wrap gap-2">
             {ev.map((e, i) => (
-              <SafeLink key={i} href={e.url} className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-md border border-surface-border bg-surface-elevated text-[12.5px] text-foreground hover:border-foreground/20">
+              <SafeLink key={i} href={e.url} className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-md border border-surface-border bg-surface-elevated text-sm text-foreground hover:border-foreground/20">
                 <ExternalLink size={12} /> {e.label || EVIDENCE_LABEL[e.type]}
               </SafeLink>
             ))}
           </div>
         )}
         {p.workstream === "TESTING" && p.failingMandatory.length > 0 && (
-          <div className="rounded-lg border border-red-500/30 bg-red-500/[0.04] p-3 text-[12.5px] text-red-600 dark:text-red-400 space-y-2">
+          <div className="rounded-lg border border-red-500/30 bg-red-500/[0.04] p-3 text-sm text-danger space-y-2">
             <p className="font-medium">Mandatory test cases haven't passed:</p>
             <ul className="space-y-0.5">
               {p.failingMandatory.map((t) => (
@@ -975,8 +957,8 @@ function ReviewBox(p: {
 function ReadBlock({ label, children, empty }: { label: string; children?: React.ReactNode; empty: string }) {
   return (
     <section>
-      <h3 className="text-[12.5px] font-medium text-muted-foreground mb-2">{label}</h3>
-      {children ? <RichText text={typeof children === "string" ? children : String(children)} className="text-[14px] text-foreground/90 leading-relaxed" /> : <p className="text-[13px] text-muted-foreground/70">{empty}</p>}
+      <h3 className="text-sm font-medium text-muted-foreground mb-2">{label}</h3>
+      {children ? <RichText text={typeof children === "string" ? children : String(children)} className="text-base text-foreground/90 leading-relaxed" /> : <p className="text-sm text-tertiary">{empty}</p>}
     </section>
   );
 }
@@ -1004,14 +986,14 @@ function DetailsRead({ item, canEdit, onEdit }: { item: WorkItemDetail["item"]; 
         </ReadBlock>
       )}
       <section>
-        <h3 className="text-[12.5px] font-medium text-muted-foreground mb-2">References</h3>
+        <h3 className="text-sm font-medium text-muted-foreground mb-2">References</h3>
         {links.length === 0 ? (
-          <p className="text-[13px] text-muted-foreground/70">No links.</p>
+          <p className="text-sm text-tertiary">No links.</p>
         ) : (
           <ul className="space-y-1.5">
             {links.map((l, i) => (
               <li key={i}>
-                <SafeLink href={l.url} className="inline-flex items-center gap-1.5 text-[13.5px] text-foreground hover:underline underline-offset-2 break-all">
+                <SafeLink href={l.url} className="inline-flex items-center gap-1.5 text-base text-foreground hover:underline underline-offset-2 break-all">
                   <ExternalLink size={13} className="text-muted-foreground shrink-0" /> {l.label || l.url}
                 </SafeLink>
               </li>
@@ -1090,8 +1072,8 @@ function EvidenceSection({
   const required = REQUIRED_EVIDENCE[workstream];
   return (
     <section>
-      <h3 className="text-[13px] font-semibold text-foreground">Evidence</h3>
-      <p className="text-[12.5px] text-muted-foreground mt-1 mb-4">
+      <h3 className="text-sm font-semibold text-foreground">Evidence</h3>
+      <p className="text-sm text-muted-foreground mt-1 mb-4">
         {required.length > 0
           ? `Needed to submit: at least one ${required.map((t) => EVIDENCE_LABEL[t].toLowerCase()).join(" or ")} link.`
           : "Test results are the main proof here; add recordings or reports if they help."}
@@ -1123,13 +1105,13 @@ function EvidenceSection({
           </Button>
         </div>
       ) : saved.length === 0 ? (
-        <p className="text-[13px] text-muted-foreground/70">No evidence attached yet.</p>
+        <p className="text-sm text-tertiary">No evidence attached yet.</p>
       ) : (
         <ul className="rounded-xl border border-surface-border divide-y divide-surface-border">
           {saved.map((e, i) => (
             <li key={i} className="flex items-center gap-3 px-4 h-11">
-              <span className="w-24 shrink-0 text-[12px] text-muted-foreground">{EVIDENCE_LABEL[e.type]}</span>
-              <SafeLink href={e.url} className="text-[13px] text-foreground hover:underline underline-offset-2 truncate">
+              <span className="w-24 shrink-0 text-xs text-muted-foreground">{EVIDENCE_LABEL[e.type]}</span>
+              <SafeLink href={e.url} className="text-sm text-foreground hover:underline underline-offset-2 truncate">
                 {e.label || e.url}
               </SafeLink>
             </li>
@@ -1141,54 +1123,54 @@ function EvidenceSection({
 }
 
 function Submissions({ item }: { item: WorkItemDetail["item"] }) {
-  if (item.submissions.length === 0) return <p className="text-[13px] text-muted-foreground">Nothing submitted yet. Each submission is kept here as a permanent version.</p>;
+  if (item.submissions.length === 0) return <p className="text-sm text-muted-foreground">Nothing submitted yet. Each submission is kept here as a permanent version.</p>;
   return (
     <ol className="relative space-y-5">
       {item.submissions.map((s, idx) => {
         const ev = asArray<EvidenceEntry>(s.evidence);
         const tr = (Array.isArray(s.testResults) ? s.testResults : []) as unknown as TestCaseLike[];
         const current = s.id === item.currentSubmissionId;
-        const decision = s.status === "APPROVED" ? { label: "Approved", cls: "text-emerald-600 dark:text-emerald-400" } : s.status === "CHANGES_REQUESTED" ? { label: "Changes requested", cls: "text-amber-600 dark:text-amber-400" } : { label: "Awaiting review", cls: "text-primary" };
+        const decision = s.status === "APPROVED" ? { label: "Approved", cls: "text-success" } : s.status === "CHANGES_REQUESTED" ? { label: "Changes requested", cls: "text-warning" } : { label: "Awaiting review", cls: "text-primary" };
         return (
           <li key={s.id} className="relative pl-7">
             {idx < item.submissions.length - 1 && <span className="absolute left-[9px] top-6 -bottom-5 w-px bg-surface-border" aria-hidden="true" />}
-            <span className={cn("absolute left-0 top-0.5 w-[19px] h-[19px] rounded-full flex items-center justify-center text-[10px] font-semibold tabular-nums ring-1", current ? "bg-foreground text-background ring-foreground" : "bg-surface-elevated text-muted-foreground ring-surface-border")}>
+            <span className={cn("absolute left-0 top-0.5 w-[19px] h-[19px] rounded-full flex items-center justify-center text-2xs font-semibold tabular-nums ring-1", current ? "bg-foreground text-background ring-foreground" : "bg-surface-elevated text-muted-foreground ring-surface-border")}>
               {s.submissionNumber}
             </span>
             <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-              <p className="text-[13.5px] font-medium text-foreground">Submission #{s.submissionNumber}</p>
-              <span className={cn("text-[12.5px]", decision.cls)}>{decision.label}</span>
-              <span className="text-[12px] text-muted-foreground">
+              <p className="text-base font-medium text-foreground">Submission #{s.submissionNumber}</p>
+              <span className={cn("text-sm", decision.cls)}>{decision.label}</span>
+              <span className="text-xs text-muted-foreground">
                 · {s.submittedBy.displayName} · {fmtDateTime(s.submittedAt)}
               </span>
             </div>
-            <RichText text={s.summary} className="text-[13.5px] text-foreground/90 mt-2 leading-relaxed" />
+            <RichText text={s.summary} className="text-base text-foreground/90 mt-2 leading-relaxed" />
             {ev.length > 0 && (
               <div className="flex flex-wrap gap-2 mt-2.5">
                 {ev.map((e, i) => (
-                  <SafeLink key={i} href={e.url} className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-md border border-surface-border text-[12.5px] text-foreground hover:border-foreground/20">
+                  <SafeLink key={i} href={e.url} className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-md border border-surface-border text-sm text-foreground hover:border-foreground/20">
                     <ExternalLink size={12} /> {e.label || EVIDENCE_LABEL[e.type]}
                   </SafeLink>
                 ))}
               </div>
             )}
             {tr.length > 0 && (
-              <p className="text-[12.5px] text-muted-foreground mt-2 tabular-nums">
+              <p className="text-sm text-muted-foreground mt-2 tabular-nums">
                 Tests: {tr.filter((t) => t.result === "PASS").length} pass · {tr.filter((t) => t.result === "FAIL").length} fail · {tr.filter((t) => t.result === "BLOCKED").length} blocked · {tr.filter((t) => t.result === "NOT_RUN").length} not run
               </p>
             )}
             {s.review && (
               <div className="mt-3 rounded-lg border border-surface-border bg-surface-elevated p-3">
-                <p className="flex items-center gap-1.5 text-[12.5px] text-foreground">
+                <p className="flex items-center gap-1.5 text-sm text-foreground">
                   <UserDot user={s.review.reviewer} size={18} />
                   <span className="font-medium">{s.review.reviewer.displayName}</span>
                   <span className="text-muted-foreground">
                     {s.review.decision === "APPROVED" ? "approved" : "requested changes"} · {fmtDateTime(s.review.reviewedAt)}
                   </span>
                 </p>
-                {s.review.comment && <RichText text={s.review.comment} className="mt-1.5 text-[13px] text-foreground/85" />}
+                {s.review.comment && <RichText text={s.review.comment} className="mt-1.5 text-sm text-foreground/85" />}
                 {s.review.exceptionReason && (
-                  <p className="mt-1.5 text-[12.5px] text-amber-700 dark:text-amber-400">
+                  <p className="mt-1.5 text-sm text-warning">
                     <span className="font-medium">Test exception:</span> {s.review.exceptionReason}
                   </p>
                 )}
@@ -1216,15 +1198,15 @@ function Discussion({
 }) {
   return (
     <div className="space-y-5">
-      {comments.length === 0 && <p className="text-[13px] text-muted-foreground">No comments yet. Questions and decisions about this item go here.</p>}
+      {comments.length === 0 && <p className="text-sm text-muted-foreground">No comments yet. Questions and decisions about this item go here.</p>}
       {comments.map((c) => (
         <div key={c.id} className="flex gap-3">
           <UserDot user={c.author} size={26} />
           <div className="min-w-0 flex-1">
-            <p className="text-[12.5px] text-muted-foreground">
+            <p className="text-sm text-muted-foreground">
               <span className="font-medium text-foreground">{c.author.displayName}</span> · {formatDistanceToNow(new Date(c.createdAt), { addSuffix: true })}
             </p>
-            <RichText text={c.body} className="text-[13.5px] text-foreground/90 mt-1 leading-relaxed" />
+            <RichText text={c.body} className="text-base text-foreground/90 mt-1 leading-relaxed" />
           </div>
         </div>
       ))}
@@ -1243,7 +1225,7 @@ function Discussion({
           />
         </div>
         <div className="flex items-center justify-between px-3 pb-2.5">
-          <span className="text-[11.5px] text-muted-foreground">Ctrl + Enter to post</span>
+          <span className="text-xs text-muted-foreground">Ctrl + Enter to post</span>
           <Button size="sm" variant="primary" disabled={busy || !value.trim()} onClick={onPost}>
             Comment
           </Button>
@@ -1254,23 +1236,23 @@ function Discussion({
 }
 
 function Activity({ audits }: { audits: WorkItemDetail["audits"] }) {
-  if (audits.length === 0) return <p className="text-[13px] text-muted-foreground">No activity yet.</p>;
+  if (audits.length === 0) return <p className="text-sm text-muted-foreground">No activity yet.</p>;
   return (
     <ol className="space-y-4">
       {audits.map((a) => (
-        <li key={a.id} className="flex gap-3 text-[13px]">
+        <li key={a.id} className="flex gap-3 text-sm">
           <UserDot user={a.actor} size={20} />
           <div className="min-w-0 flex-1">
             <p className="text-muted-foreground">
               <span className="font-medium text-foreground">{a.actor.displayName}</span> {ACTION_LABEL[a.action] ?? a.action.toLowerCase().replace(/_/g, " ")}
               {a.summary && a.action !== "COMMENTED" ? <span className="text-foreground/80"> — {a.summary}</span> : null}
-              {a.isOverride && <span className="ml-2 text-[11.5px] font-medium text-red-600 dark:text-red-400">admin override</span>}
+              {a.isOverride && <span className="ml-2 text-xs font-medium text-danger">admin override</span>}
             </p>
-            {a.action === "COMMENTED" && a.summary && <p className="text-muted-foreground/80 mt-0.5">“{a.summary}”</p>}
+            {a.action === "COMMENTED" && a.summary && <p className="text-tertiary mt-0.5">“{a.summary}”</p>}
             {a.reason && <p className="text-muted-foreground/90 mt-0.5">Reason: {a.reason}</p>}
             <ChangeDiff before={a.before} after={a.after} />
           </div>
-          <span className="text-[12px] text-muted-foreground whitespace-nowrap">{formatDistanceToNow(new Date(a.createdAt), { addSuffix: true })}</span>
+          <span className="text-xs text-muted-foreground whitespace-nowrap">{formatDistanceToNow(new Date(a.createdAt), { addSuffix: true })}</span>
         </li>
       ))}
     </ol>
@@ -1285,5 +1267,5 @@ function ChangeDiff({ before, after }: { before: unknown; after: unknown }) {
   const keys = Object.keys(a).filter((k) => k in b && JSON.stringify(a[k]) !== JSON.stringify(b[k]) && !k.endsWith("Id"));
   if (keys.length === 0) return null;
   const show = (v: unknown) => (v === null || v === undefined || v === "" ? "—" : String(v).replace(/_/g, " ").toLowerCase());
-  return <p className="text-[12px] text-muted-foreground/80 mt-0.5">{keys.map((k) => `${k}: ${show(b[k])} → ${show(a[k])}`).join(" · ")}</p>;
+  return <p className="text-xs text-tertiary mt-0.5">{keys.map((k) => `${k}: ${show(b[k])} → ${show(a[k])}`).join(" · ")}</p>;
 }

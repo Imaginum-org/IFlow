@@ -127,6 +127,49 @@ async function main() {
     await rejects(a.$queryRaw`SELECT 1`, isTenantError, "raw SQL");
   });
 
+  await check("interactive $transaction stays scoped", async () => {
+    const [byId, count] = await a.$transaction(async (tx) => [await tx.ticket.findUnique({ where: { id: ticketB.id } }), await tx.ticket.count()] as const);
+    assert.equal(byId, null);
+    assert.equal(count, await basePrisma.ticket.count({ where: { organizationId: A } }));
+    const upd = await a.$transaction(async (tx) => tx.ticket.updateMany({ where: { id: ticketB.id }, data: { title: "hijacked" } }));
+    assert.equal(upd.count, 0);
+    await rejects(
+      a.$transaction(async (tx) => tx.ticket.update({ where: { id: ticketA.id }, data: { assignee: { connect: { id: userB.id } } } })),
+      (e) => isGuard(e) || isNotFound(e) || isTenantError(e),
+      "nested connect to a user of B inside a transaction",
+    );
+    await rejects(
+      a.$transaction(async (tx) => (tx as unknown as { $queryRawUnsafe(q: string): Promise<unknown> }).$queryRawUnsafe("SELECT 1")),
+      (e) => isTenantError(e) || /not a function|raw sql/i.test(String(e)),
+      "raw SQL inside a transaction",
+    );
+  });
+
+  await check("batch $transaction stays scoped", async () => {
+    const [rows, del] = await a.$transaction([
+      a.ticket.findMany({ where: { boardId: ticketB.boardId } }),
+      a.ticket.deleteMany({ where: { id: ticketB.id } }),
+    ]);
+    assert.deepEqual(rows, []);
+    assert.equal(del.count, 0);
+    assert.ok(await basePrisma.ticket.findUnique({ where: { id: ticketB.id } }), "B's ticket still exists");
+  });
+
+  await check("groupBy and aggregate see only the company's rows", async () => {
+    const g = await a.ticket.groupBy({ by: ["organizationId"], _count: { _all: true } });
+    assert.deepEqual(g.map((r) => r.organizationId), [A]);
+    const agg = await a.ticket.aggregate({ _count: { id: true } });
+    assert.equal(agg._count.id, await basePrisma.ticket.count({ where: { organizationId: A } }));
+  });
+
+  await check("include and relation filters can't reach another company", async () => {
+    const boards = await a.board.findMany({
+      include: { tickets: { select: { organizationId: true } }, members: { select: { organizationId: true } } },
+    });
+    assert.ok(boards.every((bd) => bd.organizationId === A && bd.tickets.every((t) => t.organizationId === A) && bd.members.every((m) => m.organizationId === A)));
+    assert.deepEqual(await a.ticket.findMany({ where: { board: { organizationId: B } } }), []);
+  });
+
   await check("a new workspace gets its starter content, and deleting it removes everything", async () => {
     const org = await basePrisma.organization.create({ data: { name: "Verify Co", slug: `verify-${Date.now().toString(36)}` } });
     try {

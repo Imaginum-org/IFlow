@@ -1,6 +1,8 @@
 "use client";
 
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef } from "react";
+import { Popover } from "@/components/ui";
+import { useVisibleInterval } from "./use-visible-interval";
 import { useRouter } from "next/navigation";
 import { Bell, CheckCheck, AtSign, Loader2 } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
@@ -12,6 +14,7 @@ import {
   markAllNotificationsRead,
   type NotificationItem,
 } from "@/server/actions/notification.actions";
+import { avatarTextColor } from "./avatar-text";
 
 // Page Tracker events that need the person's attention pop up like @mentions.
 const POPUP_TYPES = new Set([
@@ -45,7 +48,6 @@ export function NotificationBell() {
   const [unreadCount, setUnreadCount] = useState(0);
   const [loading, setLoading] = useState(false);
   const [navigatingId, setNavigatingId] = useState<string | null>(null);
-  const ref = useRef<HTMLDivElement>(null);
   // IDs already popped up this browser session — polls must not re-fire them
   const poppedIds = useRef<Set<string> | null>(null);
 
@@ -106,33 +108,7 @@ export function NotificationBell() {
   };
 
   // Poll only while the tab is visible, and catch up as soon as it becomes visible again.
-  useEffect(() => {
-    const tick = () => document.visibilityState === "visible" && fetchData();
-    fetchData();
-    const id = setInterval(tick, 30_000);
-    document.addEventListener("visibilitychange", tick);
-    return () => {
-      clearInterval(id);
-      document.removeEventListener("visibilitychange", tick);
-    };
-  }, []);
-
-  useEffect(() => {
-    function handleClickOutside(event: MouseEvent) {
-      if (ref.current && !ref.current.contains(event.target as Node)) {
-        setOpen(false);
-      }
-    }
-    function handleEscape(event: KeyboardEvent) {
-      if (event.key === "Escape") setOpen(false);
-    }
-    document.addEventListener("mousedown", handleClickOutside);
-    document.addEventListener("keydown", handleEscape);
-    return () => {
-      document.removeEventListener("mousedown", handleClickOutside);
-      document.removeEventListener("keydown", handleEscape);
-    };
-  }, []);
+  useVisibleInterval(fetchData, 30_000);
 
   const handleOpen = (next: boolean) => {
     setOpen(next);
@@ -161,10 +137,12 @@ export function NotificationBell() {
     try {
       const res = await fetch(`/api/tickets/${item.ticketId}`);
       if (res.ok) {
-        const ticket = await res.json();
+        const ticket = (await res.json()) as { boardId: string; href?: string };
+        // The server's href: the board, or My Tasks when the board is closed to you.
+        const href = ticket.href ?? `/board/${ticket.boardId}?ticket=${item.ticketId}`;
         setOpen(false);
-        setOpenTicketId(item.ticketId);
-        router.push(`/board/${ticket.boardId}?ticket=${item.ticketId}`);
+        if (href.startsWith("/board/")) setOpenTicketId(item.ticketId);
+        router.push(href);
       } else {
         setOpen(false);
         router.refresh();
@@ -190,36 +168,39 @@ export function NotificationBell() {
   };
 
   return (
-    <div className="relative" ref={ref}>
+    <Popover
+      label="Notifications"
+      open={open}
+      onOpenChange={handleOpen}
+      className="w-[360px] max-w-[90vw] overflow-hidden flex flex-col"
+      trigger={(props) => (
       <button
-        onClick={() => handleOpen(!open)}
-        className="relative w-8 h-8 flex items-center justify-center rounded-lg text-muted-foreground hover:text-foreground hover:bg-surface-hover transition-colors"
+        {...props}
+        className="relative w-8 h-8 flex items-center justify-center rounded-lg text-muted-foreground hover:text-foreground hover:bg-surface-hover transition-colors focus-visible:outline-none focus-visible:shadow-focus"
         aria-label={`Notifications${unreadCount > 0 ? ` (${unreadCount} unread)` : ""}`}
-        aria-expanded={open}
       >
         <Bell size={16} strokeWidth={2} />
         {unreadCount > 0 && (
-          <span className="absolute top-0.5 right-0.5 min-w-4 h-4 px-1 bg-primary text-primary-foreground text-[9.5px] font-semibold flex items-center justify-center rounded-full ring-2 ring-background tabular-nums">
+          <span className="absolute top-0.5 right-0.5 min-w-4 h-4 px-1 bg-primary text-primary-foreground text-2xs font-semibold flex items-center justify-center rounded-full ring-2 ring-background tabular-nums">
             {unreadCount > 9 ? "9+" : unreadCount}
           </span>
         )}
       </button>
-
-      {open && (
-        <div className="absolute top-full right-0 mt-2 w-[360px] max-w-[90vw] bg-popover rounded-xl shadow-pop overflow-hidden z-50 animate-in fade-in slide-in-from-top-2 flex flex-col">
+      )}
+    >
           <div className="flex items-center justify-between px-4 py-3 border-b border-surface-border">
-            <p className="text-[13px] font-semibold text-foreground">
+            <h2 className="text-sm font-semibold text-foreground">
               Notifications
               {unreadCount > 0 && (
-                <span className="ml-2 text-[10px] font-bold bg-primary/15 text-primary px-1.5 py-0.5 rounded-full">
+                <span className="ml-2 text-2xs font-bold bg-primary/15 text-primary px-1.5 py-0.5 rounded-full">
                   {unreadCount} new
                 </span>
               )}
-            </p>
+            </h2>
             {unreadCount > 0 && (
               <button
                 onClick={handleMarkAll}
-                className="flex items-center gap-1 text-[11px] font-medium text-muted-foreground hover:text-primary transition-colors"
+                className="flex items-center gap-1 text-2xs font-medium text-muted-foreground hover:text-primary transition-colors"
               >
                 <CheckCheck size={13} />
                 Mark all read
@@ -237,8 +218,8 @@ export function NotificationBell() {
                 <div className="w-10 h-10 rounded-full bg-surface-base flex items-center justify-center text-muted-foreground mb-3">
                   <Bell size={18} />
                 </div>
-                <p className="text-[13px] font-medium text-foreground">All caught up</p>
-                <p className="text-[12px] text-muted-foreground mt-1">
+                <p className="text-sm font-medium text-foreground">All caught up</p>
+                <p className="text-xs text-muted-foreground mt-1">
                   When someone @mentions you in a comment, it will show up here.
                 </p>
               </div>
@@ -252,8 +233,8 @@ export function NotificationBell() {
                   }`}
                 >
                   <div
-                    className="w-8 h-8 rounded-full flex items-center justify-center text-white text-[12px] font-bold flex-shrink-0"
-                    style={{ background: item.actor?.avatarColor ?? "#5B5FEF" }}
+                    className="w-8 h-8 rounded-full flex items-center justify-center text-white text-xs font-bold flex-shrink-0"
+                    style={{ background: item.actor?.avatarColor ?? "#5B5FEF", color: avatarTextColor(item.actor?.avatarColor ?? "#5B5FEF") }}
                   >
                     {item.type === "MENTION" ? (
                       <AtSign size={14} />
@@ -262,18 +243,18 @@ export function NotificationBell() {
                     )}
                   </div>
                   <div className="min-w-0 flex-1">
-                    <p className="text-[12.5px] font-semibold text-foreground leading-snug">
+                    <p className="text-sm font-semibold text-foreground leading-snug">
                       {item.title}
                       {!item.isRead && (
                         <span className="ml-2 inline-block w-1.5 h-1.5 rounded-full bg-primary align-middle" />
                       )}
                     </p>
                     {item.body && (
-                      <p className="text-[12px] text-muted-foreground leading-snug mt-0.5 line-clamp-2">
+                      <p className="text-xs text-muted-foreground leading-snug mt-0.5 line-clamp-2">
                         {item.body}
                       </p>
                     )}
-                    <p className="text-[10.5px] text-muted-foreground/70 font-mono mt-1">
+                    <p className="text-2xs text-tertiary font-mono mt-1">
                       {timeAgoSafe(item.createdAt)}
                     </p>
                   </div>
@@ -284,8 +265,6 @@ export function NotificationBell() {
               ))
             )}
           </div>
-        </div>
-      )}
-    </div>
+    </Popover>
   );
 }

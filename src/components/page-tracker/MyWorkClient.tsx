@@ -14,10 +14,10 @@ type Assigned = Data["assigned"][number];
 const DAY = 86_400_000;
 
 function due(d: Date | string | null, status: string) {
-  if (!d) return <span className="text-muted-foreground/50">—</span>;
+  if (!d) return <span className="text-tertiary">—</span>;
   const overdue = isOverdue(d, status as never);
   return (
-    <span className={`tabular-nums ${overdue ? "text-red-600 dark:text-red-400 font-medium" : "text-muted-foreground"}`}>
+    <span className={`tabular-nums ${overdue ? "text-danger font-medium" : "text-muted-foreground"}`}>
       {new Date(d).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
     </span>
   );
@@ -29,14 +29,14 @@ function ItemRow({ item }: { item: Assigned }) {
       <Link href={`/page-tracker/${item.page.id}?item=${item.id}`} className="flex items-center gap-3 px-4 min-h-[48px] py-2 hover:bg-surface-hover/60 transition-colors">
         <WorkItemStatusIcon status={item.status as never} size={15} />
         <div className="min-w-0 flex-1">
-          <p className="text-[13.5px] font-medium text-foreground truncate">{item.title}</p>
-          <p className="text-[12px] text-muted-foreground truncate sm:hidden">{item.page.name}</p>
+          <p className="text-base font-medium text-foreground truncate">{item.title}</p>
+          <p className="text-xs text-muted-foreground truncate sm:hidden">{item.page.name}</p>
         </div>
-        <span className="hidden sm:block text-[12.5px] text-muted-foreground truncate max-w-[180px]">{item.page.name}</span>
+        <span className="hidden sm:block text-sm text-muted-foreground truncate max-w-[180px]">{item.page.name}</span>
         <span className="hidden md:block w-[110px]">
           <WorkstreamBadge ws={item.workstream as Workstream} />
         </span>
-        <span className="w-[64px] text-right text-[12.5px]">{due(item.dueDate, item.status)}</span>
+        <span className="w-[64px] text-right text-sm">{due(item.dueDate, item.status)}</span>
       </Link>
     </li>
   );
@@ -49,9 +49,9 @@ function Group({ title, hint, items, tone }: { title: string; hint?: string; ite
     <section>
       <h2 className="flex items-baseline gap-2 mb-2">
         <span className={`self-center w-1.5 h-1.5 rounded-full ${dot}`} />
-        <span className="text-[14px] font-semibold text-foreground">{title}</span>
-        <span className="text-[12.5px] text-muted-foreground tabular-nums">{items.length}</span>
-        {hint && <span className="hidden sm:inline text-[12.5px] text-muted-foreground">· {hint}</span>}
+        <span className="text-base font-semibold text-foreground">{title}</span>
+        <span className="text-sm text-muted-foreground tabular-nums">{items.length}</span>
+        {hint && <span className="hidden sm:inline text-sm text-muted-foreground">· {hint}</span>}
       </h2>
       <ul className="rounded-xl border border-surface-border divide-y divide-surface-border overflow-hidden bg-surface-elevated">
         {items.map((i) => (
@@ -87,8 +87,8 @@ export function MyWorkClient({ data }: { data: Data }) {
     <div className="h-full overflow-y-auto custom-scrollbar">
       <div className="px-4 sm:px-6 lg:px-10 py-6 space-y-8 max-w-[1100px]">
         <div>
-          <h1 className="text-[22px] font-semibold text-foreground tracking-[-0.02em]">My work</h1>
-          <p className="text-[13px] text-muted-foreground mt-1">
+          <h1 className="text-3xl font-semibold text-foreground tracking-[-0.02em]">My work</h1>
+          <p className="text-sm text-muted-foreground mt-1">
             {assigned.length} open · {data.doneCount} done
             {actionCount > 0 && (
               <>
@@ -106,7 +106,7 @@ export function MyWorkClient({ data }: { data: Data }) {
         {awaitingReview.length > 0 && (
           <Link
             href="/page-tracker/reviews"
-            className="flex items-center justify-between gap-3 rounded-xl border border-primary/30 bg-primary/[0.04] px-4 py-3 text-[13.5px] text-foreground hover:bg-primary/[0.07] transition-colors"
+            className="flex items-center justify-between gap-3 rounded-xl border border-primary/30 bg-primary/[0.04] px-4 py-3 text-base text-foreground hover:bg-primary/[0.07] transition-colors"
           >
             <span>
               <span className="font-semibold">{awaitingReview.length}</span> submission{awaitingReview.length > 1 ? "s are" : " is"} waiting for your review
@@ -126,16 +126,16 @@ export function MyWorkClient({ data }: { data: Data }) {
           <section>
             <h2 className="flex items-baseline gap-2 mb-2">
               <span className="self-center w-1.5 h-1.5 rounded-full bg-primary" />
-              <span className="text-[14px] font-semibold text-foreground">Fixes waiting for your retest</span>
-              <span className="text-[12.5px] text-muted-foreground tabular-nums">{data.retests.length}</span>
+              <span className="text-base font-semibold text-foreground">Fixes waiting for your retest</span>
+              <span className="text-sm text-muted-foreground tabular-nums">{data.retests.length}</span>
             </h2>
             <ul className="rounded-xl border border-surface-border divide-y divide-surface-border overflow-hidden bg-surface-elevated">
               {data.retests.map((b) => (
                 <li key={b.id}>
                   <Link href={`/page-tracker/${b.page.id}?tab=bugs`} className="flex items-center gap-3 px-4 min-h-[48px] py-2 hover:bg-surface-hover/60">
-                    <span className="flex-1 min-w-0 text-[13.5px] font-medium truncate">{b.title}</span>
-                    <span className="hidden sm:block text-[12.5px] text-muted-foreground truncate max-w-[180px]">{b.page.name}</span>
-                    <span className="text-[12.5px] text-primary whitespace-nowrap">Ready for retest</span>
+                    <span className="flex-1 min-w-0 text-base font-medium truncate">{b.title}</span>
+                    <span className="hidden sm:block text-sm text-muted-foreground truncate max-w-[180px]">{b.page.name}</span>
+                    <span className="text-sm text-primary whitespace-nowrap">Ready for retest</span>
                   </Link>
                 </li>
               ))}
@@ -147,17 +147,17 @@ export function MyWorkClient({ data }: { data: Data }) {
           <section>
             <h2 className="flex items-baseline gap-2 mb-2">
               <span className="self-center w-1.5 h-1.5 rounded-full bg-orange-500" />
-              <span className="text-[14px] font-semibold text-foreground">Bugs assigned to me</span>
-              <span className="text-[12.5px] text-muted-foreground tabular-nums">{data.bugs.length}</span>
+              <span className="text-base font-semibold text-foreground">Bugs assigned to me</span>
+              <span className="text-sm text-muted-foreground tabular-nums">{data.bugs.length}</span>
             </h2>
             <ul className="rounded-xl border border-surface-border divide-y divide-surface-border overflow-hidden bg-surface-elevated">
               {data.bugs.map((b) => (
                 <li key={b.id}>
                   <Link href={`/page-tracker/${b.page.id}?tab=bugs`} className="flex items-center gap-3 px-4 min-h-[48px] py-2 hover:bg-surface-hover/60">
                     <span className="w-2 h-2 rounded-full shrink-0" style={{ background: SEVERITY_COLOR[b.severity as BugSeverity] }} title={`${b.severity.toLowerCase()} severity`} />
-                    <span className="flex-1 min-w-0 text-[13.5px] font-medium truncate">{b.title}</span>
-                    <span className="hidden sm:block text-[12.5px] text-muted-foreground truncate max-w-[180px]">{b.page.name}</span>
-                    <span className="text-[12.5px] text-muted-foreground whitespace-nowrap">{BUG_STATUS_LABEL[b.status as BugStatus]}</span>
+                    <span className="flex-1 min-w-0 text-base font-medium truncate">{b.title}</span>
+                    <span className="hidden sm:block text-sm text-muted-foreground truncate max-w-[180px]">{b.page.name}</span>
+                    <span className="text-sm text-muted-foreground whitespace-nowrap">{BUG_STATUS_LABEL[b.status as BugStatus]}</span>
                   </Link>
                 </li>
               ))}

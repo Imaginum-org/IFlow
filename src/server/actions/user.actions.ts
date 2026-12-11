@@ -13,8 +13,10 @@ import { Prisma, Role } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { revalidateUsersCache } from "@/lib/cached";
-import { getSeatUsage, seatLimitMessage } from "@/lib/seats";
+import { getSeatUsage, lockOrganization, seatLimitMessage, seatUsageIn } from "@/lib/seats";
 import { audit } from "@/lib/audit";
+import { assertCanManageUser, StaffTargetError } from "@/lib/authz/staff";
+import { log, logId } from "@/lib/log";
 
 type Result<T> = { success: true; data: T } | { success: false; error: string };
 
@@ -28,6 +30,9 @@ function toSafeUser(user: User): SafeUser {
 }
 
 const BCRYPT_COST = 12;
+
+/** A company-wide rule refused the change; `message` is shown as is. */
+class RuleError extends Error {}
 
 async function requireAdmin() {
   const session = await auth();
@@ -54,19 +59,31 @@ export async function createUser(input: {
     const seats = await getSeatUsage();
     if (seats.free === 0) return { success: false, error: seatLimitMessage(seats) };
 
-    const passwordHash = await bcrypt.hash(tempPassword, BCRYPT_COST);
+    const [passwordHash, boards] = await Promise.all([
+      bcrypt.hash(tempPassword, BCRYPT_COST),
+      // Same default as accepting an invite: every existing board; admins narrow it in People → Manage access.
+      prisma.board.findMany({ select: { id: true } }),
+    ]);
 
     let user;
     try {
-      user = await prisma.user.create({
-        data: {
-          username,
-          passwordHash,
-          displayName,
-          department,
-          role,
-          mustChangePassword: true,
-        },
+      // Seat check and insert under the company lock, so two admins adding
+      // people at once can't both take the last seat (QA-12).
+      user = await prisma.$transaction(async (tx) => {
+        await lockOrganization(tx);
+        const locked = await seatUsageIn(tx);
+        if (locked.free === 0) throw new RuleError(seatLimitMessage(locked));
+        return tx.user.create({
+          data: {
+            username,
+            passwordHash,
+            displayName,
+            department,
+            role,
+            mustChangePassword: true,
+            accessibleBoards: { connect: boards },
+          },
+        });
       });
     } catch (err) {
       // Usernames are unique across all IFlow workspaces, so check the database's answer, not just this workspace.
@@ -83,7 +100,8 @@ export async function createUser(input: {
     if (error instanceof Error && error.message === "Admin only") {
       return { success: false, error: "Admin only" };
     }
-    console.error("createUser error:", error);
+    if (error instanceof RuleError) return { success: false, error: error.message };
+    log.error("user.create_failed", { error });
     return { success: false, error: "Failed to create user" };
   }
 }
@@ -103,10 +121,23 @@ export async function deactivateUser(input: {
     if (userId === session.user.id) {
       return { success: false, error: "You can't deactivate yourself" };
     }
+    if (!(await assertCanManageUser(session.user.id, userId))) return { success: false, error: "User not found" };
 
-    await prisma.user.update({
-      where: { id: userId },
-      data: { isActive: false },
+    await prisma.$transaction(async (tx) => {
+      // Under the company lock: two admins deactivating each other at once
+      // must not leave the company without an active admin (QA-12).
+      await lockOrganization(tx);
+      const target = await tx.user.findUnique({ where: { id: userId }, select: { role: true, isActive: true } });
+      if (!target) throw new RuleError("User not found");
+      if (target.role === Role.ADMIN && target.isActive) {
+        const admins = await tx.user.count({ where: { role: Role.ADMIN, isActive: true } });
+        if (admins <= 1) throw new RuleError("Cannot deactivate the last active admin");
+      }
+      await tx.user.update({
+        where: { id: userId },
+        // Also ends their sessions for good: reactivating the account later must not revive them.
+        data: { isActive: false, sessionVersion: { increment: 1 } },
+      });
     });
     invalidateProfile(userId);
     await audit({ actorId: session.user.id, action: "member.deactivated", targetType: "User", targetId: userId });
@@ -117,7 +148,8 @@ export async function deactivateUser(input: {
     if (error instanceof Error && error.message === "Admin only") {
       return { success: false, error: "Admin only" };
     }
-    console.error("deactivateUser error:", error);
+    if (error instanceof StaffTargetError || error instanceof RuleError) return { success: false, error: error.message };
+    log.error("user.deactivate_failed", { error, targetUserId: logId(input?.userId) });
     return { success: false, error: "Failed to deactivate user" };
   }
 }
@@ -133,6 +165,7 @@ export async function resetPassword(input: {
     if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
 
     const { userId, newTempPassword } = parsed.data;
+    if (!(await assertCanManageUser(session.user.id, userId))) return { success: false, error: "User not found" };
 
     const passwordHash = await bcrypt.hash(newTempPassword, BCRYPT_COST);
 
@@ -153,7 +186,8 @@ export async function resetPassword(input: {
     if (error instanceof Error && error.message === "Admin only") {
       return { success: false, error: "Admin only" };
     }
-    console.error("resetPassword error:", error);
+    if (error instanceof StaffTargetError) return { success: false, error: error.message };
+    log.error("user.password_reset_failed", { error, targetUserId: logId(input?.userId) });
     return { success: false, error: "Failed to reset password" };
   }
 }
@@ -175,26 +209,21 @@ export async function updateUserRole(input: {
     if (userId === session.user.id) {
       return { success: false, error: "You cannot change your own role" };
     }
+    if (!(await assertCanManageUser(session.user.id, userId))) return { success: false, error: "User not found" };
 
-    const target = await prisma.user.findUnique({
-      where: { id: userId },
-      select: { role: true, isActive: true },
-    });
-    if (!target) return { success: false, error: "User not found" };
-
-    // Never demote/deactivate-path the last active admin
-    if (target.role === Role.ADMIN && newRole !== Role.ADMIN) {
-      const adminCount = await prisma.user.count({
-        where: { role: Role.ADMIN, isActive: true },
-      });
-      if (adminCount <= 1) {
-        return { success: false, error: "Cannot demote the last active admin" };
+    // Check and write under the company lock: two admins demoting each other
+    // at once must not leave the company without an active admin (QA-12).
+    const target = await prisma.$transaction(async (tx) => {
+      await lockOrganization(tx);
+      const t = await tx.user.findUnique({ where: { id: userId }, select: { role: true, isActive: true } });
+      if (!t) throw new RuleError("User not found");
+      if (t.role === Role.ADMIN && t.isActive && newRole !== Role.ADMIN) {
+        const adminCount = await tx.user.count({ where: { role: Role.ADMIN, isActive: true } });
+        if (adminCount <= 1) throw new RuleError("Cannot demote the last active admin");
       }
-    }
-
-    await prisma.user.update({
-      where: { id: userId },
-      data: { role: newRole },
+      // The new role reaches the person's session on its next refresh (invalidateProfile below).
+      await tx.user.update({ where: { id: userId }, data: { role: newRole } });
+      return t;
     });
     invalidateProfile(userId);
     await audit({ actorId: session.user.id, action: "member.role_changed", targetType: "User", targetId: userId, meta: { from: target.role, to: newRole } });
@@ -205,7 +234,8 @@ export async function updateUserRole(input: {
     if (error instanceof Error && error.message === "Admin only") {
       return { success: false, error: "Admin only" };
     }
-    console.error("updateUserRole error:", error);
+    if (error instanceof StaffTargetError || error instanceof RuleError) return { success: false, error: error.message };
+    log.error("user.role_update_failed", { error, targetUserId: logId(input?.userId) });
     return { success: false, error: "Failed to update role" };
   }
 }
@@ -244,7 +274,7 @@ export async function updateOwnPassword(input: {
 
     return { success: true, data: undefined };
   } catch (error) {
-    console.error("updateOwnPassword error:", error);
+    log.error("user.own_password_update_failed", { error });
     return { success: false, error: "Failed to update password" };
   }
 }

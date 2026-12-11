@@ -33,3 +33,27 @@ export function parseDocumentName(name: string): { kind: "notebook"; id: string 
   const m = /^notebook:([a-z0-9]{10,40})$/i.exec(name);
   return m ? { kind: "notebook", id: m[1]! } : null;
 }
+
+/**
+ * Open connections outlive their 10-minute ticket. Every RECHECK interval the service
+ * re-validates each connection whose ticket has expired (user still active, company
+ * still allowed in, notebook still there) and closes it otherwise. A failed check
+ * (database unreachable) also closes it: the editor keeps local edits and resyncs
+ * when it reconnects with a fresh ticket.
+ */
+export type RecheckResult = "ok" | "revoked" | "error";
+
+/** True when a connection's authorisation must be re-validated now. */
+export function needsRecheck(validUntil: number, nowSeconds = Math.floor(Date.now() / 1000)): boolean {
+  return !(validUntil > nowSeconds);
+}
+
+/** What to do with a connection after its recheck: keep it (with a new validity) or close it. */
+export function afterRecheck(
+  result: RecheckResult,
+  nowSeconds: number,
+  extendSeconds: number,
+): { keep: true; validUntil: number } | { keep: false; reason: string } {
+  if (result === "ok") return { keep: true, validUntil: nowSeconds + extendSeconds };
+  return { keep: false, reason: result === "revoked" ? "access revoked" : "access check failed" };
+}

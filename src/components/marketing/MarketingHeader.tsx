@@ -19,9 +19,9 @@ export function MarketingHeader() {
       <div className="max-w-6xl mx-auto px-5 h-16 flex items-center gap-8">
         <Link href="/" className="flex items-center gap-2 shrink-0" aria-label="IFlow home">
           <img src="/logo-large.png" alt="" className="h-6 w-auto" />
-          <span className="text-[16px] font-semibold tracking-[-0.01em]">IFlow</span>
+          <span className="text-lg font-semibold tracking-[-0.01em]">IFlow</span>
         </Link>
-        <nav className="hidden md:flex items-center gap-6 text-[14px] text-muted-foreground">
+        <nav className="hidden md:flex items-center gap-6 text-base text-muted-foreground">
           {NAV.map((n) => (
             <Link key={n.href} href={n.href} className="hover:text-foreground transition-colors">
               {n.label}
@@ -48,7 +48,7 @@ export function MarketingHeader() {
       {open && (
         <div className="md:hidden border-t border-surface-border px-5 py-4 space-y-1 bg-background">
           {NAV.map((n) => (
-            <Link key={n.href} href={n.href} className="block py-2 text-[15px]" onClick={() => setOpen(false)}>
+            <Link key={n.href} href={n.href} className="block py-2 text-md" onClick={() => setOpen(false)}>
               {n.label}
             </Link>
           ))}

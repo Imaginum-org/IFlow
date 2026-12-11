@@ -4,10 +4,18 @@
  *   RESEND_API_KEY  re_...                        (required to actually send)
  *   EMAIL_FROM      "IFlow <no-reply@yourdomain>"  (a domain verified in Resend)
  *
- * Without RESEND_API_KEY nothing is sent: the message is printed to the server
- * log instead, so sign-up, invites and password reset still work locally.
+ * Without RESEND_API_KEY nothing is sent. Outside production the message is
+ * printed to the server log instead, so sign-up, invites and password reset
+ * still work locally. In production only its kind is logged: the text holds
+ * sign-in links (invite, verify, reset) and the address is personal data.
  */
+import { log, logId } from "../log";
+
+/** Which template a message came from; logged instead of the message itself. */
+export type EmailKind = "verify_email" | "reset_password" | "invite" | "sales_lead";
+
 export type EmailMessage = {
+  kind?: EmailKind;
   to: string;
   subject: string;
   html: string;
@@ -21,10 +29,20 @@ export function emailConfigured(): boolean {
   return !!process.env.RESEND_API_KEY;
 }
 
+/** What happens to a message when email isn't configured (see file comment). */
+export function reportUnsent(msg: EmailMessage, production = process.env.NODE_ENV === "production"): void {
+  if (production) {
+    log.warn("email.not_configured", { kind: msg.kind ?? "unknown" });
+    return;
+  }
+  // Local development only: the whole message, so its links can be opened from the terminal.
+  console.info(`[email:not-configured] to=${msg.to} subject="${msg.subject}"\n${msg.text}\n`);
+}
+
 export async function sendEmail(msg: EmailMessage): Promise<SendResult> {
   const key = process.env.RESEND_API_KEY;
   if (!key) {
-    console.info(`[email:not-configured] to=${msg.to} subject="${msg.subject}"\n${msg.text}\n`);
+    reportUnsent(msg);
     return { delivered: false, error: "not_configured" };
   }
   const from = process.env.EMAIL_FROM || "IFlow <onboarding@resend.dev>";
@@ -43,14 +61,15 @@ export async function sendEmail(msg: EmailMessage): Promise<SendResult> {
       cache: "no-store",
     });
     if (!res.ok) {
-      const body = await res.text().catch(() => "");
-      console.error(`[email] Resend rejected the message (${res.status}): ${body.slice(0, 300)}`);
+      // Only Resend's error type (e.g. "validation_error"): its message can quote the address.
+      const body = (await res.json().catch(() => null)) as { name?: unknown } | null;
+      log.error("email.rejected", { status: res.status, kind: msg.kind ?? "unknown", reason: logId(body?.name) });
       return { delivered: false, error: `resend_${res.status}` };
     }
     const json = (await res.json().catch(() => ({}))) as { id?: string };
     return { delivered: true, id: json.id };
   } catch (e) {
-    console.error("[email] send failed:", e);
+    log.error("email.send_failed", { error: e, kind: msg.kind ?? "unknown" });
     return { delivered: false, error: "network" };
   }
 }

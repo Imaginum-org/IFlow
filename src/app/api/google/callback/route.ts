@@ -4,6 +4,7 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { encryptValue } from "@/lib/encryption";
 import { emailFromIdToken, exchangeCode, friendlyGoogleError, googleConfig, redirectUri } from "@/lib/meetings/google";
+import { log } from "@/lib/log";
 
 export const dynamic = "force-dynamic";
 
@@ -72,7 +73,7 @@ export async function GET(req: Request) {
     });
     return done(origin, "connected=1");
   } catch (e) {
-    console.error("Google OAuth callback failed:", e);
+    log.error("google.oauth_callback_failed", { error: e, organizationId: session.user.orgId, userId: session.user.id });
     return done(origin, `error=${encodeURIComponent(friendlyGoogleError(e).slice(0, 120))}`);
   }
 }

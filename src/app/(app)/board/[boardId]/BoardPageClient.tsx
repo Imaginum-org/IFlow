@@ -1,19 +1,22 @@
 "use client";
 
-import { AnimatePresence } from "framer-motion";
+import { AnimatePresence, MotionConfig } from "framer-motion";
 import { useUIStore } from "@/stores/ui.store";
-import { BoardCanvas } from "@/components/board/BoardCanvas";
+import { BoardCanvas, type BoardCanvasHandle } from "@/components/board/BoardCanvas";
 import type { TicketFull } from "@/components/board/TicketPanel";
 import dynamic from "next/dynamic";
 import { PanelSkeleton } from "@/components/shared/Skeletons";
-import { useState, useEffect, useRef } from "react";
-import { useSearchParams, useRouter, usePathname } from "next/navigation";
+import { useState, useEffect, useMemo, useRef } from "react";
+import { useSearchParams, useRouter } from "next/navigation";
 import { pingPresence } from "@/server/actions/ping";
 import { Search, X } from "lucide-react";
 import { stageOf } from "@/components/shared/StatusGlyphs";
 import { Badge, Button, Input, Progress, Select } from "@/components/ui";
-import { getBoardFingerprint } from "@/server/actions/board.actions";
+import { getBoardFingerprint, sweepOverdueTickets } from "@/server/actions/board.actions";
+import { toast } from "sonner";
 import type { Board, Column, Ticket, User, Label } from "@prisma/client";
+import { avatarTextColor } from "@/components/shared/avatar-text";
+import { useClock } from "@/components/shared/clock";
 
 // Ticket panel (tiptap-free but form-heavy) loads on first open, not with the board
 const TicketPanel = dynamic(
@@ -63,7 +66,9 @@ export function BoardPageClient({
   const requestIdRef = useRef(0);
   const searchParams = useSearchParams();
   const router = useRouter();
-  const pathname = usePathname();
+  const clock = useClock();
+  // The panel reports comment changes here so the card's count updates at once.
+  const canvasRef = useRef<BoardCanvasHandle>(null);
 
   // Presence ping while the tab is visible (the server writes at most once a minute).
   useEffect(() => {
@@ -111,6 +116,33 @@ export function BoardPageClient({
     };
   }, [board.id, router]);
 
+  // Overdue To-do cards move to Backlog once per board open (BE-02). The server logs each
+  // move on the card; here a quiet note says why cards changed column.
+  useEffect(() => {
+    let cancelled = false;
+    sweepOverdueTickets({ boardId: board.id })
+      .then((res) => {
+        if (cancelled || !res.success || res.moved === 0) return;
+        toast(
+          res.moved === 1 ? "1 overdue card moved to Backlog" : `${res.moved} overdue cards moved to Backlog`,
+          { description: "Cards still in To Do after their due date go back to Backlog.", duration: 5000 }
+        );
+        router.refresh();
+      })
+      .catch(() => {
+        // Not critical: the board is still correct, the sweep runs again next time.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [board.id, router]);
+
+  // Who can open this board, if the server sent it (board.members); the assignee picker uses it.
+  const boardMemberIds = useMemo(() => {
+    const members = (board as Board & { members?: { id: string }[] }).members;
+    return members ? members.map((m) => m.id) : undefined;
+  }, [board]);
+
   // Filters belong to one board — never carry them across boards.
   useEffect(() => {
     clearFilters();
@@ -124,14 +156,33 @@ export function BoardPageClient({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [board.id]);
 
-  // Deep link support: /board/[id]?ticket=xxx (calendar, my-tasks, notifications)
+  // Deep link support: /board/[id]?ticket=xxx (calendar, my-tasks, notifications, shared links)
   useEffect(() => {
     const ticketParam = searchParams.get("ticket");
-    if (ticketParam && ticketParam !== openTicketId) {
+    if (ticketParam && ticketParam !== useUIStore.getState().openTicketId) {
       setOpenTicketId(ticketParam);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchParams]);
+
+  // Keep ?ticket= in the address bar while a ticket is open, so the link can be copied
+  // and a refresh reopens it. history.replaceState updates useSearchParams without a
+  // server round-trip (no board re-render).
+  const prevOpenRef = useRef<string | null>(null);
+  useEffect(() => {
+    const prev = prevOpenRef.current;
+    prevOpenRef.current = openTicketId;
+    const url = new URL(window.location.href);
+    const current = url.searchParams.get("ticket");
+    if (openTicketId) {
+      if (current === openTicketId) return;
+      url.searchParams.set("ticket", openTicketId);
+    } else {
+      if (!prev || !current) return;
+      url.searchParams.delete("ticket");
+    }
+    window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+  }, [openTicketId]);
 
   // Fetch full ticket data when panel opens (race-safe: only the latest
   // request may write state, and error payloads never reach the panel).
@@ -151,10 +202,6 @@ export function BoardPageClient({
       })
       .then((data: TicketFull) => {
         if (requestIdRef.current !== requestId) return;
-        // Clear the ?ticket= param once opened so refresh doesn't reopen
-        if (searchParams.get("ticket")) {
-          router.replace(pathname, { scroll: false });
-        }
         setOpenTicketData(data);
         setIsLoadingTicket(false);
       })
@@ -164,32 +211,37 @@ export function BoardPageClient({
         setTicketError(err instanceof Error ? err.message : "Couldn't load ticket");
         setIsLoadingTicket(false);
       });
-  }, [openTicketId, searchParams, router, pathname]);
+  }, [openTicketId]);
 
   const allColumns = columns.map((c) => ({ id: c.id, name: c.name, order: c.order }));
 
-  // Calculate online users (last seen within 5 minutes)
-  const fiveMinutesAgo = new Date(Date.now() - 5 * 60 * 1000);
-  const onlineUsers = allUsers.filter(u => u.lastSeenAt && new Date(u.lastSeenAt) >= fiveMinutesAgo);
+  // Online = last seen within 5 minutes. Measured against useClock(), not
+  // Date.now(): someone crossing the 5-minute mark between the server render
+  // and hydration would otherwise change the "N online" text and fail hydration.
+  const fiveMinutesAgo = clock ? clock.now - 5 * 60 * 1000 : Infinity;
+  const onlineUsers = allUsers.filter((u) => u.lastSeenAt && new Date(u.lastSeenAt).getTime() >= fiveMinutesAgo);
   const onlineIds = new Set(onlineUsers.map((u) => u.id));
   // Same rule as the assignee picker: admins aren't assignable, so they aren't filterable faces.
   const filterableUsers = allUsers.filter((u) => u.role !== "ADMIN" && u.isActive !== false);
 
-  const totalTickets = columns.reduce((n, c) => n + c.tickets.length, 0);
+  // ticketCount is the real total (Done columns arrive one page at a time).
+  const countOf = (c: ColumnWithTickets) => (c as ColumnWithTickets & { ticketCount?: number }).ticketCount ?? c.tickets.length;
+  const totalTickets = columns.reduce((n, c) => n + countOf(c), 0);
   const doneCol = columns.find((c) => stageOf(c) === "done");
-  const doneCount = doneCol ? doneCol.tickets.length : 0;
+  const doneCount = doneCol ? countOf(doneCol) : 0;
   const donePct = totalTickets > 0 ? Math.round((doneCount / totalTickets) * 100) : 0;
 
   return (
+    <MotionConfig reducedMotion="user">
     <div className="flex flex-col h-full overflow-hidden flex-1">
       {/* Board header: identity · progress · filters · presence */}
       <header className="flex-shrink-0 border-b border-surface-border px-4 sm:px-6 pt-5 pb-3 space-y-3.5">
         <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 min-w-0">
-          <h1 className="text-[20px] font-semibold text-foreground tracking-[-0.02em] truncate">{board.name}</h1>
-          <span className="text-[13px] text-muted-foreground tabular-nums">
+          <h2 className="text-2xl font-semibold text-foreground tracking-[-0.02em] truncate">{board.name}</h2>
+          <span className="text-sm text-muted-foreground tabular-nums">
             {totalTickets} issue{totalTickets === 1 ? "" : "s"}
           </span>
-          {board.description && <p className="basis-full text-[12.5px] text-muted-foreground truncate max-w-[560px]">{board.description}</p>}
+          {board.description && <p className="basis-full text-sm text-muted-foreground truncate max-w-[560px]">{board.description}</p>}
         </div>
 
         {/* Filters: hide cards that don't match — drag & drop is unaffected */}
@@ -206,10 +258,10 @@ export function BoardPageClient({
                     onClick={() => setFilter("filterAssigneeId", on ? "all" : u.id)}
                     aria-pressed={on}
                     title={on ? `Showing ${u.displayName}'s cards — click to clear` : `Only ${u.displayName}'s cards`}
-                    className={`relative w-7 h-7 rounded-full flex items-center justify-center text-[10.5px] font-semibold text-white transition-[opacity,box-shadow] ${
+                    className={`relative w-7 h-7 rounded-full flex items-center justify-center text-2xs font-semibold text-white transition-[opacity,box-shadow] ${
                       on ? "ring-2 ring-primary ring-offset-2 ring-offset-background" : "hover:ring-2 hover:ring-foreground/20"
                     } ${dimmed ? "opacity-35 hover:opacity-80" : ""}`}
-                    style={{ background: u.avatarColor }}
+                    style={{ background: u.avatarColor, color: avatarTextColor(u.avatarColor) }}
                   >
                     {u.displayName.split(" ").slice(0, 2).map((w) => w[0]).join("").toUpperCase()}
                     {onlineIds.has(u.id) && <span className="absolute -bottom-px -right-px w-2 h-2 rounded-full bg-emerald-500 ring-2 ring-background" />}
@@ -243,7 +295,7 @@ export function BoardPageClient({
             ))}
           </Select>
           {filtersActive && (
-            <button onClick={clearFilters} className="h-8 px-2 rounded-lg flex items-center gap-1.5 text-[12.5px] text-muted-foreground hover:text-foreground hover:bg-surface-hover transition-colors">
+            <button onClick={clearFilters} className="h-8 px-2 rounded-lg flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground hover:bg-surface-hover transition-colors">
               <X size={13} /> Clear
             </button>
           )}
@@ -251,7 +303,7 @@ export function BoardPageClient({
           <div className="ml-auto flex items-center gap-5">
             <div className="hidden md:flex items-center gap-2" title={`${doneCount} of ${totalTickets} done`}>
               <Progress value={donePct} tone="success" className="w-24 !h-1" />
-              <span className="text-[12px] text-muted-foreground tabular-nums">{donePct}% done</span>
+              <span className="text-xs text-muted-foreground tabular-nums">{donePct}% done</span>
             </div>
 
             {onlineUsers.length > 0 && (
@@ -259,13 +311,13 @@ export function BoardPageClient({
                 <div className="flex -space-x-1.5">
                   {onlineUsers.slice(0, 5).map((user) => (
                     <div key={user.id} className="relative" title={`${user.displayName} · online`}>
-                      <div className="w-6 h-6 rounded-full flex items-center justify-center text-[10px] text-white font-semibold ring-2 ring-background" style={{ backgroundColor: user.avatarColor }}>
+                      <div className="w-6 h-6 rounded-full flex items-center justify-center text-2xs text-white font-semibold ring-2 ring-background" style={{ backgroundColor: user.avatarColor, color: avatarTextColor(user.avatarColor) }}>
                         {user.displayName.charAt(0)}
                       </div>
                     </div>
                   ))}
                 </div>
-                <span className="flex items-center gap-1.5 text-[12px] text-muted-foreground">
+                <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
                   {onlineUsers.length} online
                 </span>
@@ -278,6 +330,7 @@ export function BoardPageClient({
       {/* Kanban canvas */}
       <div className="flex-1 overflow-hidden relative">
         <BoardCanvas
+          ref={canvasRef}
           board={board}
           columns={columns}
           currentUserId={currentUserId}
@@ -296,6 +349,8 @@ export function BoardPageClient({
             allColumns={allColumns}
             currentUserId={currentUserId}
             currentUserRole={currentUserRole}
+            boardMemberIds={boardMemberIds}
+            onCommentCountChange={(ticketId, delta) => canvasRef.current?.adjustCommentCount(ticketId, delta)}
           />
         )}
       </AnimatePresence>
@@ -306,7 +361,7 @@ export function BoardPageClient({
           <div className="fixed inset-y-0 right-0 w-full sm:w-[min(880px,100vw)] bg-surface-elevated border-l border-surface-border flex items-center justify-center z-40">
             <div className="flex flex-col items-center gap-3 text-muted-foreground">
               <div className="w-5 h-5 border-2 border-muted-foreground/25 border-t-muted-foreground rounded-full animate-spin" />
-              <p className="text-[13px]">Loading ticket…</p>
+              <p className="text-sm">Loading ticket…</p>
             </div>
           </div>
         )}
@@ -327,5 +382,6 @@ export function BoardPageClient({
         )}
       </AnimatePresence>
     </div>
+    </MotionConfig>
   );
 }

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
-import { parseDocumentName, TokenError, verifyRealtimeToken } from "./token.js";
+import { afterRecheck, needsRecheck, parseDocumentName, TokenError, verifyRealtimeToken } from "./token.js";
 
 const SECRET = "x".repeat(40);
 const b64 = (o: unknown) => Buffer.from(JSON.stringify(o)).toString("base64url");
@@ -31,4 +31,17 @@ test("only notebook documents with sane ids are accepted", () => {
   assert.deepEqual(parseDocumentName("notebook:clxyz1234567890"), { kind: "notebook", id: "clxyz1234567890" });
   assert.equal(parseDocumentName("notebook:../../etc"), null);
   assert.equal(parseDocumentName("board:clxyz1234567890"), null);
+});
+
+test("connections are re-checked once their ticket (or last check) expires", () => {
+  assert.equal(needsRecheck(now + 30, now), false);
+  assert.equal(needsRecheck(now, now), true);
+  assert.equal(needsRecheck(now - 1, now), true);
+  assert.equal(needsRecheck(Number.NaN, now), true, "a missing expiry is treated as expired");
+});
+
+test("a recheck keeps valid connections and closes revoked or unverifiable ones", () => {
+  assert.deepEqual(afterRecheck("ok", now, 600), { keep: true, validUntil: now + 600 });
+  assert.deepEqual(afterRecheck("revoked", now, 600), { keep: false, reason: "access revoked" });
+  assert.deepEqual(afterRecheck("error", now, 600), { keep: false, reason: "access check failed" });
 });

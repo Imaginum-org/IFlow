@@ -5,6 +5,8 @@ import { prisma } from "@/lib/prisma";
 import { logActivity } from "@/lib/activity";
 import { addCommentSchema } from "@/lib/validators";
 import { extractMentionedUserIds } from "@/lib/mentions";
+import { assertTicketAccess, BoardAccessError, usersWithTicketAccessWhere, viewerOf } from "@/lib/authz/boards";
+import { log, logId } from "@/lib/log";
 import type { Comment } from "@prisma/client";
 
 type Result<T> = { success: true; data: T } | { success: false; error: string };
@@ -21,6 +23,7 @@ export async function addComment(input: {
     if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
 
     const { ticketId, body } = parsed.data;
+    await assertTicketAccess(viewerOf(session.user), ticketId);
 
     const ticket = await prisma.ticket.findUnique({
       where: { id: ticketId },
@@ -50,8 +53,10 @@ export async function addComment(input: {
     // @mentions → in-portal notifications (fail-soft: never break commenting
     // if the additive Notification table hasn't been migrated yet).
     try {
+      // Only people who may open this ticket are matched (QA-14): mentioning
+      // someone without access notifies no one and reveals nothing.
       const members = await prisma.user.findMany({
-        where: { isActive: true },
+        where: { isActive: true, ...usersWithTicketAccessWhere(ticket) },
         select: { id: true, username: true, displayName: true },
       });
       const mentionedIds = extractMentionedUserIds(body, members, session.user.id);
@@ -70,12 +75,13 @@ export async function addComment(input: {
         });
       }
     } catch (mentionError) {
-      console.error("mention notification error (non-blocking):", mentionError);
+      log.error("comment.mention_notify_failed", { error: mentionError, ticketId, commentId: comment.id });
     }
 
     return { success: true, data: comment };
   } catch (error) {
-    console.error("addComment error:", error);
+    if (error instanceof BoardAccessError) return { success: false, error: error.message };
+    log.error("comment.create_failed", { error, ticketId: logId(input?.ticketId) });
     return { success: false, error: "Failed to add comment" };
   }
 }

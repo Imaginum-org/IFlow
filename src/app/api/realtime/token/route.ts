@@ -1,6 +1,7 @@
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { realtimeConfigured, signRealtimeToken } from "@/lib/realtime-token";
+import { log } from "@/lib/log";
 
 export const dynamic = "force-dynamic";
 
@@ -18,13 +19,22 @@ export async function GET(req: Request) {
   const notebookId = new URL(req.url).searchParams.get("notebookId") ?? "";
   if (!/^[a-z0-9]{10,40}$/i.test(notebookId)) return Response.json({ error: "bad_request" }, { status: 400, headers: noStore });
   const notebook = await prisma.notebook.findUnique({ where: { id: notebookId }, select: { id: true } });
-  if (!notebook) return Response.json({ error: "not_found" }, { status: 404, headers: noStore });
+  if (!notebook) {
+    // Not in the caller's company (or deleted): ids only, never the ticket.
+    log.warn("realtime.token.refused", { userId: session.user.id, orgId: session.user.orgId, notebookId });
+    return Response.json({ error: "not_found" }, { status: 404, headers: noStore });
+  }
 
-  const token = signRealtimeToken({
-    sub: session.user.id,
-    org: session.user.orgId,
-    doc: `notebook:${notebook.id}`,
-    name: session.user.displayName,
-  });
-  return Response.json({ token }, { headers: noStore });
+  try {
+    const token = signRealtimeToken({
+      sub: session.user.id,
+      org: session.user.orgId,
+      doc: `notebook:${notebook.id}`,
+      name: session.user.displayName,
+    });
+    return Response.json({ token }, { headers: noStore });
+  } catch (error) {
+    log.error("realtime.token.sign_failed", { userId: session.user.id, error });
+    return Response.json({ error: "realtime_unavailable" }, { status: 503, headers: noStore });
+  }
 }

@@ -33,10 +33,10 @@ export function PendingInvites({ invites }: { invites: PendingInvite[] }) {
           const expired = new Date(inv.expiresAt).getTime() < now;
           const days = Math.max(0, Math.ceil((new Date(inv.expiresAt).getTime() - now) / 86_400_000));
           return (
-            <li key={inv.id} className="flex flex-wrap items-center gap-3 px-4 py-2.5 text-[13px]">
+            <li key={inv.id} className="flex flex-wrap items-center gap-3 px-4 py-2.5 text-sm">
               <span className="font-medium truncate min-w-0 flex-1">{inv.email}</span>
               <Badge>{ROLE_LABEL[inv.role] ?? inv.role}</Badge>
-              <span className="flex items-center gap-1 text-[12px] text-muted-foreground">
+              <span className="flex items-center gap-1 text-xs text-muted-foreground">
                 <Clock size={12} /> {expired ? "Expired" : `${days}d left`} · by {inv.invitedBy}
               </span>
               <div className="flex gap-1.5">

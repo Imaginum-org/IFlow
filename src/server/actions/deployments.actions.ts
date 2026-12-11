@@ -1,6 +1,7 @@
 "use server";
 import { unstable_noStore as noStore } from "next/cache";
 import { auth } from "@/lib/auth";
+import { log } from "@/lib/log";
 
 export type DeploymentStatus = "READY" | "BUILDING" | "ERROR" | "QUEUED" | "CANCELED";
 
@@ -21,7 +22,7 @@ export interface DeploymentHealth {
   errors?: { frontend?: string; backend?: string };
 }
 
-// Fallback demo data when no tokens are configured at all.
+// Demo data for local development when no tokens are configured. Never shown in production.
 const MOCK_DATA: DeploymentHealth = {
   configured: false,
   frontend: {
@@ -57,28 +58,34 @@ async function fetchJson(url: string, init: RequestInit): Promise<{ status: numb
   return { status: res.status, body };
 }
 
+const NOT_CONFIGURED: DeploymentHealth = { configured: false, frontend: null, backend: null };
+
+/**
+ * IFlow's OWN deployment status (Vercel/Railway tokens are platform-wide env vars), so it is
+ * shown to IFlow staff only (`session.user.isPlatformAdmin`); customers get "not configured".
+ */
 export async function getDeploymentStatuses(): Promise<DeploymentHealth> {
   noStore();
   const session = await auth();
-  if (!session?.user?.id) return { configured: false, frontend: null, backend: null };
+  if (!session?.user?.id || !session.user.isPlatformAdmin) return NOT_CONFIGURED;
 
   const vercelToken = process.env.VERCEL_TOKEN?.trim();
   const railwayToken = process.env.RAILWAY_TOKEN?.trim();
-  if (!vercelToken && !railwayToken) return MOCK_DATA;
+  if (!vercelToken && !railwayToken) return process.env.NODE_ENV === "production" ? NOT_CONFIGURED : MOCK_DATA;
 
   const errors: NonNullable<DeploymentHealth["errors"]> = {};
   const [frontend, backend] = await Promise.all([
     vercelToken
       ? getVercel(vercelToken).catch((e) => {
           errors.frontend = message(e);
-          console.error("[deployments] Vercel:", errors.frontend);
+          log.error("deployments.vercel_failed", { error: e });
           return null;
         })
       : Promise.resolve(null),
     railwayToken
       ? getRailway(railwayToken).catch((e) => {
           errors.backend = message(e);
-          console.error("[deployments] Railway:", errors.backend);
+          log.error("deployments.railway_failed", { error: e });
           return null;
         })
       : Promise.resolve(null),

@@ -5,7 +5,7 @@ import { ArrowLeft, Eye, EyeOff, Save, Trash2, KeyRound, Copy, Check, Search } f
 import { Badge, Button, Card, CardHeader, Dialog, EmptyState, IconButton, Input, Segmented, Textarea } from "@/components/ui";
 import Link from "next/link";
 import { toast } from "sonner";
-import { saveEnvironmentVariable, deleteEnvironmentVariable, saveMultipleEnvironmentVariables } from "@/server/actions/environment.actions";
+import { saveEnvVar, deleteEnvVar, importEnvVars } from "@/server/actions/environment.actions";
 
 type Variable = {
   id: string;
@@ -78,7 +78,13 @@ export function EnvironmentDetailClient({
           return;
         }
 
-        const res = await saveMultipleEnvironmentVariables(environment.id, parsedVars);
+        const result = await importEnvVars({ environmentId: environment.id, variables: parsedVars });
+        // Expected failures come back as { success: false, error } with a message safe to show.
+        if (!result.success) {
+          toast.error(result.error);
+          return;
+        }
+        const res = result.data;
         
         // Update local state by re-merging
         setVariables(prev => {
@@ -101,7 +107,12 @@ export function EnvironmentDetailClient({
         toast.success(`Imported ${parsedVars.length} variables successfully`);
       } else {
         if (!newKey.trim() || !newValue.trim()) return setIsSaving(false);
-        const res = await saveEnvironmentVariable(environment.id, newKey.trim(), newValue.trim());
+        const result = await saveEnvVar({ environmentId: environment.id, key: newKey.trim(), value: newValue.trim() });
+        if (!result.success) {
+          toast.error(result.error);
+          return;
+        }
+        const res = result.data;
         setVariables(prev => {
           const existing = prev.findIndex(v => v.key === newKey.trim());
           if (existing >= 0) {
@@ -115,8 +126,8 @@ export function EnvironmentDetailClient({
         setNewValue("");
         toast.success("Variable saved successfully");
       }
-    } catch (err: any) {
-      toast.error(err.message || "Failed to save variable(s)");
+    } catch {
+      toast.error("Couldn't save. Check your connection and try again.");
     } finally {
       setIsSaving(false);
     }
@@ -124,11 +135,15 @@ export function EnvironmentDetailClient({
 
   const handleDelete = async (id: string) => {
     try {
-      await deleteEnvironmentVariable(id, environment.id);
+      const res = await deleteEnvVar({ id, environmentId: environment.id });
+      if (!res.success) {
+        toast.error(res.error);
+        return;
+      }
       setVariables(prev => prev.filter(v => v.id !== id));
       toast.success("Deleted successfully");
-    } catch (err: any) {
-      toast.error(err.message || "Failed to delete variable");
+    } catch {
+      toast.error("Couldn't delete the variable. Check your connection and try again.");
     }
   };
 
@@ -171,7 +186,7 @@ export function EnvironmentDetailClient({
     <div className="w-full h-full flex flex-col">
       <div className="flex-1 overflow-y-auto custom-scrollbar">
         <div className="px-4 sm:px-6 lg:px-10 py-6 max-w-4xl mx-auto space-y-5 animate-fade-in">
-          <Link href="/environments" className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-muted-foreground hover:text-foreground transition-colors">
+          <Link href="/environments" className="inline-flex items-center gap-1.5 text-sm font-semibold text-muted-foreground hover:text-foreground transition-colors">
             <ArrowLeft size={15} /> All environments
           </Link>
 
@@ -180,8 +195,8 @@ export function EnvironmentDetailClient({
               <KeyRound size={20} />
             </div>
             <div className="min-w-0 flex-1">
-              <h1 className="text-[20px] font-semibold tracking-tight text-foreground">{environment.name}</h1>
-              <p className="text-[12.5px] text-muted-foreground">{environment.project.name}</p>
+              <h1 className="text-2xl font-semibold tracking-tight text-foreground">{environment.name}</h1>
+              <p className="text-sm text-muted-foreground">{environment.project.name}</p>
             </div>
             <Badge tone={canWrite ? "success" : "info"} dot>
               {canWrite ? "You can edit" : "Read only"}
@@ -196,6 +211,7 @@ export function EnvironmentDetailClient({
                 description="Values are encrypted at rest."
                 action={
                   <Segmented
+                    aria-label="Entry mode"
                     value={bulkMode ? "bulk" : "single"}
                     onChange={(v) => setBulkMode(v === "bulk")}
                     options={[
@@ -224,7 +240,7 @@ export function EnvironmentDetailClient({
                       aria-label=".env contents"
                     />
                     <div className="flex items-center justify-between gap-3">
-                      <p className="text-[12px] text-muted-foreground">One NAME=value per line. Comments (#) and blank lines are ignored.</p>
+                      <p className="text-xs text-muted-foreground">One NAME=value per line. Comments (#) and blank lines are ignored.</p>
                       <Button variant="primary" loading={isSaving} disabled={!bulkText.trim()}>
                         {!isSaving && <Save size={14} />} Import variables
                       </Button>
@@ -259,14 +275,14 @@ export function EnvironmentDetailClient({
                 <EmptyState icon={<KeyRound size={22} />} title="No variables yet" description={canWrite ? "Add your first variable above, or paste a whole .env file." : "Nobody has added variables to this environment yet."} />
               </div>
             ) : visible.length === 0 ? (
-              <p className="p-8 text-center text-[13px] text-muted-foreground">No variables match “{query}”.</p>
+              <p className="p-8 text-center text-sm text-muted-foreground">No variables match “{query}”.</p>
             ) : (
               <ul className="divide-y divide-surface-border">
                 {visible.map((variable) => {
                   const isVisible = visibleValues.has(variable.id);
                   return (
                     <li key={variable.id} className="flex flex-wrap sm:flex-nowrap items-center gap-x-4 gap-y-1 px-5 py-3 hover:bg-surface-hover/60 transition-colors">
-                      <code className="sm:w-[38%] font-mono text-[13px] font-semibold text-foreground truncate" title={variable.key}>
+                      <code className="sm:w-[38%] font-mono text-sm font-semibold text-foreground truncate" title={variable.key}>
                         {variable.key}
                       </code>
                       <input
@@ -274,7 +290,7 @@ export function EnvironmentDetailClient({
                         value={variable.value}
                         readOnly
                         aria-label={`Value of ${variable.key}`}
-                        className="flex-1 min-w-0 bg-transparent border-none font-mono text-[13px] text-muted-foreground focus:outline-none"
+                        className="flex-1 min-w-0 bg-transparent border-none font-mono text-sm text-muted-foreground focus:outline-none"
                       />
                       <div className="flex items-center gap-0.5 ml-auto">
                         <IconButton label={isVisible ? "Hide value" : "Reveal value"} onClick={() => toggleVisibility(variable.id)}>
@@ -320,7 +336,7 @@ export function EnvironmentDetailClient({
             </>
           }
         >
-          <p className="text-[13px] text-muted-foreground">
+          <p className="text-sm text-muted-foreground">
             <code className="font-mono font-semibold text-foreground">{deleteVar.key}</code> will be removed from <b className="text-foreground">{environment.name}</b>.
           </p>
         </Dialog>

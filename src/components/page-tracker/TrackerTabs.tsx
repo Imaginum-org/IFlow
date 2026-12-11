@@ -27,7 +27,7 @@ export function TrackerTabs({ isLead, pendingReviews }: { isLead: boolean; pendi
             <Link
               key={t.href}
               href={t.href}
-              className={`flex items-center gap-1.5 h-10 text-[13px] font-medium border-b-[1.5px] -mb-px whitespace-nowrap transition-colors ${
+              className={`flex items-center gap-1.5 h-10 text-sm font-medium border-b-[1.5px] -mb-px whitespace-nowrap transition-colors ${
                 active
                   ? "border-foreground text-foreground"
                   : "border-transparent text-muted-foreground hover:text-foreground"
@@ -36,7 +36,7 @@ export function TrackerTabs({ isLead, pendingReviews }: { isLead: boolean; pendi
               <Icon size={14} className={active ? "" : "opacity-70"} />
               {t.label}
               {"badge" in t && t.badge ? (
-                <span className="min-w-[18px] h-[18px] px-1 inline-flex items-center justify-center text-[10.5px] font-semibold rounded-full bg-primary text-primary-foreground tabular-nums">
+                <span className="min-w-[18px] h-[18px] px-1 inline-flex items-center justify-center text-2xs font-semibold rounded-full bg-primary text-primary-foreground tabular-nums">
                   {t.badge}
                 </span>
               ) : null}

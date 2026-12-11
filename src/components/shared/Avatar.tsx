@@ -1,4 +1,5 @@
 import React from "react";
+import { avatarTextColor } from "./avatar-text";
 
 interface AvatarProps {
   name?: string;
@@ -20,10 +21,10 @@ export function Avatar({ name, color, displayName, avatarColor, size = "md" }: A
     .toUpperCase();
 
   const sizeClasses = {
-    xs: "w-5 h-5 text-[9px]",
-    sm: "w-8 h-8 text-[11px]",
-    md: "w-10 h-10 text-[13px]",
-    lg: "w-12 h-12 text-[15px]",
+    xs: "w-5 h-5 text-2xs",
+    sm: "w-8 h-8 text-2xs",
+    md: "w-10 h-10 text-sm",
+    lg: "w-12 h-12 text-md",
     xl: "w-full h-full text-[28px]",
   };
 
@@ -34,6 +35,7 @@ export function Avatar({ name, color, displayName, avatarColor, size = "md" }: A
       className={`rounded-full flex items-center justify-center text-white font-semibold flex-shrink-0 overflow-hidden ${!isXl ? sizeClasses[size] : ""}`}
       style={{ 
         background: finalColor,
+        color: avatarTextColor(finalColor),
         ...(isXl ? { width: "100%", height: "100%", fontSize: "28px" } : {})
       }}
     >

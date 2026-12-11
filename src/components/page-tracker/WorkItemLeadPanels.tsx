@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { ShieldAlert, UserCog } from "lucide-react";
+import { useConfirm } from "@/components/ui";
 import type { Priority } from "@/lib/page-tracker/constants";
 import {
   adminOverrideUpdate,
@@ -62,6 +63,7 @@ export function LeadControls({
   const [required, setRequired] = useState(item.isRequired);
   const [exclusion, setExclusion] = useState(item.exclusionReason ?? "");
   const [cancelReason, setCancelReason] = useState("");
+  const { confirm: ask, dialog: confirmDialog } = useConfirm();
 
   const run = async (fn: () => Promise<{ success: boolean; error?: string }>, msg: string, reset?: () => void) => {
     setBusy(true);
@@ -78,6 +80,7 @@ export function LeadControls({
 
   return (
     <div className="space-y-5">
+      {confirmDialog}
       {!closed && (
         <>
           <div className="space-y-5">
@@ -124,7 +127,7 @@ export function LeadControls({
           </div>
 
           <div className="rounded-lg border border-surface-border bg-surface-elevated p-3 space-y-3">
-            <p className="text-[12px] font-medium text-muted-foreground">Planning</p>
+            <p className="text-xs font-medium text-muted-foreground">Planning</p>
             <div className="grid grid-cols-1 gap-3">
               <div>
                 <label className={labelCls}>Priority</label>
@@ -139,7 +142,7 @@ export function LeadControls({
                 <input type="date" className={inputCls} value={due} onChange={(e) => setDue(e.target.value)} />
               </div>
             </div>
-            <label className="flex items-center gap-2.5 text-[12.5px] cursor-pointer">
+            <label className="flex items-center gap-2.5 text-sm cursor-pointer">
               <input type="checkbox" className="accent-[hsl(var(--primary))]" checked={required} onChange={(e) => setRequired(e.target.checked)} />
               Required for the page completion gate
             </label>
@@ -179,8 +182,14 @@ export function LeadControls({
             <button
               className={btnDanger}
               disabled={busy || cancelReason.trim().length < 3}
-              onClick={() => {
-                if (!confirm("Cancel this work item? It will no longer count toward the page.")) return;
+              onClick={async () => {
+                const ok = await ask({
+                  title: "Cancel this work item?",
+                  description: "It will no longer count toward the page.",
+                  confirmLabel: "Cancel item",
+                  danger: true,
+                });
+                if (!ok) return;
                 run(() => cancelWorkItem({ workItemId: item.id, reason: cancelReason }), "Work item cancelled", () => setCancelReason(""));
               }}
             >
@@ -261,12 +270,12 @@ export function AdminOverride({
 
   return (
     <div className="rounded-xl border border-red-500/30 bg-red-500/5 p-4">
-      <button className="flex items-center gap-2 text-[12.5px] font-semibold text-red-500" onClick={() => setOpen((v) => !v)}>
+      <button className="flex items-center gap-2 text-sm font-semibold text-red-500" onClick={() => setOpen((v) => !v)}>
         <ShieldAlert size={15} /> Administrative override {open ? "▾" : "▸"}
       </button>
       {open && (
         <div className="mt-3 space-y-3">
-          <p className="text-[12px] text-muted-foreground">
+          <p className="text-xs text-muted-foreground">
             This edits another person’s work item. It is not the normal way to update work — the change is recorded in the audit log with your name, the reason and a visible “admin override” flag, and the owner is notified.
           </p>
           <div>

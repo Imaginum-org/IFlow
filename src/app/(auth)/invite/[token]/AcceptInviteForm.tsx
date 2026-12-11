@@ -47,7 +47,7 @@ export function AcceptInviteForm({ token, email }: { token: string; email: strin
         <PasswordInput autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
       </Field>
       {error && (
-        <div className="flex items-start gap-2 text-[13px] text-red-600 dark:text-red-400" role="alert">
+        <div className="flex items-start gap-2 text-sm text-danger" role="alert">
           <CircleAlert size={15} className="mt-px shrink-0" />
           {error}
         </div>

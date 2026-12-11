@@ -13,7 +13,7 @@ export async function AccountBanner({ userId }: { userId: string }) {
   if (!user || user.emailVerifiedAt) return null;
 
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-4 sm:px-6 py-2 border-b border-amber-500/20 bg-amber-500/[0.06] text-[12.5px] text-amber-800 dark:text-amber-300">
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-4 sm:px-6 py-2 border-b border-amber-500/20 bg-amber-500/[0.06] text-sm text-amber-800 dark:text-amber-300">
       <MailWarning size={14} className="shrink-0" />
       {user.email ? (
         <>

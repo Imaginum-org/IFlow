@@ -54,15 +54,15 @@ function PageName({ p }: { p: Overview["pages"][number] }) {
     <span className="min-w-0">
       <span className="flex items-center gap-2 min-w-0">
         <PriorityIcon priority={p.priority as Priority} size={13} />
-        <span className="text-[14px] font-medium text-foreground truncate">{p.name}</span>
-        <span className="shrink-0 text-[11px] text-muted-foreground">{p.type === "MODULE" ? "Module" : "Page"}</span>
+        <span className="text-base font-medium text-foreground truncate">{p.name}</span>
+        <span className="shrink-0 text-2xs text-muted-foreground">{p.type === "MODULE" ? "Module" : "Page"}</span>
       </span>
-      <span className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[12px] text-muted-foreground tabular-nums whitespace-nowrap" title={`Last activity ${formatDistanceToNow(new Date(p.lastActivity), { addSuffix: true })}`}>
+      <span className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground tabular-nums whitespace-nowrap" title={`Last activity ${formatDistanceToNow(new Date(p.lastActivity), { addSuffix: true })}`}>
         <span>{p.openItems} open</span>
         {p.pendingReviews > 0 && <span className="text-primary">{p.pendingReviews} in review</span>}
-        {p.overdue > 0 && <span className="text-red-600 dark:text-red-400">{p.overdue} overdue</span>}
+        {p.overdue > 0 && <span className="text-danger">{p.overdue} overdue</span>}
         {p.openBugs > 0 && (
-          <span className="text-orange-600 dark:text-orange-400">
+          <span className="text-warning">
             {p.openBugs} bug{p.openBugs > 1 ? "s" : ""}
           </span>
         )}
@@ -76,7 +76,7 @@ function StreamCell({ s, color, compact }: { s: Overview["pages"][number]["strea
   const state = streamState(s);
   return (
     <span className="min-w-0 block">
-      <span className="flex items-center justify-between gap-2 text-[12px]">
+      <span className="flex items-center justify-between gap-2 text-xs">
         <span className="truncate" style={{ color: state.color === "#9AA1AE" ? undefined : state.color }}>
           <span className={state.color === "#9AA1AE" ? "text-muted-foreground" : ""}>{state.label}</span>
         </span>
@@ -91,7 +91,7 @@ function StreamCell({ s, color, compact }: { s: Overview["pages"][number]["strea
 
 function LifecycleTag({ lifecycle }: { lifecycle: PageLifecycle }) {
   return (
-    <span className="inline-flex items-center gap-1.5 text-[12px] text-foreground/85 whitespace-nowrap max-w-full">
+    <span className="inline-flex items-center gap-1.5 text-xs text-foreground/85 whitespace-nowrap max-w-full">
       <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ background: LIFECYCLE_COLOR[lifecycle] }} />
       <span className="truncate">{LIFECYCLE_LABEL[lifecycle]}</span>
     </span>
@@ -162,8 +162,8 @@ export function PageTrackerClient({
         {/* Header */}
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <h1 className="text-[22px] font-semibold text-foreground tracking-[-0.02em]">Pages &amp; modules</h1>
-            <p className="text-[13px] text-muted-foreground mt-1">
+            <h1 className="text-3xl font-semibold text-foreground tracking-[-0.02em]">Pages &amp; modules</h1>
+            <p className="text-sm text-muted-foreground mt-1">
               {projectName} · design, development and testing tracked separately for every page.
             </p>
           </div>
@@ -178,8 +178,8 @@ export function PageTrackerClient({
         <dl className="grid grid-cols-3 gap-x-4 gap-y-4 sm:flex sm:flex-wrap sm:gap-x-0 border-y border-surface-border py-3.5">
           {tiles.map((t, i) => (
             <div key={t.label} className={`sm:px-5 sm:first:pl-0 ${i > 0 ? "sm:border-l sm:border-surface-border" : ""}`}>
-              <dt className="text-[12px] text-muted-foreground whitespace-nowrap">{t.label}</dt>
-              <dd className={`text-[20px] leading-none font-semibold tabular-nums mt-1.5 ${t.alert && t.value > 0 ? "text-red-600 dark:text-red-400" : "text-foreground"}`}>{t.value}</dd>
+              <dt className="text-xs text-muted-foreground whitespace-nowrap">{t.label}</dt>
+              <dd className={`text-2xl leading-none font-semibold tabular-nums mt-1.5 ${t.alert && t.value > 0 ? "text-danger" : "text-foreground"}`}>{t.value}</dd>
             </div>
           ))}
         </dl>
@@ -187,17 +187,17 @@ export function PageTrackerClient({
         {/* Insights: folded away by default */}
         {s.total > 0 && (
           <details className="group">
-            <summary className="list-none cursor-pointer inline-flex items-center gap-1.5 text-[13px] font-medium text-muted-foreground hover:text-foreground select-none">
+            <summary className="list-none cursor-pointer inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-foreground select-none">
               <ChevronRight size={14} className="transition-transform group-open:rotate-90" />
               Insights
-              <span className="font-normal text-[12.5px]">— work items by status, workstream progress, open bugs</span>
+              <span className="font-normal text-sm">— work items by status, workstream progress, open bugs</span>
             </summary>
             <div className="mt-4">
           <section className="grid grid-cols-1 xl:grid-cols-3 border-y border-surface-border divide-y xl:divide-y-0 xl:divide-x divide-surface-border">
             <div className="py-5 xl:pr-8">
-              <p className="text-[13px] font-semibold text-foreground mb-4">Work items by status</p>
+              <p className="text-sm font-semibold text-foreground mb-4">Work items by status</p>
               {statusTotal === 0 ? (
-                <p className="text-[12px] text-muted-foreground">No work items yet.</p>
+                <p className="text-xs text-muted-foreground">No work items yet.</p>
               ) : (
                 <>
                   <div className="flex h-2 gap-0.5 rounded-full overflow-hidden bg-foreground/[0.06]">
@@ -215,7 +215,7 @@ export function PageTrackerClient({
                     {(Object.keys(STATUS_LABEL) as WorkItemStatus[])
                       .filter((k) => overview.byStatus[k])
                       .map((k) => (
-                        <span key={k} className="text-[11.5px] text-muted-foreground flex items-center gap-1.5">
+                        <span key={k} className="text-xs text-muted-foreground flex items-center gap-1.5">
                           <span className="w-2 h-2 rounded-full" style={{ background: STATUS_COLOR[k] }} />
                           {STATUS_LABEL[k]} <span className="text-foreground tabular-nums">{overview.byStatus[k]}</span>
                         </span>
@@ -226,13 +226,13 @@ export function PageTrackerClient({
             </div>
   
             <div className="py-5 xl:px-8">
-              <p className="text-[13px] font-semibold text-foreground mb-4">Workstream progress</p>
+              <p className="text-sm font-semibold text-foreground mb-4">Workstream progress</p>
               <div className="space-y-3">
                 {WORKSTREAMS.map((w) => {
                   const d = overview.workstreams[w];
                   return (
                     <div key={w}>
-                      <div className="flex justify-between text-[12px] mb-1">
+                      <div className="flex justify-between text-xs mb-1">
                         <span className="font-medium text-foreground">{WORKSTREAM_LABEL[w]}</span>
                         <span className="text-muted-foreground tabular-nums">
                           {d.done}/{d.total} done
@@ -243,22 +243,22 @@ export function PageTrackerClient({
                   );
                 })}
               </div>
-              <p className="text-[11.5px] text-muted-foreground mt-4">
+              <p className="text-xs text-muted-foreground mt-4">
                 Progress is informational — a page is complete only when every required item is approved.
               </p>
             </div>
   
             <div className="py-5 xl:pl-8">
-              <p className="text-[13px] font-semibold text-foreground mb-4">
+              <p className="text-sm font-semibold text-foreground mb-4">
                 Open bugs by severity
               </p>
               {bugTotal === 0 ? (
-                <p className="text-[12px] text-muted-foreground">No open bugs.</p>
+                <p className="text-xs text-muted-foreground">No open bugs.</p>
               ) : (
                 <div className="space-y-2">
                   {(["CRITICAL", "HIGH", "MEDIUM", "LOW"] as const).map((sev) => (
                     <div key={sev} className="flex items-center gap-3">
-                      <span className="text-[11.5px] w-16 text-muted-foreground">{sev[0] + sev.slice(1).toLowerCase()}</span>
+                      <span className="text-xs w-16 text-muted-foreground">{sev[0] + sev.slice(1).toLowerCase()}</span>
                       <div className="flex-1 h-1.5 rounded-full bg-foreground/[0.06] overflow-hidden">
                         <div
                           className="h-full rounded-full"
@@ -268,7 +268,7 @@ export function PageTrackerClient({
                           }}
                         />
                       </div>
-                      <span className="text-[12px] font-semibold tabular-nums w-5 text-right">
+                      <span className="text-xs font-semibold tabular-nums w-5 text-right">
                         {overview.bugsBySeverity[sev] ?? 0}
                       </span>
                     </div>
@@ -353,7 +353,7 @@ export function PageTrackerClient({
             {/* Desktop: table */}
             <div className="hidden md:block rounded-xl border border-surface-border overflow-x-auto bg-surface-elevated">
               <div className="min-w-[900px]">
-                <div className={`grid ${PAGE_GRID} gap-5 px-4 h-9 items-center text-[12px] text-muted-foreground border-b border-surface-border`}>
+                <div className={`grid ${PAGE_GRID} gap-5 px-4 h-9 items-center text-xs text-muted-foreground border-b border-surface-border`}>
                   <span>Page</span>
                   {WORKSTREAMS.map((w) => (
                     <span key={w}>{WORKSTREAM_LABEL[w]}</span>
@@ -371,7 +371,7 @@ export function PageTrackerClient({
                         ))}
                         <span className="min-w-0">
                           <UserChip user={p.owner} empty="No owner" />
-                          <span className="block text-[12px] text-muted-foreground tabular-nums mt-1">{p.targetDate ? `Target ${fmtDate(p.targetDate)}` : "No target date"}</span>
+                          <span className="block text-xs text-muted-foreground tabular-nums mt-1">{p.targetDate ? `Target ${fmtDate(p.targetDate)}` : "No target date"}</span>
                         </span>
                         <span className="flex justify-end">
                           <LifecycleTag lifecycle={p.lifecycle as PageLifecycle} />
@@ -395,14 +395,14 @@ export function PageTrackerClient({
                     <div className="grid grid-cols-3 gap-3 mt-4">
                       {WORKSTREAMS.map((w) => (
                         <div key={w} className="min-w-0">
-                          <p className="text-[11.5px] text-muted-foreground mb-1">{WORKSTREAM_LABEL[w]}</p>
+                          <p className="text-xs text-muted-foreground mb-1">{WORKSTREAM_LABEL[w]}</p>
                           <StreamCell s={p.streams[w]} color={WORKSTREAM_COLOR[w]} compact />
                         </div>
                       ))}
                     </div>
                     <div className="flex items-center justify-between gap-3 mt-4 pt-3 border-t border-surface-border">
                       <UserChip user={p.owner} empty="No owner" />
-                      <span className="text-[12px] text-muted-foreground tabular-nums">{p.targetDate ? fmtDate(p.targetDate) : ""}</span>
+                      <span className="text-xs text-muted-foreground tabular-nums">{p.targetDate ? fmtDate(p.targetDate) : ""}</span>
                     </div>
                   </Link>
                 </li>
@@ -414,10 +414,10 @@ export function PageTrackerClient({
         {/* Recent activity */}
         {overview.recent.length > 0 && (
           <section>
-            <h3 className="text-[14px] font-semibold text-foreground mb-3">Recent activity</h3>
+            <h3 className="text-base font-semibold text-foreground mb-3">Recent activity</h3>
             <ul className="rounded-xl border border-surface-border divide-y divide-surface-border">
               {overview.recent.map((a) => (
-                <li key={a.id} className="px-4 py-2.5 text-[13px] text-muted-foreground flex flex-wrap items-baseline gap-x-1.5">
+                <li key={a.id} className="px-4 py-2.5 text-sm text-muted-foreground flex flex-wrap items-baseline gap-x-1.5">
                   <span className="font-medium text-foreground">{a.actor.displayName}</span>
                   <span>{ACTION_LABEL[a.action] ?? a.action.toLowerCase().replace(/_/g, " ")}</span>
                   {a.page && (
@@ -426,7 +426,7 @@ export function PageTrackerClient({
                     </Link>
                   )}
                   {a.isOverride && <Pill color="#D1495B">admin override</Pill>}
-                  <span className="text-[12px] ml-auto">
+                  <span className="text-xs ml-auto">
                     {formatDistanceToNow(new Date(a.createdAt), { addSuffix: true })}
                   </span>
                 </li>
@@ -482,7 +482,7 @@ function CreatePageModal({ members, onClose }: { members: Member[]; onClose: () 
   };
 
   const Check = ({ k, label, hint }: { k: keyof typeof f; label: string; hint?: string }) => (
-    <label className="flex items-start gap-2.5 text-[12.5px] cursor-pointer">
+    <label className="flex items-start gap-2.5 text-sm cursor-pointer">
       <input
         type="checkbox"
         className="mt-0.5 accent-[hsl(var(--primary))]"
@@ -491,7 +491,7 @@ function CreatePageModal({ members, onClose }: { members: Member[]; onClose: () 
       />
       <span>
         <span className="font-medium text-foreground">{label}</span>
-        {hint && <span className="block text-[11.5px] text-muted-foreground">{hint}</span>}
+        {hint && <span className="block text-xs text-muted-foreground">{hint}</span>}
       </span>
     </label>
   );
@@ -551,7 +551,7 @@ function CreatePageModal({ members, onClose }: { members: Member[]; onClose: () 
         </div>
 
         <div className="rounded-xl border border-surface-border bg-surface-base p-3.5 space-y-2.5">
-          <p className="text-[12px] font-medium text-muted-foreground">Completion rules</p>
+          <p className="text-xs font-medium text-muted-foreground">Completion rules</p>
           <Check k="designRequired" label="Design is required" />
           <Check k="developmentRequired" label="Development is required" />
           <Check k="testingRequired" label="Testing is required" />

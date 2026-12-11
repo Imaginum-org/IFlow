@@ -8,6 +8,7 @@ import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { HOUR } from "@/lib/tokens";
 import { sendEmail } from "@/lib/email/send";
 import { salesLeadMessage } from "@/lib/email/templates";
+import { log } from "@/lib/log";
 
 export type ContactResult = { ok: true } | { ok: false; error: string; field?: string };
 
@@ -27,6 +28,6 @@ export async function submitContact(input: unknown): Promise<ContactResult> {
   const lead = await basePrisma.salesLead.create({ data: parsed.data });
   const to = process.env.SALES_EMAIL?.trim();
   if (to) after(() => sendEmail(salesLeadMessage({ to, ...parsed.data })));
-  else console.info(`[contact] new lead ${lead.id} from ${parsed.data.company} (set SALES_EMAIL to get these by email)`);
+  else log.info("contact.lead_not_emailed", { leadId: lead.id, hint: "Set SALES_EMAIL to get new leads by email" });
   return { ok: true };
 }
