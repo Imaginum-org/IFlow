@@ -300,7 +300,7 @@ export function GithubTracker({ projectId, initialRepo, isAdmin }: GithubTracker
                   </div>
                   <div className="min-w-0">
                     <div className="flex items-center gap-3 mb-1">
-                      <h2 className="text-2xl font-semibold text-foreground tracking-[-0.02em] truncate">{repoData.fullName}</h2>
+                      <h2 className="page-title truncate">{repoData.fullName}</h2>
                       <a href={repoData.htmlUrl} target="_blank" rel="noopener noreferrer" aria-label={`Open ${repoData.fullName} on GitHub`} className="text-muted-foreground hover:text-foreground transition-colors">
                         <ExternalLink size={16} />
                       </a>

@@ -100,7 +100,7 @@ export function ProfileClient({
           {online && <span className="absolute bottom-1 right-1 w-4 h-4 bg-emerald-500 rounded-full border-[3px] border-surface-elevated" title="Online now" />}
         </div>
         <div className="min-w-0">
-          <h1 className="text-[26px] font-semibold text-foreground tracking-tight leading-tight">{user.displayName}</h1>
+          <h1 className="page-title">{user.displayName}</h1>
           <div className="flex flex-wrap items-center gap-2 mt-2.5">
             <Badge tone={roleTone}>{ROLE_LABEL[user.role] ?? user.role}</Badge>
             <Badge tone="info">{DEPT_LABEL[user.department] ?? user.department}</Badge>

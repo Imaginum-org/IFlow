@@ -112,7 +112,7 @@ export function Sidebar({ isAdmin, isManager, projects, activeProject, boards, u
                   }}
                 />
               </div>
-              <span className="text-md font-semibold text-foreground tracking-[-0.01em]">IFlow</span>
+              <span className="text-[17px] font-semibold text-foreground tracking-[-0.02em]">IFlow</span>
             </Link>
             <button
               onClick={() => setCollapsed(true)}
@@ -167,7 +167,7 @@ export function Sidebar({ isAdmin, isManager, projects, activeProject, boards, u
                         className={cn(
                           "relative flex items-center justify-between h-10 lg:h-8 px-2 rounded-md text-base lg:text-sm transition-colors group",
                           isActive
-                            ? "bg-surface-hover text-foreground font-medium shadow-[inset_0_0_0_1px_hsl(var(--surface-border))]"
+                            ? "bg-surface-elevated text-foreground font-medium shadow-chip ring-1 ring-surface-border"
                             : "text-muted-foreground hover:text-foreground hover:bg-surface-hover/70",
                           collapsed && "justify-center px-0"
                         )}
@@ -175,7 +175,7 @@ export function Sidebar({ isAdmin, isManager, projects, activeProject, boards, u
                         aria-current={isActive ? "page" : undefined}
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
-                          <Icon size={16} className={cn("flex-shrink-0", isActive && "text-foreground")} strokeWidth={1.75} />
+                          <Icon size={16} className={cn("flex-shrink-0", isActive && "text-primary")} strokeWidth={isActive ? 2 : 1.75} />
                           {!collapsed && <span className="truncate">{item.label}</span>}
                         </div>
                         {!collapsed && badge ? (
@@ -223,7 +223,7 @@ export function Sidebar({ isAdmin, isManager, projects, activeProject, boards, u
                     className={cn(
                       "relative flex items-center h-10 lg:h-8 px-2 rounded-md text-base lg:text-sm transition-colors",
                       isActive
-                        ? "bg-surface-hover text-foreground font-medium shadow-[inset_0_0_0_1px_hsl(var(--surface-border))]"
+                        ? "bg-surface-elevated text-foreground font-medium shadow-chip ring-1 ring-surface-border"
                         : "text-muted-foreground hover:text-foreground hover:bg-surface-hover/70",
                       collapsed ? "justify-center px-0" : isAdmin && "pr-8"
                     )}
@@ -231,7 +231,7 @@ export function Sidebar({ isAdmin, isManager, projects, activeProject, boards, u
                     aria-current={isActive ? "page" : undefined}
                   >
                     <span className="flex items-center gap-2.5 overflow-hidden">
-                      <BoardIcon size={15} className="flex-shrink-0" strokeWidth={1.75} />
+                      <BoardIcon size={15} className={cn("flex-shrink-0", isActive && "text-primary")} strokeWidth={isActive ? 2 : 1.75} />
                       {!collapsed && <span className="truncate">{board.name}</span>}
                     </span>
                   </Link>

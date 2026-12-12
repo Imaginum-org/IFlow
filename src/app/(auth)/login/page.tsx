@@ -6,7 +6,7 @@ import { AuthShell } from "@/components/shared/AuthShell";
 import { LoginForm, type LoginNotice } from "./LoginForm";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Sign in - IFlow" };
+export const metadata: Metadata = { title: "Sign in · IFlow" };
 
 type Search = { callbackUrl?: string; changed?: string; reset?: string; joined?: string };
 

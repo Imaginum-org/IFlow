@@ -1,13 +1,14 @@
 "use client";
 
 import { useState } from "react";
-import { CircleCheck } from "lucide-react";
+import { CircleAlert, CircleCheck } from "lucide-react";
 import { submitContact } from "@/server/public/contact.actions";
 import { Button, Field, Input, Select, Textarea } from "@/components/ui";
+import { siteButton } from "@/components/site/button";
 
 const SIZES = ["1-10", "11-50", "51-100", "101-250", "251-500", "500+"] as const;
 
-export function ContactForm({ preset }: { preset?: "business" | "enterprise" }) {
+export function ContactForm({ preset, presetLabel }: { preset?: "business" | "enterprise"; presetLabel?: string }) {
   const [v, setV] = useState({
     name: "",
     email: "",
@@ -23,10 +24,12 @@ export function ContactForm({ preset }: { preset?: "business" | "enterprise" }) 
 
   if (sent) {
     return (
-      <div className="rounded-2xl border border-surface-border bg-surface-elevated p-8 h-fit">
-        <CircleCheck size={24} className="text-emerald-500" />
-        <h2 className="text-3xl font-semibold mt-4">Thanks, we&apos;ll be in touch.</h2>
-        <p className="text-md text-muted-foreground mt-2 leading-relaxed">
+      <div className="site-form-card" role="status">
+        <span className="site-success-ic" aria-hidden="true">
+          <CircleCheck size={20} />
+        </span>
+        <h2 className="site-success-title">Thanks, we’ll be in touch.</h2>
+        <p className="site-success-text">
           Someone from the IFlow team will email you within one working day to find a time that suits you.
         </p>
       </div>
@@ -36,7 +39,8 @@ export function ContactForm({ preset }: { preset?: "business" | "enterprise" }) 
   return (
     <form
       noValidate
-      className="rounded-2xl border border-surface-border bg-surface-elevated p-6 sm:p-8 space-y-5 h-fit"
+      className="site-form site-form-card"
+      aria-label="Contact the IFlow team"
       onSubmit={async (e) => {
         e.preventDefault();
         setBusy(true);
@@ -54,37 +58,49 @@ export function ContactForm({ preset }: { preset?: "business" | "enterprise" }) 
         setSent(true);
       }}
     >
-      <div className="grid gap-5 sm:grid-cols-2">
-        <Field label="Your name" error={errors.name}>
-          <Input className="!h-10 px-3" autoComplete="name" value={v.name} onChange={set("name")} />
+      {presetLabel && <p className="site-form-badge">{presetLabel}</p>}
+      <div className="site-form-fields">
+        <div className="site-form-pair">
+          <Field label="Your name" error={errors.name}>
+            <Input className="!h-10 px-3" autoComplete="name" value={v.name} onChange={set("name")} />
+          </Field>
+          <Field label="Work email" error={errors.email}>
+            <Input className="!h-10 px-3" type="email" autoComplete="email" value={v.email} onChange={set("email")} />
+          </Field>
+        </div>
+        <div className="site-form-pair">
+          <Field label="Company" error={errors.company}>
+            <Input className="!h-10 px-3" autoComplete="organization" value={v.company} onChange={set("company")} />
+          </Field>
+          <Field label="Team size" error={errors.teamSize}>
+            <Select className="!h-10" value={v.teamSize} onChange={set("teamSize")}>
+              <option value="">Choose…</option>
+              {SIZES.map((s) => (
+                <option key={s} value={s}>
+                  {s} people
+                </option>
+              ))}
+            </Select>
+          </Field>
+        </div>
+        <Field label="What would you like to know?" error={errors.message}>
+          <Textarea rows={4} value={v.message} onChange={set("message")} maxLength={2000} />
         </Field>
-        <Field label="Work email" error={errors.email}>
-          <Input className="!h-10 px-3" type="email" autoComplete="email" value={v.email} onChange={set("email")} />
-        </Field>
-        <Field label="Company" error={errors.company}>
-          <Input className="!h-10 px-3" autoComplete="organization" value={v.company} onChange={set("company")} />
-        </Field>
-        <Field label="Team size" error={errors.teamSize}>
-          <Select className="!h-10" value={v.teamSize} onChange={set("teamSize")}>
-            <option value="">Choose…</option>
-            {SIZES.map((s) => (
-              <option key={s} value={s}>
-                {s} people
-              </option>
-            ))}
-          </Select>
-        </Field>
+        {/* Honeypot for bots; hidden from people and screen readers. */}
+        <input type="text" name="website" tabIndex={-1} autoComplete="off" aria-hidden="true" className="hidden" value={v.website} onChange={set("website")} />
+        {errors.form && (
+          <p className="site-form-error" role="alert">
+            <CircleAlert size={15} aria-hidden="true" />
+            {errors.form}
+          </p>
+        )}
+        <div className="site-form-actions">
+          <Button type="submit" variant="primary" size="lg" loading={busy} className={siteButton("primary")}>
+            Send
+          </Button>
+          <p className="site-form-note">We only use these details to reply to you.</p>
+        </div>
       </div>
-      <Field label="What would you like to know?" error={errors.message}>
-        <Textarea rows={4} value={v.message} onChange={set("message")} maxLength={2000} />
-      </Field>
-      {/* Honeypot for bots; hidden from people and screen readers. */}
-      <input type="text" name="website" tabIndex={-1} autoComplete="off" aria-hidden="true" className="hidden" value={v.website} onChange={set("website")} />
-      {errors.form && <p className="text-sm text-danger">{errors.form}</p>}
-      <Button type="submit" variant="primary" size="lg" loading={busy} className="w-full">
-        Send
-      </Button>
-      <p className="text-xs text-muted-foreground">We only use these details to reply to you.</p>
     </form>
   );
 }

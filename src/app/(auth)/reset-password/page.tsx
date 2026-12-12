@@ -8,6 +8,7 @@ import { resetPasswordWithToken } from "@/server/auth/account.actions";
 import { AuthShell } from "@/components/shared/AuthShell";
 import { Button, Field } from "@/components/ui";
 import { PasswordInput } from "@/components/shared/PasswordInput";
+import { siteButton } from "@/components/site/button";
 
 function ResetForm() {
   const router = useRouter();
@@ -20,9 +21,9 @@ function ResetForm() {
   if (!token) {
     return (
       <div>
-        <h1 className="text-[24px] font-semibold tracking-[-0.02em]">This link is incomplete</h1>
-        <p className="text-[14px] text-muted-foreground mt-2">Open the link from the email again, or ask for a new one.</p>
-        <Link href="/forgot-password" className="mt-6 inline-block text-[13px] font-medium hover:underline">
+        <h1 className="site-auth-title">This link is incomplete</h1>
+        <p className="site-auth-sub">Open the link from the email again, or ask for a new one.</p>
+        <Link href="/forgot-password" className="site-auth-link">
           Send a new link
         </Link>
       </div>
@@ -33,7 +34,7 @@ function ResetForm() {
     e.preventDefault();
     setError(null);
     if (password.length < 8) return setError("Use at least 8 characters.");
-    if (password !== confirm) return setError("The two passwords don't match.");
+    if (password !== confirm) return setError("The two passwords don’t match.");
     setBusy(true);
     const res = await resetPasswordWithToken({ token, password });
     if (!res.ok) {
@@ -45,9 +46,9 @@ function ResetForm() {
 
   return (
     <div>
-      <h1 className="text-[24px] font-semibold tracking-[-0.02em]">Choose a new password</h1>
-      <p className="text-[14px] text-muted-foreground mt-1.5">You&apos;ll be signed out on your other devices.</p>
-      <form onSubmit={submit} noValidate className="mt-8 space-y-5">
+      <h1 className="site-auth-title">Choose a new password</h1>
+      <p className="site-auth-sub">You’ll be signed out on your other devices.</p>
+      <form onSubmit={submit} noValidate className="site-auth-form">
         <Field label="New password" hint="At least 8 characters.">
           <PasswordInput autoFocus autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
         </Field>
@@ -55,19 +56,19 @@ function ResetForm() {
           <PasswordInput autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} />
         </Field>
         {error && (
-          <div className="flex items-start gap-2 text-[13px] text-red-600 dark:text-red-400" role="alert">
+          <div className="site-auth-error" role="alert">
             <CircleAlert size={15} className="mt-px shrink-0" />
             <span>
               {error}{" "}
               {error.includes("expired") && (
-                <Link href="/forgot-password" className="underline">
+                <Link href="/forgot-password">
                   Send a new link
                 </Link>
               )}
             </span>
           </div>
         )}
-        <Button type="submit" variant="primary" size="lg" loading={busy} className="w-full">
+        <Button type="submit" variant="primary" size="lg" loading={busy} className={siteButton("primary", "md", "site-btn-block")}>
           Save new password
         </Button>
       </form>

@@ -84,6 +84,16 @@ const config: Config = {
         danger: "hsl(var(--danger-text) / <alpha-value>)",
         warning: "hsl(var(--warning-text) / <alpha-value>)",
         success: "hsl(var(--success-text) / <alpha-value>)",
+        // Public website (src/styles/site.css). The --site-* variables only exist inside .site,
+        // so these utilities are for website markup only.
+        site: Object.fromEntries(
+          [
+            "paper", "paper-raised", "paper-sunken", "line", "line-soft", "line-strong", "ink", "ink-2", "ink-3",
+            "indigo", "indigo-deep", "indigo-brand", "indigo-glow", "lilac", "lilac-2", "indigo-tint",
+            "midnight", "midnight-raised", "midnight-line", "on-mid", "on-mid-2", "indigo-on-mid",
+            "ok", "ok-fill", "ok-tint", "warn", "warn-fill", "warn-tint", "bad", "bad-fill", "bad-tint",
+          ].map((k) => [k, `rgb(var(--site-${k}) / <alpha-value>)`]),
+        ),
       },
 
       // Type scale in px (the root is 14px, so rem sizes would land on half pixels).
@@ -113,20 +123,25 @@ const config: Config = {
       },
 
       boxShadow: {
-        // Crisp, low elevation (Linear / Attio style). Shadows describe layering, not decoration.
-        sm: "0 1px 2px hsl(240 10% 4% / 0.05)",
-        DEFAULT: "0 1px 2px hsl(240 10% 4% / 0.06), 0 1px 1px hsl(240 10% 4% / 0.03)",
-        md: "0 4px 10px -3px hsl(240 10% 4% / 0.10), 0 2px 4px -2px hsl(240 10% 4% / 0.05)",
-        lg: "0 12px 24px -8px hsl(240 10% 4% / 0.16), 0 4px 8px -4px hsl(240 10% 4% / 0.06)",
-        xl: "0 20px 40px -12px hsl(240 10% 4% / 0.24), 0 6px 12px -6px hsl(240 10% 4% / 0.08)",
-        "2xl": "0 28px 64px -16px hsl(240 10% 4% / 0.34)",
-        card: "0 1px 1px hsl(240 10% 4% / 0.03)",
-        pop: "0 0 0 1px hsl(var(--surface-border)), 0 12px 32px -8px hsl(240 10% 4% / 0.22), 0 4px 8px -4px hsl(240 10% 4% / 0.08)",
+        // Crisp, low elevation. Shadows describe layering, not decoration. Tinted with the
+        // website's ink (#16162E) so they sit on paper the way the site's frames do.
+        sm: "0 1px 2px hsl(240 35% 13% / 0.05)",
+        DEFAULT: "0 1px 2px hsl(240 35% 13% / 0.06), 0 1px 1px hsl(240 35% 13% / 0.03)",
+        md: "0 4px 10px -3px hsl(240 35% 13% / 0.10), 0 2px 4px -2px hsl(240 35% 13% / 0.05)",
+        lg: "0 12px 24px -8px hsl(240 35% 13% / 0.16), 0 4px 8px -4px hsl(240 35% 13% / 0.06)",
+        xl: "0 20px 40px -12px hsl(240 35% 13% / 0.24), 0 6px 12px -6px hsl(240 35% 13% / 0.08)",
+        "2xl": "0 28px 64px -16px hsl(240 35% 13% / 0.34)",
+        card: "0 1px 1px hsl(240 35% 13% / 0.03)",
+        // The app's main white frame on paper (a softer take on the site's sh-2).
+        frame: "0 1px 2px hsl(240 35% 13% / 0.05), 0 10px 28px -16px hsl(240 35% 13% / 0.16)",
+        // White chip on paper, as the site's module chips and secondary buttons (sh-1).
+        chip: "0 1px 2px hsl(240 35% 13% / 0.06), 0 1px 1px hsl(240 35% 13% / 0.04)",
+        pop: "0 0 0 1px hsl(var(--surface-border)), 0 12px 32px -8px hsl(240 35% 13% / 0.22), 0 4px 8px -4px hsl(240 35% 13% / 0.08)",
         ring: "0 0 0 3px hsl(var(--primary) / 0.14)",
         // Keyboard focus: a solid ring with a background-coloured gap (>= 3:1 on every theme).
         focus: "0 0 0 2px hsl(var(--background)), 0 0 0 4px hsl(var(--ring))",
         // Pressable highlight for filled buttons.
-        btn: "inset 0 1px 0 hsl(0 0% 100% / 0.16), 0 1px 2px hsl(240 10% 4% / 0.16)",
+        btn: "inset 0 1px 0 hsl(0 0% 100% / 0.16), 0 1px 2px hsl(240 35% 13% / 0.16)",
       },
       borderRadius: {
         lg: "var(--radius)",

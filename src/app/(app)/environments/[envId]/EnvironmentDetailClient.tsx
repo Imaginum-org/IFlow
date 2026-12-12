@@ -195,7 +195,7 @@ export function EnvironmentDetailClient({
               <KeyRound size={20} />
             </div>
             <div className="min-w-0 flex-1">
-              <h1 className="text-2xl font-semibold tracking-tight text-foreground">{environment.name}</h1>
+              <h1 className="page-title">{environment.name}</h1>
               <p className="text-sm text-muted-foreground">{environment.project.name}</p>
             </div>
             <Badge tone={canWrite ? "success" : "info"} dot>

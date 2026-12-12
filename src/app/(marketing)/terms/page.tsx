@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { LegalLayout } from "@/components/site/LegalLayout";
 import { CONTACT_EMAIL } from "@/lib/marketing/content";
 
 export const metadata: Metadata = { title: "Terms of Service · IFlow" };
@@ -10,18 +11,18 @@ const UPDATED = "December 7, 2026";
 const SECTIONS: { h: string; p: string[] }[] = [
   {
     h: "1. Who we are",
-    p: ["IFlow is a work management service operated by Imaginum (\"we\", \"us\"). These terms apply to your use of IFlow by your organisation (the \"Customer\") and its members."],
+    p: ["IFlow is a work management service operated by Imaginum (“we”, “us”). These terms apply to your use of IFlow by your organisation (the “Customer”) and its members."],
   },
   {
     h: "2. Your workspace and your data",
     p: [
-      "The Customer owns the content its members put into IFlow (\"Customer Data\"). We process Customer Data only to provide and improve the service, as described in our Privacy Policy.",
+      "The Customer owns the content its members put into IFlow (“Customer Data”). We process Customer Data only to provide and improve the service, as described in our Privacy Policy.",
       "Workspace admins control who has access. You are responsible for the accounts you create and for keeping passwords private.",
     ],
   },
   {
     h: "3. Acceptable use",
-    p: ["Don't use IFlow to break the law, to store content you have no right to share, to send spam, or to attempt to access other customers' data or disrupt the service."],
+    p: ["Don’t use IFlow to break the law, to store content you have no right to share, to send spam, or to attempt to access other customers’ data or disrupt the service."],
   },
   {
     h: "4. Plans, trials and payment",
@@ -40,7 +41,7 @@ const SECTIONS: { h: string; p: string[] }[] = [
   },
   {
     h: "7. Liability",
-    p: ["IFlow is provided \"as is\" to the extent permitted by law. Our total liability for any claim is limited to the fees the Customer paid in the 12 months before the claim."],
+    p: ["IFlow is provided “as is” to the extent permitted by law. Our total liability for any claim is limited to the fees the Customer paid in the 12 months before the claim."],
   },
   {
     h: "8. Changes",
@@ -50,27 +51,27 @@ const SECTIONS: { h: string; p: string[] }[] = [
 
 export default function TermsPage() {
   return (
-    <div className="max-w-3xl mx-auto px-5 py-16 sm:py-20">
-      <p className="text-[13px] text-muted-foreground">Last updated {UPDATED}</p>
-      <h1 className="text-display text-[44px] sm:text-[52px] mt-2">Terms of Service</h1>
-      <div className="mt-10 space-y-9">
-        {SECTIONS.map((s) => (
-          <section key={s.h}>
-            <h2 className="text-[18px] font-semibold">{s.h}</h2>
-            {s.p.map((p) => (
-              <p key={p.slice(0, 24)} className="text-[15px] text-muted-foreground mt-3 leading-relaxed">
-                {p}
-              </p>
-            ))}
-          </section>
-        ))}
-        <section>
-          <h2 className="text-[18px] font-semibold">9. Contact</h2>
-          <p className="text-[15px] text-muted-foreground mt-3 leading-relaxed">
-            Questions about these terms: <a className="underline text-foreground" href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>.
-          </p>
-        </section>
-      </div>
-    </div>
+    <LegalLayout
+      title="Terms of Service"
+      updated={UPDATED}
+      sections={[
+        ...SECTIONS.map((s) => ({
+          title: s.h,
+          body: s.p.map((p) => <p key={p.slice(0, 24)}>{p}</p>),
+        })),
+        {
+          title: "9. Contact",
+          body: (
+            <p>
+              Questions about these terms:{" "}
+              <a className="site-link" href={`mailto:${CONTACT_EMAIL}`}>
+                {CONTACT_EMAIL}
+              </a>
+              .
+            </p>
+          ),
+        },
+      ]}
+    />
   );
 }

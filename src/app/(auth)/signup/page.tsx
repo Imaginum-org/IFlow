@@ -4,11 +4,11 @@ import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { signupsOpen, TRIAL_DAYS } from "@/lib/signup-mode";
 import { AuthShell } from "@/components/shared/AuthShell";
-import { buttonStyles } from "@/components/ui/styles";
+import { siteButton } from "@/components/site/button";
 import { SignupForm } from "./SignupForm";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Create your workspace - IFlow" };
+export const metadata: Metadata = { title: "Create your workspace · IFlow" };
 
 export default async function SignupPage() {
   const session = await auth();
@@ -20,16 +20,16 @@ export default async function SignupPage() {
         <SignupForm trialDays={TRIAL_DAYS} />
       ) : (
         <div>
-          <h1 className="text-[24px] font-semibold tracking-[-0.02em]">Let&apos;s set up your workspace</h1>
-          <p className="text-[14px] text-muted-foreground mt-2 leading-relaxed">
-            We&apos;re onboarding teams one at a time right now. Tell us about your team and we&apos;ll create your
+          <h1 className="site-auth-title">Let’s set up your workspace</h1>
+          <p className="site-auth-sub">
+            We’re onboarding teams one at a time right now. Tell us about your team and we’ll create your
             workspace and walk you through it.
           </p>
-          <div className="mt-8 flex gap-2">
-            <Link href="/contact" className={buttonStyles("primary", "lg")}>
+          <div className="site-auth-actions">
+            <Link href="/contact" className={siteButton("primary")}>
               Talk to us
             </Link>
-            <Link href="/login" className={buttonStyles("secondary", "lg")}>
+            <Link href="/login" className={siteButton("secondary")}>
               Sign in
             </Link>
           </div>

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Button } from "@/components/ui";
+import { siteButton } from "@/components/site/button";
 
 /** Signs out and reloads the same invite page, now showing the join form. */
 export function SignOutButton() {
@@ -10,6 +11,7 @@ export function SignOutButton() {
     <Button
       variant="primary"
       size="lg"
+      className={siteButton("primary")}
       loading={busy}
       onClick={async () => {
         setBusy(true);

@@ -2,10 +2,11 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowRight, CircleAlert } from "lucide-react";
+import { CircleAlert } from "lucide-react";
 import { acceptInvite } from "@/server/auth/invite.actions";
 import { Button, Field, Input } from "@/components/ui";
 import { PasswordInput } from "@/components/shared/PasswordInput";
+import { siteButton } from "@/components/site/button";
 
 export function AcceptInviteForm({ token, email }: { token: string; email: string }) {
   const router = useRouter();
@@ -36,8 +37,8 @@ export function AcceptInviteForm({ token, email }: { token: string; email: strin
   };
 
   return (
-    <form onSubmit={submit} noValidate className="mt-8 space-y-5">
-      <Field label="Email" hint="You'll sign in with this email.">
+    <form onSubmit={submit} noValidate className="site-auth-form">
+      <Field label="Email" hint="You’ll sign in with this email.">
         <Input value={email} readOnly disabled className="!h-10 px-3" autoComplete="username" />
       </Field>
       <Field label="Your name">
@@ -47,20 +48,13 @@ export function AcceptInviteForm({ token, email }: { token: string; email: strin
         <PasswordInput autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
       </Field>
       {error && (
-        <div className="flex items-start gap-2 text-sm text-danger" role="alert">
+        <div className="site-auth-error" role="alert">
           <CircleAlert size={15} className="mt-px shrink-0" />
           {error}
         </div>
       )}
-      <Button type="submit" variant="primary" size="lg" loading={busy} className="w-full group">
-        {busy ? (
-          "Joining…"
-        ) : (
-          <>
-            Join workspace
-            <ArrowRight size={15} className="opacity-70 group-hover:translate-x-0.5 transition-transform" />
-          </>
-        )}
+      <Button type="submit" variant="primary" size="lg" loading={busy} className={siteButton("primary", "md", "site-btn-block")}>
+        {busy ? "Joining…" : "Join workspace"}
       </Button>
     </form>
   );
