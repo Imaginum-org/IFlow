@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { BookOpen, CornerDownLeft, Folder, Kanban, Layers, Loader2, Plus, Search, SquareCheckBig, User } from "lucide-react";
+import { BookOpen, CornerDownLeft, Folder, Kanban, Layers, Loader2, MessagesSquare, Plus, Search, SquareCheckBig, User } from "lucide-react";
 import { CREATE_ISSUE_EVENT } from "@/components/board/CreateIssueDialog";
 import type { Project } from "@prisma/client";
 import { setProjectCookie } from "@/app/(app)/actions";
@@ -13,7 +13,7 @@ import { useViewer } from "./ViewerContext";
 import { Kbd, useModalOverlay } from "@/components/ui";
 import { cn } from "@/lib/utils";
 
-type Group = "Actions" | "Go to" | "Boards" | "Projects" | "Issues" | "People" | "Wiki" | "Page Tracker";
+type Group = "Actions" | "Go to" | "Boards" | "Projects" | "Issues" | "People" | "Wiki" | "Page Tracker" | "Messages";
 
 interface Command {
   id: string;
@@ -27,7 +27,7 @@ interface Command {
 
 const SEARCH_DEBOUNCE_MS = 200;
 
-/** ⌘K / Ctrl+K: jump to any page, board or project, and search issues, people, wiki and Page Tracker. */
+/** ⌘K / Ctrl+K: jump to any page, board or project, and search issues, people, wiki, Page Tracker and chat messages. */
 export function CommandPalette(props: {
   open: boolean;
   onClose: () => void;
@@ -168,6 +168,7 @@ function PaletteDialog({
       ...remote.people.map((p) => ({ id: `person:${p.id}`, group: "People" as const, label: p.displayName, hint: p.username ? `@${p.username}` : undefined, icon: User, run: go(p.href) })),
       ...remote.wiki.map((w) => ({ id: `wiki:${w.id}`, group: "Wiki" as const, label: w.title, icon: BookOpen, run: go(w.href) })),
       ...remote.tracker.map((p) => ({ id: `tracker:${p.id}`, group: "Page Tracker" as const, label: p.name, icon: Layers, run: go(p.href) })),
+      ...remote.messages.map((m) => ({ id: `message:${m.id}`, group: "Messages" as const, label: m.snippet, hint: `${m.author} in ${m.where}`, icon: MessagesSquare, run: go(m.href) })),
     ];
   }, [commands, trimmed, remote, onClose, router]);
 
@@ -242,7 +243,7 @@ function PaletteDialog({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={onKeyDown}
-            placeholder="Search issues, people, wiki, pages…"
+            placeholder="Search issues, people, messages, wiki…"
             className="flex-1 bg-transparent text-base text-foreground placeholder:text-tertiary outline-none"
             role="combobox"
             aria-label="Search"

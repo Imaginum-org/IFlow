@@ -9,6 +9,7 @@ name, key and columns), **Member**. Everyone, Admins included, can be assigned b
 | Feature | What it does | Who | Code |
 | --- | --- | --- | --- |
 | Company workspaces | Each customer company is one workspace (Organization). Data never crosses workspaces. | everyone | `src/lib/prisma.ts`, [MULTI_TENANCY.md](MULTI_TENANCY.md) |
+| Company branding | Admin → Workspace: the company's name, logo (PNG, JPEG or WebP up to 512 KB, checked by its bytes and stored in Postgres) and colour. Everyone sees "<Company> on IFlow" at the top of the sidebar, with the logo or the company's initials on its colour. Invites (page and email) show the logo too. The logo is served from `/api/public/logo/<company>` with a no-script policy, so emails can load it. | Admin | `src/app/(app)/admin/WorkspaceBrandingCard.tsx`, `src/server/actions/branding.actions.ts`, `src/lib/branding.ts`, `src/components/shared/CompanyMark.tsx` |
 | Self-serve sign-up | `/signup` creates a workspace (14-day trial of Team), its first admin, a starter project, board, labels and three getting-started tickets. Can be turned off with `SIGNUP_MODE=closed`. | anyone | `src/server/auth/account.actions.ts`, `src/server/auth/workspace.ts` |
 | Invite by email | Admins invite up to 50 people at once with a role and department. Each invite is a 7-day, single-use link (emailed, and copyable). Pending invites can be resent (new link) or cancelled. | Admin | `src/server/actions/invite.actions.ts`, `src/app/(app)/people/InviteModal.tsx` |
 | Join from an invite | `/invite/[token]`: the person sets their name and password and lands in the workspace, with access to its existing boards. | invitee | `src/server/auth/invite.actions.ts` |
@@ -61,6 +62,24 @@ from Google Meet (who joined each call, when, and for how long; Google keeps the
 events on the connected calendar (next 30 days) appear only as "Busy" time slots: their titles, people and links
 never leave the server, because the calendar may be someone's own. One Google connection per workspace. Code: `src/lib/meetings`, `src/app/(app)/meetings`.
 
+## Chat (2.0)
+
+Slack-style team chat inside the workspace, tied to the issues. Code: `src/app/(app)/chat`, `src/components/chat`,
+`src/server/actions/chat.actions.ts`, `src/lib/chat`.
+
+| Feature | What it does | Who |
+| --- | --- | --- |
+| Channels | `#general` (everyone, made automatically) plus any number of channels. **Public** channels can be found and joined by anyone in the company; **private** ones are seen only by their members, and look like they don't exist to everyone else (even in search). Topic, rename and archive; the creator or an Admin manages a channel. | everyone |
+| Direct messages | One-to-one or a small group (up to 8 people), and notes to yourself. Only the people in a DM can read it: Admins can't. | everyone |
+| Threads | Reply to any message in a side pane; the conversation shows the reply count, who replied and when. People in a thread are notified of new replies. | everyone |
+| Mentions and reactions | `@username` (with suggestions) notifies the person if they can read the conversation. 24 reactions, toggled per person. Edit and delete your own messages; a channel's manager can delete any. | everyone |
+| Images | Paste or attach images in a message, the same way as in issue comments. | everyone |
+| Issue previews | An issue key in a message (`DEV-42`) shows the issue's title, type and status to readers who can open it, and nothing to readers who can't. | everyone |
+| Message → issue | "Create issue from message" opens Create with the message as title and description, and records the new issue in the message's thread. | everyone |
+| Issue updates in a channel | A channel can follow a project: new issues and status changes from its boards are posted there. A reader who can't open an issue sees only its key, marked restricted. | channel manager |
+| Live updates | Through the realtime service: messages, reactions and typing appear at once, a DM shows a toast, and unread conversations are marked in the sidebar and the Chat badge. Without the service, chat still works by a light check every few seconds. | everyone |
+| Search | ⌘K finds messages in conversations the person can read, next to issues, people, wiki and Page Tracker. | everyone |
+
 ## Wiki
 
 Notebooks per project, edited live by several people at once (cursors, presence) through the realtime service, and
@@ -87,5 +106,5 @@ Code: `src/app/(app)/wiki`, `services/realtime`, [REALTIME.md](REALTIME.md).
 
 ## Not in v1 (see ROADMAP.md)
 
-Team chat channels and DMs, billing and automatic trial expiry, SSO, imports from Jira/Trello, live board updates over
+Billing and automatic trial expiry, SSO (Google Workspace / Microsoft 365), GitHub pull requests linked to issues, one person in several workspaces, imports from Jira/Trello, live board updates over
 WebSockets (boards refresh by a light 10-second check today), email notification digests.

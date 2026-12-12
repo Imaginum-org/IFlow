@@ -1,5 +1,6 @@
 import { unstable_cache, revalidateTag } from "next/cache";
 import { currentOrgId, prismaFor } from "@/lib/prisma";
+import { logoPath, type Branding } from "@/lib/branding";
 
 /**
  * Cross-request cache for quasi-static reference data, kept PER ORGANIZATION.
@@ -16,7 +17,7 @@ import { currentOrgId, prismaFor } from "@/lib/prisma";
  * matching revalidate*() helper below, otherwise the UI shows stale data.
  */
 
-type Kind = "users" | "labels" | "projects" | "boards";
+type Kind = "users" | "labels" | "projects" | "boards" | "branding";
 const tagFor = (kind: Kind, orgId: string) => `org:${orgId}:ref:${kind}`;
 
 async function dropForCurrentOrg(kind: Kind) {
@@ -27,10 +28,11 @@ export const revalidateUsersCache = () => dropForCurrentOrg("users");
 export const revalidateLabelsCache = () => dropForCurrentOrg("labels");
 export const revalidateProjectsCache = () => dropForCurrentOrg("projects");
 export const revalidateBoardsCache = () => dropForCurrentOrg("boards");
+export const revalidateBrandingCache = () => dropForCurrentOrg("branding");
 
 /** Drop every reference cache of one organization (platform actions, imports). */
 export function revalidateOrgCaches(orgId: string) {
-  for (const kind of ["users", "labels", "projects", "boards"] as const) revalidateTag(tagFor(kind, orgId));
+  for (const kind of ["users", "labels", "projects", "boards", "branding"] as const) revalidateTag(tagFor(kind, orgId));
 }
 
 function cachedForOrg<T>(kind: Kind, revalidate: number, load: (orgId: string) => Promise<T>) {
@@ -62,6 +64,12 @@ export const getHeavyCachedLabels = cachedForOrg("labels", 120, (orgId) =>
 export const getHeavyCachedProjects = cachedForOrg("projects", 120, (orgId) =>
   prismaFor(orgId).project.findMany({ orderBy: { name: "asc" } }),
 );
+
+/** The company's name, logo and colour, shown in the sidebar on every page. */
+export const getHeavyCachedBranding = cachedForOrg("branding", 300, async (orgId): Promise<Branding> => {
+  const org = await prismaFor(orgId).organization.findFirst({ select: { name: true, logoVersion: true, brandColor: true } });
+  return { name: org?.name ?? "", logoUrl: logoPath(orgId, org?.logoVersion), brandColor: org?.brandColor ?? null };
+});
 
 export const getHeavyCachedBoards = cachedForOrg("boards", 60, (orgId) =>
   prismaFor(orgId).board.findMany({

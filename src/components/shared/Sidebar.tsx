@@ -14,6 +14,9 @@ import { cn } from "@/lib/utils";
 import { useConfirm, useModalOverlay } from "@/components/ui";
 import { NAV_GROUPS, canSeeNavItem, type NavItem } from "./nav-config";
 import { useViewer } from "./ViewerContext";
+import { useOptionalChat } from "@/components/chat/ChatProvider";
+import { CompanyMark } from "./CompanyMark";
+import type { Branding } from "@/lib/branding";
 
 interface SidebarProps {
   isAdmin: boolean;
@@ -25,6 +28,8 @@ interface SidebarProps {
   myTasksCount?: number;
   /** Page Tracker submissions waiting for the current user's review. */
   pendingReviews?: number;
+  /** The company's name, logo and colour ("TCS on IFlow"). */
+  branding?: Branding;
 }
 
 function getBoardIcon(name: string) {
@@ -35,7 +40,8 @@ function getBoardIcon(name: string) {
   return Kanban;
 }
 
-export function Sidebar({ isAdmin, isManager, projects, activeProject, boards, users, myTasksCount, pendingReviews }: SidebarProps) {
+export function Sidebar({ isAdmin, isManager, projects, activeProject, boards, users, myTasksCount, pendingReviews, branding }: SidebarProps) {
+  const chatUnread = useOptionalChat()?.unread.size ?? 0;
   const pathname = usePathname();
   const router = useRouter();
   const { isPlatformAdmin } = useViewer();
@@ -90,6 +96,7 @@ export function Sidebar({ isAdmin, isManager, projects, activeProject, boards, u
   const badgeFor = (item: NavItem): number | undefined => {
     if (item.label === "My Tasks") return myTasksCount || undefined;
     if (item.label === "Page Tracker") return pendingReviews || undefined;
+    if (item.label === "Chat") return chatUnread || undefined;
     return item.badge;
   };
 
@@ -99,21 +106,25 @@ export function Sidebar({ isAdmin, isManager, projects, activeProject, boards, u
       <div className={cn("h-14 shrink-0 flex items-center", collapsed ? "px-3 justify-center" : "pl-4 pr-2.5 justify-between")}>
         {!collapsed ? (
           <>
-            <Link href="/overview" className="flex items-center gap-2 min-w-0">
-              <div className="relative w-5 h-6 flex-shrink-0">
-                <img
-                  src="/logo-large.png"
-                  alt="IFlow Logo"
-                  className="w-full h-full object-contain"
-                  onError={(e) => {
-                    e.currentTarget.style.display = "none";
-                    e.currentTarget.parentElement!.innerHTML =
-                      '<div style="width:100%;height:100%;border-radius:0.5rem;display:flex;align-items:center;justify-content:center;color:white;font-size:13px;font-weight:700;background:hsl(var(--primary))">IF</div>';
-                  }}
-                />
-              </div>
-              <span className="text-[17px] font-semibold text-foreground tracking-[-0.02em]">IFlow</span>
-            </Link>
+            {branding?.name ? (
+              // The customer's workspace first, IFlow underneath: "TCS / on IFlow".
+              <Link href="/overview" className="flex items-center gap-2.5 min-w-0" aria-label={`${branding.name} on IFlow, go to overview`}>
+                <CompanyMark branding={branding} size={30} />
+                <span className="min-w-0 leading-tight">
+                  <span className="block text-[15px] font-semibold text-foreground tracking-[-0.01em] truncate">{branding.name}</span>
+                  <span className="block text-2xs text-muted-foreground">
+                    on <span className="font-medium text-foreground/80">IFlow</span>
+                  </span>
+                </span>
+              </Link>
+            ) : (
+              <Link href="/overview" className="flex items-center gap-2 min-w-0">
+                <div className="relative w-5 h-6 flex-shrink-0">
+                  <img src="/logo-large.png" alt="IFlow Logo" className="w-full h-full object-contain" />
+                </div>
+                <span className="text-[17px] font-semibold text-foreground tracking-[-0.02em]">IFlow</span>
+              </Link>
+            )}
             <button
               onClick={() => setCollapsed(true)}
               className="hidden lg:flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:text-foreground hover:bg-surface-hover transition-colors"
@@ -126,11 +137,18 @@ export function Sidebar({ isAdmin, isManager, projects, activeProject, boards, u
         ) : (
           <button
             onClick={() => setCollapsed(false)}
-            className="hidden lg:flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground hover:text-foreground hover:bg-surface-hover transition-colors"
+            className="group/expand relative hidden lg:flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground hover:text-foreground hover:bg-surface-hover transition-colors"
             aria-label="Expand sidebar"
-            title="Expand sidebar"
+            title={branding?.name ? `${branding.name} — expand sidebar` : "Expand sidebar"}
           >
-            <PanelLeftOpen size={16} />
+            {branding?.name ? (
+              <>
+                <span className="group-hover/expand:opacity-0 transition-opacity"><CompanyMark branding={branding} size={26} /></span>
+                <PanelLeftOpen size={16} className="absolute opacity-0 group-hover/expand:opacity-100 transition-opacity" />
+              </>
+            ) : (
+              <PanelLeftOpen size={16} />
+            )}
           </button>
         )}
       </div>

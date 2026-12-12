@@ -10,11 +10,22 @@ import { DAY, newToken } from "@/lib/tokens";
 import { APP_URL_UNAVAILABLE, appUrlOrNull } from "@/lib/app-url";
 import { emailConfigured, sendEmail } from "@/lib/email/send";
 import { inviteMessage } from "@/lib/email/templates";
+import { getCachedBranding } from "@/lib/queries";
 import { getSeatUsage, lockOrganization, seatLimitMessage, seatUsageIn, type SeatUsage } from "@/lib/seats";
 import { audit } from "@/lib/audit";
 import { log, logId } from "@/lib/log";
 
 type Result<T> = { success: true; data: T } | { success: false; error: string };
+
+/** The company logo as a full URL for emails, or null without one (the email then shows the name only). */
+async function absoluteLogoUrl(base: string): Promise<string | null> {
+  try {
+    const { logoUrl } = await getCachedBranding();
+    return logoUrl ? `${base}${logoUrl}` : null;
+  } catch {
+    return null;
+  }
+}
 
 export type CreatedInvite = { email: string; link: string; emailed: boolean };
 export type SkippedInvite = { email: string; reason: string };
@@ -105,8 +116,9 @@ export async function createInvitations(input: {
     if (canEmail && invited.length) {
       const inviterName = session.user.displayName;
       const orgName = session.user.orgName;
+      const logoUrl = await absoluteLogoUrl(base);
       after(async () => {
-        for (const i of invited) await sendEmail(inviteMessage({ to: i.email, inviterName, orgName, url: i.link }));
+        for (const i of invited) await sendEmail(inviteMessage({ to: i.email, inviterName, orgName, url: i.link, logoUrl }));
       });
     }
     await audit({ actorId: session.user.id, action: "member.invited", meta: { emails: toInvite, role, department } });
@@ -160,7 +172,7 @@ export async function resendInvitation(input: { invitationId: string }): Promise
     const link = `${base}/invite/${token}`;
     const canEmail = emailConfigured() && session.user.hasVerifiedEmail;
     if (canEmail) {
-      const msg = inviteMessage({ to: inv.email, inviterName: session.user.displayName, orgName: session.user.orgName, url: link });
+      const msg = inviteMessage({ to: inv.email, inviterName: session.user.displayName, orgName: session.user.orgName, url: link, logoUrl: await absoluteLogoUrl(base) });
       after(() => sendEmail(msg));
     }
     revalidatePath("/people");

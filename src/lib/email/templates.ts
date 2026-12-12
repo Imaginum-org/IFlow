@@ -1,10 +1,25 @@
 import type { EmailMessage } from "./send";
 
-/** Plain, client-safe HTML (inline styles, no images) that renders in Gmail/Outlook. */
+/** Plain, client-safe HTML (inline styles; at most the company logo as an image) that renders in Gmail/Outlook. */
 const esc = (s: string) =>
   s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 
-function layout(opts: { preheader: string; heading: string; body: string[]; cta?: { label: string; url: string }; footer: string }) {
+function layout(opts: {
+  preheader: string;
+  heading: string;
+  body: string[];
+  cta?: { label: string; url: string };
+  footer: string;
+  /** A customer workspace: its logo (absolute URL) and name next to IFlow's. */
+  brand?: { name: string; logoUrl?: string | null };
+}) {
+  const header = opts.brand
+    ? `<table role="presentation" cellpadding="0" cellspacing="0"><tr>${
+        opts.brand.logoUrl
+          ? `<td style="padding-right:10px"><img src="${esc(opts.brand.logoUrl)}" width="32" height="32" alt="${esc(opts.brand.name)}" style="display:block;border-radius:8px;border:1px solid #e4e4e7;object-fit:contain;background:#ffffff"></td>`
+          : ""
+      }<td><div style="font-size:15px;font-weight:700;color:#18181b">${esc(opts.brand.name)}</div><div style="font-size:12px;color:#71717a">on IFlow</div></td></tr></table>`
+    : `<div style="font-size:15px;font-weight:700;color:#18181b">IFlow</div>`;
   const paragraphs = opts.body
     .map((p) => `<p style="margin:0 0 14px;font-size:15px;line-height:22px;color:#3f3f46">${esc(p)}</p>`)
     .join("");
@@ -16,7 +31,7 @@ function layout(opts: { preheader: string; heading: string; body: string[]; cta?
 <span style="display:none;max-height:0;overflow:hidden">${esc(opts.preheader)}</span>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:32px 16px">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#ffffff;border:1px solid #e4e4e7;border-radius:12px">
-<tr><td style="padding:28px 28px 8px"><div style="font-size:15px;font-weight:700;color:#18181b">IFlow</div></td></tr>
+<tr><td style="padding:28px 28px 8px">${header}</td></tr>
 <tr><td style="padding:8px 28px 24px">
 <h1 style="margin:0 0 16px;font-size:20px;line-height:28px;color:#18181b">${esc(opts.heading)}</h1>
 ${paragraphs}${button}
@@ -65,7 +80,7 @@ export function resetPasswordMessage(p: { to: string; name: string; url: string 
   };
 }
 
-export function inviteMessage(p: { to: string; inviterName: string; orgName: string; url: string }): EmailMessage {
+export function inviteMessage(p: { to: string; inviterName: string; orgName: string; url: string; logoUrl?: string | null }): EmailMessage {
   return {
     kind: "invite",
     to: p.to,
@@ -76,6 +91,7 @@ export function inviteMessage(p: { to: string; inviterName: string; orgName: str
       body: [`${p.inviterName} invited you to the ${p.orgName} workspace: boards, page tracking, meetings and the team wiki in one place.`],
       cta: { label: "Accept invite", url: p.url },
       footer: "The invite works for 7 days. If you weren't expecting it, you can ignore this email.",
+      brand: { name: p.orgName, logoUrl: p.logoUrl },
     }),
     text: text([`${p.inviterName} invited you to ${p.orgName} on IFlow.`, "Accept the invite (valid for 7 days):", p.url]),
   };

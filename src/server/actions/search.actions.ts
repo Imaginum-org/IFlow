@@ -5,7 +5,9 @@ import { prisma } from "@/lib/prisma";
 import { rateLimit } from "@/lib/rate-limit";
 import { getActiveProject } from "@/lib/project";
 import { accessibleBoardIds, ticketAccessWhere, ticketHref, viewerOf } from "@/lib/authz/boards";
-import { EMPTY_SEARCH, normalizeSearchQuery, SEARCH_PER_TYPE, type SearchResults } from "@/lib/search";
+import { EMPTY_SEARCH, normalizeSearchQuery, SEARCH_PER_TYPE, snippetAround, type SearchResults } from "@/lib/search";
+import { channelReadWhere } from "@/lib/chat/access";
+import { dmMembersOf, peopleLabel } from "@/lib/chat/rules";
 import { log } from "@/lib/log";
 import { issueKey, parseIssueKey } from "@/lib/board/keys";
 
@@ -18,6 +20,8 @@ type Result<T> = { success: true; data: T } | { success: false; error: string };
  *  - people: active members by display name or username
  *  - wiki: notebook titles
  *  - tracker: Page Tracker pages (not archived) in the active project
+ *  - messages: chat messages in channels the caller can read (public channels, and
+ *    private channels and DMs they belong to); deleted messages never match
  * Up to SEARCH_PER_TYPE (8) of each, most recently changed first.
  * Rate-limited to 60 searches per minute per user. A query shorter than
  * 2 characters returns empty lists.
@@ -38,7 +42,7 @@ export async function searchEverything(input: { q: string }): Promise<Result<Sea
     const ticketSelect = { id: true, number: true, title: true, boardId: true, board: { select: { name: true, key: true } } } as const;
     const parsedKey = parseIssueKey(q);
 
-    const [byKey, byTitle, people, wiki, tracker, boardIds] = await Promise.all([
+    const [byKey, byTitle, people, wiki, tracker, boardIds, messages] = await Promise.all([
       parsedKey
         ? prisma.ticket.findMany({
             where: {
@@ -79,7 +83,32 @@ export async function searchEverything(input: { q: string }): Promise<Result<Sea
           })
         : Promise.resolve([]),
       accessibleBoardIds(session.user.id, session.user.role),
+      prisma.message
+        .findMany({
+          where: { deletedAt: null, kind: "USER", body: match, channel: channelReadWhere(session.user.id) },
+          select: {
+            id: true,
+            body: true,
+            parentId: true,
+            channelId: true,
+            author: { select: { displayName: true } },
+            channel: { select: { kind: true, name: true, dmKey: true } },
+          },
+          orderBy: { createdAt: "desc" },
+          take: SEARCH_PER_TYPE,
+        })
+        .catch((error) => {
+          log.warn("search.messages_failed", { error });
+          return [];
+        }),
     ]);
+
+    // Names for the direct messages among the results.
+    const dmPeople = new Set(messages.flatMap((m) => (m.channel.dmKey ? dmMembersOf(m.channel.dmKey) : [])));
+    dmPeople.delete(session.user.id);
+    const names = dmPeople.size
+      ? new Map((await prisma.user.findMany({ where: { id: { in: [...dmPeople] } }, select: { id: true, displayName: true } })).map((u) => [u.id, u.displayName]))
+      : new Map<string, string>();
 
     const seen = new Set<string>();
     const tickets = [...byKey, ...byTitle].filter((t) => !seen.has(t.id) && seen.add(t.id)).slice(0, SEARCH_PER_TYPE);
@@ -98,6 +127,16 @@ export async function searchEverything(input: { q: string }): Promise<Result<Sea
         people: people.map((u) => ({ ...u, href: `/people/${u.id}` })),
         wiki: wiki.map((n) => ({ id: n.id, title: n.title, href: `/wiki/${n.id}` })),
         tracker: tracker.map((p) => ({ id: p.id, name: p.name, href: `/page-tracker/${p.id}` })),
+        messages: messages.map((m) => ({
+          id: m.id,
+          snippet: snippetAround(m.body, q),
+          author: m.author?.displayName ?? "Someone",
+          where:
+            m.channel.kind === "DM"
+              ? peopleLabel(dmMembersOf(m.channel.dmKey ?? "").filter((id) => id !== session.user.id).map((id) => names.get(id) ?? "Someone"))
+              : `#${m.channel.name}`,
+          href: m.parentId ? `/chat/${m.channelId}?thread=${m.parentId}&m=${m.id}` : `/chat/${m.channelId}?m=${m.id}`,
+        })),
       },
     };
   } catch (error) {

@@ -28,10 +28,44 @@ export function verifyRealtimeToken(token: string, secret: string, nowSeconds = 
   return { sub: c.sub, org: c.org, doc: c.doc, name: typeof c.name === "string" ? c.name : "", exp: c.exp };
 }
 
-/** "notebook:<id>" → { kind, id }. Only known kinds are accepted. */
-export function parseDocumentName(name: string): { kind: "notebook"; id: string } | null {
-  const m = /^notebook:([a-z0-9]{10,40})$/i.exec(name);
-  return m ? { kind: "notebook", id: m[1]! } : null;
+/**
+ * "notebook:<id>" → a wiki notebook (Yjs state in Postgres).
+ * "inbox:<userId>" → one person's chat signals: no stored state, read-only, and the
+ *   ticket's user must be that person. The web app pushes "something changed" signals
+ *   (ids only, never message text) to it through POST /notify.
+ * Only known kinds are accepted.
+ */
+export type DocumentRef = { kind: "notebook" | "inbox"; id: string };
+export function parseDocumentName(name: string): DocumentRef | null {
+  const m = /^(notebook|inbox):([a-z0-9]{10,40})$/i.exec(name);
+  return m ? { kind: m[1]!.toLowerCase() as DocumentRef["kind"], id: m[2]! } : null;
+}
+
+/** The ticket that authorises POST /notify names this pseudo-document: the body's SHA-256, so a ticket can't be reused for another body. */
+export function notifyDocName(body: string | Buffer): string {
+  return `notify:${crypto.createHash("sha256").update(body).digest("hex")}`;
+}
+
+/** The web app's signals: who gets it and what it is. Only ids and short type names; anything else is refused. */
+export type NotifyRequest = { users: string[]; event: Record<string, string> };
+export function parseNotifyBody(body: string): NotifyRequest | null {
+  let j: unknown;
+  try {
+    j = JSON.parse(body);
+  } catch {
+    return null;
+  }
+  const r = j as { users?: unknown; event?: unknown };
+  if (!Array.isArray(r.users) || r.users.length === 0 || r.users.length > 1000) return null;
+  if (!r.users.every((u) => typeof u === "string" && /^[a-z0-9]{10,40}$/i.test(u))) return null;
+  if (!r.event || typeof r.event !== "object" || Array.isArray(r.event)) return null;
+  const event: Record<string, string> = {};
+  for (const [k, v] of Object.entries(r.event as Record<string, unknown>)) {
+    if (!/^[a-z]{1,8}$/i.test(k) || typeof v !== "string" || v.length > 80) return null;
+    event[k] = v;
+  }
+  if (!event.t) return null;
+  return { users: [...new Set(r.users as string[])], event };
 }
 
 /**

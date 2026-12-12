@@ -3,7 +3,7 @@ import { currentOrgId, prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import { getActiveProject } from "@/lib/project";
 import { loadBoardColumnTickets } from "@/lib/board/tickets";
-import { getHeavyCachedUsers, getHeavyCachedLabels, getHeavyCachedProjects, getHeavyCachedBoards } from "@/lib/cached";
+import { getHeavyCachedUsers, getHeavyCachedLabels, getHeavyCachedProjects, getHeavyCachedBoards, getHeavyCachedBranding } from "@/lib/cached";
 import { accessibleBoardIds, boardAccessWhere, viewerOf } from "@/lib/authz/boards";
 
 // Deduplicate auth() calls within a single render tree (layout + page both call auth)
@@ -18,6 +18,7 @@ export const getCachedActiveProject = cache(getActiveProject);
 export const getCachedUsers = cache(async () => getHeavyCachedUsers(await currentOrgId()));
 export const getCachedLabels = cache(async () => getHeavyCachedLabels(await currentOrgId()));
 export const getCachedProjects = cache(async () => getHeavyCachedProjects(await currentOrgId()));
+export const getCachedBranding = cache(async () => getHeavyCachedBranding(await currentOrgId()));
 /** The company's boards that the signed-in person may open (board access lists; admins see all). */
 export const getCachedBoards = cache(async () => {
   const [session, all] = await Promise.all([getCachedSession(), getHeavyCachedBoards(await currentOrgId())]);

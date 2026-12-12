@@ -13,8 +13,19 @@ import { avatarTextColor } from "@/components/shared/avatar-text";
 import { STANDALONE_TICKET_TYPES, type StandaloneTicketType } from "@/lib/board/issue-types";
 import { cn } from "@/lib/utils";
 
-/** Dispatch on window to open the Create dialog; detail may preset { boardId, columnId }. */
+/**
+ * Dispatch on window to open the Create dialog; detail may preset
+ * { boardId, columnId, title, description, onCreated } (chat uses the last three).
+ */
 export const CREATE_ISSUE_EVENT = "iflow:create-issue";
+export type CreateIssuePreset = {
+  boardId?: string;
+  columnId?: string;
+  title?: string;
+  description?: string;
+  /** Called once the issue exists (e.g. to note it in the chat thread it came from). */
+  onCreated?: (issue: { id: string; key: string }) => void;
+};
 
 export type CreateBoardChoice = { id: string; name: string; key: string; projectId: string; projectName: string };
 type IssueType = StandaloneTicketType;
@@ -34,10 +45,10 @@ function isTyping(target: EventTarget | null): boolean {
  * or ⌘K → "Create issue". Mounted once in the top bar.
  */
 export function CreateIssueHost({ boards, activeProjectId }: { boards: CreateBoardChoice[]; activeProjectId: string }) {
-  const [preset, setPreset] = useState<{ boardId?: string; columnId?: string } | null>(null);
+  const [preset, setPreset] = useState<CreateIssuePreset | null>(null);
 
   useEffect(() => {
-    const onOpen = (e: Event) => setPreset((e as CustomEvent<{ boardId?: string; columnId?: string }>).detail ?? {});
+    const onOpen = (e: Event) => setPreset((e as CustomEvent<CreateIssuePreset>).detail ?? {});
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "c" && e.key !== "C") return;
       if (e.metaKey || e.ctrlKey || e.altKey || e.repeat || isTyping(e.target) || hasOpenOverlay()) return;
@@ -64,7 +75,7 @@ function CreateIssueDialog({
 }: {
   boards: CreateBoardChoice[];
   activeProjectId: string;
-  preset: { boardId?: string; columnId?: string };
+  preset: CreateIssuePreset;
   onClose: () => void;
 }) {
   const router = useRouter();
@@ -91,8 +102,8 @@ function CreateIssueDialog({
   const [options, setOptions] = useState<CreateIssueOptions | null>(null);
   const [optionsError, setOptionsError] = useState<string | null>(null);
   const [type, setType] = useState<IssueType>("TASK");
-  const [title, setTitle] = useState("");
-  const [description, setDescription] = useState("");
+  const [title, setTitle] = useState(preset.title ?? "");
+  const [description, setDescription] = useState(preset.description ?? "");
   const [columnId, setColumnId] = useState<string>("");
   const [priority, setPriority] = useState<Priority>("MEDIUM");
   const [assigneeIds, setAssigneeIds] = useState<string[]>([]);
@@ -170,6 +181,7 @@ function CreateIssueDialog({
       window.localStorage.setItem(LAST_BOARD_KEY, boardId);
     } catch {}
     const key = res.data.key;
+    preset.onCreated?.({ id: res.data.id, key });
     toast.success(`${key} created`, {
       description: res.data.title,
       action: { label: "Open", onClick: () => router.push(`/browse/${key}`) },
@@ -182,7 +194,7 @@ function CreateIssueDialog({
     } else {
       onClose();
     }
-  }, [busy, boardId, title, columnId, type, epicId, description, priority, assigneeIds, labelIds, due, another, router, onClose]);
+  }, [busy, boardId, title, columnId, type, epicId, description, priority, assigneeIds, labelIds, due, another, router, onClose, preset]);
 
   if (boards.length === 0) {
     return (

@@ -46,9 +46,18 @@ model Organization {
   seatLimit   Int?
   trialEndsAt DateTime?
   timezone    String    @default("Asia/Kolkata")
+  /// Company branding: a short hash of the uploaded logo (null = no logo). The image is in OrganizationLogo.
+  logoVersion String?
+  /// Company colour (#RRGGBB) for the initials tile when there is no logo.
+  brandColor  String?
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 
+  logo                 OrganizationLogo?
+  channels             Channel[]
+  channelMembers       ChannelMember[]
+  messages             Message[]
+  messageReactions     MessageReaction[]
   users                User[]
   invitations          Invitation[]
   auditLogs            AuditLog[]
@@ -80,6 +89,15 @@ model Organization {
   meetings             Meeting[]
   meetingAttendees     MeetingAttendee[]
   meetingExceptions    MeetingException[]
+}
+
+/// The company's logo (PNG, JPEG or WebP, at most 512 KB), served by /api/public/logo/<orgId>.
+model OrganizationLogo {
+  organizationId String       @id @default(dbgenerated("current_setting('app.org_id'::text)"))
+  contentType    String
+  data           Bytes
+  updatedAt      DateTime     @updatedAt
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 }
 
 model Invitation {
@@ -195,6 +213,10 @@ model User {
   writableEnvironments   Environment[]  @relation("EnvironmentWriteAccess")
   ticketAssignments      TicketAssignee[]
   watching               TicketWatcher[]
+  channelMemberships     ChannelMember[]
+  createdChannels        Channel[]            @relation("ChannelCreator")
+  messages               Message[]            @relation("MessageAuthor")
+  messageReactions       MessageReaction[]
   notifications          Notification[] @relation("NotificationRecipient")
   triggeredNotifications Notification[] @relation("NotificationActor")
   ownedTrackerPages      TrackerPage[]        @relation("PageOwner")
@@ -234,6 +256,7 @@ model Project {
   notebooks      Notebook[]
   trackerPages   TrackerPage[]
   meetings       Meeting[]
+  channels       Channel[]
 
   @@unique([organizationId, slug])
 }
@@ -332,6 +355,7 @@ model Ticket {
   linksFrom      TicketLink[]  @relation("TicketLinkFrom")
   linksTo        TicketLink[]  @relation("TicketLinkTo")
   watchers       TicketWatcher[]
+  messages       Message[]
   activityLogs   ActivityLog[]
   comments       Comment[]
   assignee       User?         @relation("AssignedTo", fields: [assigneeId], references: [id])
@@ -1067,4 +1091,116 @@ model MeetingException {
   meeting            Meeting       @relation(fields: [meetingId], references: [id], onDelete: Cascade)
 
   @@unique([meetingId, originalStartLocal])
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Team chat (2.0): channels, direct messages, threads and reactions.
+// A PUBLIC channel can be read by everyone in the company; PRIVATE channels and
+// direct messages only by their members. See src/lib/chat/access.ts.
+// ─────────────────────────────────────────────────────────────────────────────
+
+enum ChannelKind {
+  PUBLIC
+  PRIVATE
+  DM
+}
+
+enum MessageKind {
+  /// Written by a person.
+  USER
+  /// Posted by IFlow about an issue (created, moved), or a note that an issue was made from a message.
+  ISSUE_EVENT
+}
+
+model Channel {
+  id             String        @id @default(cuid())
+  organizationId String        @default(dbgenerated("current_setting('app.org_id'::text)"))
+  kind           ChannelKind   @default(PUBLIC)
+  /// Lowercase letters, digits, - and _; unique in the company. Null for direct messages.
+  name           String?
+  topic          String?
+  /// Direct messages: the members' ids, sorted and joined with ":", so a group of people has one conversation.
+  dmKey          String?
+  /// The company's default channel (#general): everyone is a member and nobody can leave it.
+  isDefault      Boolean       @default(false)
+  /// Issue updates from this project's boards are posted here.
+  projectId      String?
+  createdById    String?
+  archivedAt     DateTime?
+  /// Time of the newest top-level message (thread replies don't count), for unread badges and ordering.
+  lastMessageAt  DateTime      @default(now())
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+  organization   Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  project        Project?      @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  createdBy      User?         @relation("ChannelCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  members        ChannelMember[]
+  messages       Message[]
+
+  @@unique([organizationId, name])
+  @@unique([organizationId, dmKey])
+  @@index([projectId])
+}
+
+model ChannelMember {
+  id             String       @id @default(cuid())
+  organizationId String       @default(dbgenerated("current_setting('app.org_id'::text)"))
+  channelId      String
+  userId         String
+  /// Messages after this time are unread for this member.
+  lastReadAt     DateTime     @default(now())
+  joinedAt       DateTime     @default(now())
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  channel        Channel      @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([channelId, userId])
+  @@index([userId])
+}
+
+model Message {
+  id             String       @id @default(cuid())
+  organizationId String       @default(dbgenerated("current_setting('app.org_id'::text)"))
+  channelId      String
+  kind           MessageKind  @default(USER)
+  /// Null once the author's account is deleted.
+  authorId       String?
+  /// The thread this message replies to (null = a top-level message).
+  parentId       String?
+  body           String
+  /// The issue an ISSUE_EVENT message is about.
+  ticketId       String?
+  replyCount     Int          @default(0)
+  lastReplyAt    DateTime?
+  editedAt       DateTime?
+  deletedAt      DateTime?
+  createdAt      DateTime     @default(now())
+  /// Bumped by edits, deletes, reactions and replies, so open conversations can fetch what changed.
+  updatedAt      DateTime     @updatedAt
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  channel        Channel      @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  author         User?        @relation("MessageAuthor", fields: [authorId], references: [id], onDelete: SetNull)
+  parent         Message?     @relation("MessageThread", fields: [parentId], references: [id], onDelete: Cascade)
+  replies        Message[]    @relation("MessageThread")
+  ticket         Ticket?      @relation(fields: [ticketId], references: [id], onDelete: SetNull)
+  reactions      MessageReaction[]
+
+  @@index([channelId, createdAt])
+  @@index([channelId, updatedAt])
+  @@index([parentId, createdAt])
+}
+
+model MessageReaction {
+  id             String       @id @default(cuid())
+  organizationId String       @default(dbgenerated("current_setting('app.org_id'::text)"))
+  messageId      String
+  userId         String
+  emoji          String
+  createdAt      DateTime     @default(now())
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  message        Message      @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([messageId, userId, emoji])
+  @@index([userId])
 }

@@ -3,7 +3,7 @@
  * The action is searchEverything in src/server/actions/search.actions.ts.
  */
 
-/** Results per type (tickets, people, wiki, tracker). */
+/** Results per type (tickets, people, wiki, tracker, messages). */
 export const SEARCH_PER_TYPE = 8;
 export const SEARCH_MIN_LENGTH = 2;
 export const SEARCH_MAX_LENGTH = 100;
@@ -25,6 +25,17 @@ export type SearchResults = {
   people: { id: string; displayName: string; username: string; avatarColor: string; href: string }[];
   wiki: { id: string; title: string; href: string }[];
   tracker: { id: string; name: string; href: string }[];
+  /** Chat messages in channels the viewer can read; `where` is "#general" or "Asha" (a DM). */
+  messages: { id: string; snippet: string; where: string; author: string; href: string }[];
 };
 
-export const EMPTY_SEARCH: SearchResults = { tickets: [], people: [], wiki: [], tracker: [] };
+export const EMPTY_SEARCH: SearchResults = { tickets: [], people: [], wiki: [], tracker: [], messages: [] };
+
+/** A short piece of text around the first match, for a search result. Images become "[image]". */
+export function snippetAround(text: string, q: string, width = 90): string {
+  const clean = text.replace(/!\[[^\]\n]*\]\([^)\s]+\)/g, "[image]").replace(/\s+/g, " ").trim();
+  const at = clean.toLowerCase().indexOf(q.toLowerCase());
+  if (clean.length <= width) return clean;
+  const start = Math.max(0, Math.min(at < 0 ? 0 : at - Math.floor(width / 3), clean.length - width));
+  return `${start > 0 ? "…" : ""}${clean.slice(start, start + width).trim()}${start + width < clean.length ? "…" : ""}`;
+}

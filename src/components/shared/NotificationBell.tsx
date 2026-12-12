@@ -19,6 +19,7 @@ import { avatarTextColor } from "./avatar-text";
 // Events that need the person's attention pop up like @mentions: a board issue
 // handed to them (TICKET_ASSIGNED, src/lib/notify.ts) and Page Tracker events.
 const POPUP_TYPES = new Set([
+  "CHAT_MENTION",
   "TICKET_ASSIGNED",
   "WORK_ASSIGNED",
   "WORK_REASSIGNED",
@@ -238,7 +239,7 @@ export function NotificationBell() {
                     className="w-8 h-8 rounded-full flex items-center justify-center text-white text-xs font-bold flex-shrink-0"
                     style={{ background: item.actor?.avatarColor ?? "#5B5FEF", color: avatarTextColor(item.actor?.avatarColor ?? "#5B5FEF") }}
                   >
-                    {item.type === "MENTION" ? (
+                    {item.type === "MENTION" || item.type === "CHAT_MENTION" ? (
                       <AtSign size={14} />
                     ) : (
                       (item.actor?.displayName ?? "?").charAt(0).toUpperCase()

@@ -8,6 +8,8 @@ import { deactivateUser, resetPassword, updateUserRole } from "@/server/actions/
 import { Avatar, DepartmentTag } from "@/components/shared";
 import { CreateUserModal } from "@/app/(app)/people/CreateUserModal";
 import { Badge, Button, Card, Dialog, EmptyState, Field, IconButton, Input, SectionLabel, Select, StatCard, StatGroup } from "@/components/ui";
+import type { Branding } from "@/lib/branding";
+import { WorkspaceBrandingCard } from "./WorkspaceBrandingCard";
 
 type Role = "ADMIN" | "MANAGER" | "MEMBER";
 
@@ -26,11 +28,12 @@ interface AdminUser {
 interface AdminClientProps {
   users: AdminUser[];
   currentUserId: string;
+  branding: Branding;
 }
 
 const ROLE_TONE = { ADMIN: "primary", MANAGER: "purple", MEMBER: "neutral" } as const;
 
-export function AdminClient({ users: initialUsers, currentUserId }: AdminClientProps) {
+export function AdminClient({ users: initialUsers, currentUserId, branding }: AdminClientProps) {
   const router = useRouter();
   const [users, setUsers] = useState(initialUsers);
   const [showCreate, setShowCreate] = useState(false);
@@ -99,6 +102,7 @@ export function AdminClient({ users: initialUsers, currentUserId }: AdminClientP
 
   return (
     <div className="px-4 sm:px-6 lg:px-10 py-6 max-w-6xl mx-auto space-y-5 animate-fade-in">
+      <WorkspaceBrandingCard initial={branding} />
       <StatGroup className="grid-cols-2 lg:grid-cols-4">
         <StatCard label="Team members" value={stats.total} tone="primary" icon={<Users size={15} />} />
         <StatCard label="Active" value={stats.active} tone="success" icon={<UserCheck size={15} />} />

@@ -24,6 +24,16 @@ interface MentionInputProps {
   submitting?: boolean;
   /** Longest body the server accepts; an image that wouldn't fit is refused here. */
   maxLength?: number;
+  /** Chat style: Enter sends, Shift+Enter starts a new line (default: Ctrl+Enter sends). */
+  submitOnEnter?: boolean;
+  rows?: number;
+  /** Replaces the hint under the box; null hides it. */
+  hint?: React.ReactNode | null;
+  ariaLabel?: string;
+  /** Called (at most every few seconds by the caller) while the person types. */
+  onTyping?: () => void;
+  /** Focus moves here when this value changes (e.g. the conversation id). */
+  focusKey?: string;
 }
 
 function initialsOf(name: string) {
@@ -40,6 +50,12 @@ export function MentionInput({
   autoFocus,
   submitting,
   maxLength,
+  submitOnEnter,
+  rows = 3,
+  hint,
+  ariaLabel,
+  onTyping,
+  focusKey,
 }: MentionInputProps) {
   const [open, setOpen] = useState(false);
   const [highlight, setHighlight] = useState(0);
@@ -90,7 +106,7 @@ export function MentionInput({
 
   useEffect(() => {
     if (autoFocus) textareaRef.current?.focus();
-  }, [autoFocus]);
+  }, [autoFocus, focusKey]);
 
   useEffect(() => setHighlight(0), [token]);
 
@@ -154,6 +170,7 @@ export function MentionInput({
         onChange={(e) => {
           onChange(e.target.value);
           updateToken(e.target.value, e.target.selectionStart ?? e.target.value.length);
+          if (e.target.value) onTyping?.();
         }}
         onKeyDown={(e) => {
           if (open && suggestions.length > 0) {
@@ -168,7 +185,7 @@ export function MentionInput({
             }
             if (e.key === "Escape") { e.preventDefault(); setOpen(false); return; } // keep the panel open
           }
-          if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+          if (e.key === "Enter" && (e.ctrlKey || e.metaKey || (submitOnEnter && !e.shiftKey && !e.nativeEvent.isComposing))) {
             e.preventDefault();
             onSubmit();
           }
@@ -180,10 +197,10 @@ export function MentionInput({
           handleFiles(files);
         }}
         onBlur={() => setTimeout(() => setOpen(false), 150)}
-        rows={3}
+        rows={rows}
         placeholder={placeholder ?? "Leave a comment… (type @ to mention)"}
         className="w-full px-3 py-2.5 pr-10 rounded-xl text-sm text-foreground bg-surface-base border border-surface-border outline-none resize-none placeholder:text-tertiary focus:border-primary/60 transition-colors"
-        aria-label="Comment body"
+        aria-label={ariaLabel ?? "Comment body"}
         aria-expanded={open}
         aria-autocomplete="list"
       />
@@ -245,9 +262,12 @@ export function MentionInput({
         </div>
       )}
 
+      {hint === null && uploading === 0 ? null : (
       <p className="text-2xs text-tertiary mt-1.5 px-0.5">
         {uploading > 0 ? (
           <span className="text-foreground">Uploading {uploading > 1 ? `${uploading} images` : "image"}…</span>
+        ) : hint !== undefined ? (
+          hint
         ) : (
           <>
             Type <span className="font-mono font-semibold text-primary">@</span> to tag a teammate, paste a screenshot to attach it.{" "}
@@ -255,6 +275,7 @@ export function MentionInput({
           </>
         )}
       </p>
+      )}
     </div>
   );
 }

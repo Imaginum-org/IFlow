@@ -8,7 +8,10 @@ import {
   getCachedUsers,
   getCachedProjects,
   getCachedBoards,
+  getCachedBranding,
 } from "@/lib/queries";
+import { unreadChannelIds } from "@/lib/chat/service";
+import { ChatProvider } from "@/components/chat/ChatProvider";
 import { getPendingReviewCount } from "@/lib/page-tracker/queries";
 import { AccountBanner } from "@/components/shared/AccountBanner";
 import { TopLoader } from "@/components/shared/TopLoader";
@@ -66,14 +69,14 @@ export default async function AppLayout({ children }: { children: React.ReactNod
 
   // Reference data comes from the per-organization data cache (memory-fast);
   // only the personal counts hit the DB per render.
-  const [projects, allBoards, users] = await Promise.all([getCachedProjects(), getCachedBoards(), getCachedUsers()]);
+  const [projects, allBoards, users, branding] = await Promise.all([getCachedProjects(), getCachedBoards(), getCachedUsers(), getCachedBranding()]);
   const boards = allBoards
     .filter((b) => b.projectId === activeProject.id)
     .map(({ id, name, slug }) => ({ id, name, slug }));
 
   // Same semantics as the My Tasks page: primary OR extra assignee, in any
   // column whose category isn't "done" (renaming a column can't break it).
-  const [myTasksCount, pendingReviews] = await Promise.all([
+  const [myTasksCount, pendingReviews, chatUnread] = await Promise.all([
     prisma.ticket.count({
       where: {
         OR: [{ assigneeId: session.user.id }, { extraAssignees: { some: { userId: session.user.id } } }],
@@ -81,10 +84,12 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       },
     }),
     getPendingReviewCount(session.user.id),
+    unreadChannelIds(session.user.id),
   ]);
 
   return (
     <ViewerProvider value={viewer}>
+      <ChatProvider userId={session.user.id} initialUnread={chatUnread}>
       {/* The render time and zone, replayed by the browser while hydrating so
           relative times and due-date colours match the server's HTML. */}
       <ServerClockProvider now={Date.now()} timeZone={Intl.DateTimeFormat().resolvedOptions().timeZone}>
@@ -105,6 +110,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           users={users}
           myTasksCount={myTasksCount}
           pendingReviews={pendingReviews}
+          branding={branding}
         />
         <main className="flex-1 flex flex-col min-w-0 bg-background h-[100dvh] overflow-hidden lg:h-[calc(100dvh-1rem)] lg:my-2 lg:mr-2 lg:rounded-[16px] lg:border lg:border-surface-border lg:shadow-frame">
           <TopNav
@@ -132,6 +138,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         <MobileTabBar myTasksCount={myTasksCount} pendingReviews={pendingReviews} />
       </div>
       </ServerClockProvider>
+      </ChatProvider>
     </ViewerProvider>
   );
 }

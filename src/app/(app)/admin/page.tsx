@@ -1,4 +1,4 @@
-import { getCachedSession } from "@/lib/queries";
+import { getCachedBranding, getCachedSession } from "@/lib/queries";
 import { prisma } from "@/lib/prisma";
 import { redirect } from "next/navigation";
 import { AdminClient } from "./AdminClient";
@@ -11,7 +11,7 @@ export default async function AdminPage() {
   if (!session?.user) return null;
   if (session.user.role !== "ADMIN") redirect("/overview");
 
-  const users = await prisma.user.findMany({
+  const [branding, users] = await Promise.all([getCachedBranding(), prisma.user.findMany({
     select: {
       id: true,
       username: true,
@@ -24,7 +24,7 @@ export default async function AdminPage() {
       createdAt: true,
     },
     orderBy: [{ role: "asc" }, { displayName: "asc" }],
-  });
+  })]);
 
-  return <AdminClient users={users} currentUserId={session.user.id} />;
+  return <AdminClient users={users} currentUserId={session.user.id} branding={branding} />;
 }

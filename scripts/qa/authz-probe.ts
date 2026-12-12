@@ -92,6 +92,27 @@ async function act(j: Jar, name: string, ...args: unknown[]): Promise<ActionOut>
   const ok = value == null ? true : value.success === true || value.ok === true || (value.success === undefined && value.ok === undefined && !value.error);
   return { ok, threw: false, value, raw: line.slice(0, 200) };
 }
+async function actForm(j: Jar, name: string, fields: Record<string, string | Blob>): Promise<ActionOut> {
+  const id = IDS[name];
+  if (!id) throw new Error(`action ${name} not in manifest`);
+  const form = new FormData();
+  // Same order as React: the fields first, then the root ("0") that points at them.
+  for (const [k, v] of Object.entries(fields)) form.set(`1_${k}`, v);
+  form.set("0", JSON.stringify(["$K1"]));
+  const res = await fetch(BASE + "/overview", { method: "POST", headers: { "Next-Action": id, Origin: BASE, Accept: "text/x-component", cookie: cookieHeader(j) }, body: form });
+  const raw = await res.text();
+  const line = raw.split("\n").find((l) => l.startsWith("1:"));
+  if (!line || line.startsWith("1:E")) return { ok: false, threw: true, value: null, raw: raw.slice(0, 200) };
+  let value: any = null;
+  try { value = JSON.parse(line.slice(2)); } catch { return { ok: false, threw: true, value: null, raw: line.slice(0, 200) }; }
+  return { ok: value?.success === true, threw: false, value, raw: line.slice(0, 200) };
+}
+async function getJson(j: Jar | null, p: string) {
+  const r = await get(j, p);
+  let json: any = null;
+  try { json = JSON.parse(r.body); } catch {}
+  return { ...r, json };
+}
 const denied = (r: ActionOut) => !r.ok;
 const show = (r: ActionOut) => (r.threw ? "threw" : JSON.stringify(r.value?.error ?? r.value)?.slice(0, 80));
 const isNotFoundPage = (r: { status: number; body: string }) => r.status === 404 || r.body.includes("NEXT_HTTP_ERROR_FALLBACK;404");
@@ -132,7 +153,7 @@ async function main() {
 
   const jAdmin = await login("admin"), jKamal = await login("kamal"), jAditya = await login("aditya"), jAcme = await login("acme.dev");
   // compile the pages that import the actions so their ids are in the manifest
-  for (const p of [`/board/${dev.id}`, "/my-tasks", "/environments", `/environments/${envA.id}`, "/wiki", "/people", "/admin", "/meetings", "/overview"]) await get(jAdmin, p);
+  for (const p of [`/board/${dev.id}`, "/my-tasks", "/environments", `/environments/${envA.id}`, "/wiki", "/people", "/admin", "/meetings", "/overview", "/chat"]) await get(jAdmin, p);
   IDS = actionIds();
 
   // ── BE-01 / QA-01 board access ──
@@ -506,6 +527,154 @@ async function main() {
 
     await db.notification.deleteMany({ where: { ticket: { title: { startsWith: P } } } });
     await db.ticket.deleteMany({ where: { title: { startsWith: P } } });
+  }
+
+  // ── Version 2.0 chat: private channels, DMs, threads, reactions, search, issue previews, branding ──
+  // admin (ADMIN), aditya (MANAGER), kamal (MEMBER; can't open Design's t2), acme.dev (another company).
+  {
+    const P = `qa-probe-${Date.now().toString(36)}`;
+    const word = `zebra${Date.now().toString(36)}`;
+    const general = await act(jKamal, "browseChannels");
+    const generalId = (general.value?.data as { id: string; name: string }[] | undefined)?.find((c) => c.name === "general")?.id;
+    // Opening /chat makes #general for a company that doesn't have one yet.
+    if (!generalId) await get(jKamal, "/chat");
+    const gen = generalId ?? (await db.channel.findFirstOrThrow({ where: { organizationId: org, isDefault: true } })).id;
+
+    const priv = await act(jAdmin, "createChannel", { name: `${P}-private`, kind: "PRIVATE", memberIds: [aditya.id] });
+    const PRIV = priv.value?.data?.id as string;
+    check("chat: an admin creates a private channel with a manager in it", priv.ok && !!PRIV, show(priv));
+    const secret = await act(jAdmin, "sendMessage", { channelId: PRIV, body: `budget talk ${word} @kamal` });
+    const SECRET = secret.value?.data?.id as string;
+    check("chat: the admin posts in it", secret.ok && !!SECRET, show(secret));
+
+    const r1 = await get(jKamal, `/api/chat/channels/${PRIV}/messages`);
+    check("chat: a non-member can't read a private channel (API 404)", r1.status === 404, String(r1.status));
+    const r2 = await get(jKamal, `/chat/${PRIV}`);
+    check("chat: a non-member gets a not-found page for it", isNotFoundPage(r2), String(r2.status));
+    check("chat: …and the page doesn't contain its messages", !r2.body.includes(word));
+    const s1 = await act(jKamal, "sendMessage", { channelId: PRIV, body: "let me in" });
+    check("chat: a non-member can't post in it", denied(s1), show(s1));
+    const s2 = await act(jKamal, "sendMessage", { channelId: PRIV, body: "thread sneak", parentId: SECRET });
+    check("chat: a non-member can't reply in its threads", denied(s2), show(s2));
+    const s3 = await act(jKamal, "toggleReaction", { messageId: SECRET, emoji: "👍" });
+    check("chat: a non-member can't react to its messages", denied(s3), show(s3));
+    const r3 = await get(jKamal, `/api/chat/messages/${SECRET}/thread`);
+    check("chat: a non-member can't open its threads (404)", r3.status === 404, String(r3.status));
+    const s4 = await act(jKamal, "getChannelDetails", { channelId: PRIV });
+    check("chat: a non-member can't see who is in it", denied(s4), show(s4));
+    const s5 = await act(jKamal, "joinChannel", { channelId: PRIV });
+    check("chat: nobody can join a private channel on their own", denied(s5), show(s5));
+    const s6 = await act(jKamal, "addChannelMembers", { channelId: PRIV, userIds: [kamal.id] });
+    check("chat: a non-member can't add themselves to it", denied(s6), show(s6));
+    const s7 = await act(jKamal, "searchEverything", { q: word });
+    check("chat: search doesn't show a non-member its messages", s7.ok && (s7.value?.data?.messages?.length ?? -1) === 0, show(s7));
+    const s8 = await act(jAditya, "searchEverything", { q: word });
+    check("chat: search shows a member its messages", s8.ok && (s8.value?.data?.messages?.length ?? 0) >= 1, show(s8));
+    const mention = await db.notification.count({ where: { userId: kamal.id, type: "CHAT_MENTION", link: { contains: PRIV } } });
+    check("chat: an @mention of someone outside a private channel doesn't notify them", mention === 0, String(mention));
+    const browse = await act(jKamal, "browseChannels");
+    check("chat: private channels aren't listed to non-members", browse.ok && !(browse.value?.data as { id: string }[]).some((c) => c.id === PRIV), show(browse));
+    const r4 = await getJson(jKamal, "/api/chat/channels");
+    check("chat: …nor in their conversation list", r4.status === 200 && !(r4.json?.channels ?? []).some((c: { id: string }) => c.id === PRIV), String(r4.status));
+    const s9 = await act(jAditya, "deleteMessage", { messageId: SECRET });
+    check("chat: a member can't delete someone else's message", denied(s9), show(s9));
+    const s10 = await act(jAditya, "editMessage", { messageId: SECRET, body: "edited by someone else" });
+    check("chat: nobody edits someone else's message", denied(s10), show(s10));
+    const s11 = await act(jAditya, "removeChannelMember", { channelId: PRIV, userId: admin.id });
+    check("chat: a member who didn't create a channel can't remove people from it", denied(s11), show(s11));
+
+    // Direct messages are private even from admins.
+    const dm = await act(jKamal, "openDirectMessage", { userIds: [aditya.id] });
+    const DM = dm.value?.data?.id as string;
+    const dmMsg = await act(jKamal, "sendMessage", { channelId: DM, body: `dm ${word}` });
+    check("chat: a member opens a DM and writes in it", dm.ok && dmMsg.ok, show(dm) + " " + show(dmMsg));
+    const again = await act(jAditya, "openDirectMessage", { userIds: [kamal.id] });
+    check("chat: the same two people always get the same DM", again.value?.data?.id === DM, show(again));
+    const r5 = await get(jAdmin, `/api/chat/channels/${DM}/messages`);
+    check("chat: an admin can't read other people's DMs (404)", r5.status === 404, String(r5.status));
+    const s12 = await act(jAdmin, "searchEverything", { q: `dm ${word}` });
+    check("chat: …or find them in search", s12.ok && (s12.value?.data?.messages ?? []).every((m: { href: string }) => !m.href.includes(DM)), show(s12));
+    const s13 = await act(jAdmin, "addChannelMembers", { channelId: DM, userIds: [admin.id] });
+    check("chat: nobody can add themselves to someone's DM", denied(s13), show(s13));
+
+    // Another company.
+    const r6 = await get(jAcme, `/api/chat/channels/${gen}/messages`);
+    check("chat: another company can't read our #general (404)", r6.status === 404, String(r6.status));
+    const s14 = await act(jAcme, "sendMessage", { channelId: gen, body: "hello from acme" });
+    check("chat: another company can't post in it", denied(s14), show(s14));
+    const s15 = await act(jAcme, "openDirectMessage", { userIds: [kamal.id] });
+    check("chat: another company can't DM our people", denied(s15), show(s15));
+    const r7 = await getJson(jAcme, "/api/chat/channels");
+    check("chat: another company's list has none of our channels", r7.status === 200 && !(r7.json?.channels ?? []).some((c: { id: string }) => [gen, PRIV, DM].includes(c.id)), String(r7.status));
+
+    // Issue previews: only issues the reader can open are unfurled.
+    const keyOf = async (id: string) => {
+      const x = await db.ticket.findUniqueOrThrow({ where: { id }, select: { number: true, title: true, board: { select: { key: true } } } });
+      return { key: `${x.board.key}-${x.number}`, title: x.title };
+    };
+    const hidden = await keyOf(t2.id);
+    const unfurl = await act(jAdmin, "sendMessage", { channelId: gen, body: `please look at ${hidden.key}` });
+    const UNF = unfurl.value?.data?.id as string;
+    check("chat: the admin's own view previews the issue", unfurl.ok && (unfurl.value?.data?.issues ?? []).some((i: { key: string }) => i.key === hidden.key), show(unfurl));
+    const r8 = await getJson(jKamal, `/api/chat/channels/${gen}/messages`);
+    const seen = (r8.json?.messages ?? []).find((m: { id: string }) => m.id === UNF);
+    check("chat: someone who can't open the issue sees no preview of it", !!seen && (seen.issues ?? []).length === 0, JSON.stringify(seen?.issues ?? null).slice(0, 80));
+    check("chat: …and its title isn't anywhere in the response", !r8.body.includes(hidden.title), "");
+
+    // Issue updates in a project channel: readers who can't open the issue see only that something changed.
+    const proj = await act(jAdmin, "createChannel", { name: `${P}-updates`, kind: "PUBLIC", memberIds: [kamal.id] });
+    const PROJ = proj.value?.data?.id as string;
+    const link = await act(jAdmin, "updateChannel", { channelId: PROJ, projectId: design.projectId });
+    check("chat: an admin links a channel to a project's issue updates", proj.ok && link.ok, show(proj) + " " + show(link));
+    const secretTitle = `QA-PROBE chat secret ${word}`;
+    const made = await act(jAdmin, "createTicket", { boardId: design.id, title: secretTitle });
+    let event: any = null;
+    for (let i = 0; i < 10 && !event; i++) {
+      const r = await getJson(jKamal, `/api/chat/channels/${PROJ}/messages`);
+      event = (r.json?.messages ?? []).find((m: { kind: string }) => m.kind === "ISSUE_EVENT");
+      if (!event) await new Promise((res) => setTimeout(res, 500));
+    }
+    check("chat: a new issue posts an update to the linked channel", made.ok && !!event, show(made));
+    check("chat: a reader who can't open the issue sees it as restricted, without its title", event?.issue?.restricted === true && !JSON.stringify(event).includes(secretTitle), JSON.stringify(event?.issue ?? null).slice(0, 80));
+    const r9 = await getJson(jAdmin, `/api/chat/channels/${PROJ}/messages`);
+    const adminEvent = (r9.json?.messages ?? []).find((m: { kind: string }) => m.kind === "ISSUE_EVENT");
+    check("chat: someone who can open it sees the issue", adminEvent?.issue?.title === secretTitle, JSON.stringify(adminEvent?.issue ?? null).slice(0, 80));
+    const s16 = await act(jKamal, "linkIssueToMessage", { messageId: UNF, ticketId: t2.id });
+    check("chat: nobody can attach an issue they can't open to a message", denied(s16), show(s16));
+
+    // Branding: admins only; logos are checked by their bytes.
+    const before = await db.organization.findUniqueOrThrow({ where: { id: org }, select: { name: true, logoVersion: true, brandColor: true } });
+    const b1 = await actForm(jKamal, "updateWorkspaceBranding", { name: "Hacked Inc", brandColor: "#000000" });
+    const after1 = await db.organization.findUniqueOrThrow({ where: { id: org }, select: { name: true } });
+    check("branding: a member can't change the company name or logo", denied(b1) && after1.name === before.name, show(b1));
+    const svg = new Blob(['<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'], { type: "image/png" });
+    const b2 = await actForm(jAdmin, "updateWorkspaceBranding", { name: before.name, brandColor: "", logo: svg });
+    check("branding: an SVG (or anything that isn't PNG/JPEG/WebP) is refused, whatever it claims to be", denied(b2), show(b2));
+    const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+    const b3 = await actForm(jAdmin, "updateWorkspaceBranding", { name: before.name, brandColor: "#2563EB", logo: new Blob([png], { type: "image/png" }) });
+    check("branding: an admin uploads a PNG logo and a colour", b3.ok && !!b3.value?.data?.logoUrl, show(b3));
+    const logoUrl = b3.value?.data?.logoUrl as string | undefined;
+    const signedOut = logoUrl ? await fetch(BASE + logoUrl) : null;
+    check(
+      "branding: the logo is served to anyone (for invites), as an image that can't run scripts",
+      signedOut?.status === 200 && signedOut.headers.get("content-type") === "image/png" && signedOut.headers.get("x-content-type-options") === "nosniff" && /sandbox/.test(signedOut.headers.get("content-security-policy") ?? ""),
+      String(signedOut?.status),
+    );
+    const otherOrgLogo = await fetch(`${BASE}/api/public/logo/${acme.organizationId}`);
+    check("branding: a company without a logo has none to fetch (404)", otherOrgLogo.status === 404, String(otherOrgLogo.status));
+    const acmeBefore = await db.organization.findUniqueOrThrow({ where: { id: acme.organizationId }, select: { name: true, brandColor: true } });
+    const b4 = await actForm(jAcme, "updateWorkspaceBranding", { name: "Acme Renamed By Probe" });
+    const ours = await db.organization.findUniqueOrThrow({ where: { id: org }, select: { name: true } });
+    check("branding: another company's admin can only ever change their own company", ours.name === before.name, show(b4));
+    // Put things back.
+    await db.organization.update({ where: { id: org }, data: { logoVersion: before.logoVersion, brandColor: before.brandColor } });
+    if (!before.logoVersion) await db.organizationLogo.deleteMany({ where: { organizationId: org } });
+    await db.organization.update({ where: { id: acme.organizationId }, data: acmeBefore });
+
+    await db.notification.deleteMany({ where: { OR: [{ link: { contains: "/chat/" }, createdAt: { gte: new Date(Date.now() - 3_600_000) } }, { ticket: { title: { startsWith: "QA-PROBE chat" } } }] } });
+    await db.ticket.deleteMany({ where: { title: { startsWith: "QA-PROBE chat" } } });
+    await db.message.deleteMany({ where: { id: { in: [UNF].filter(Boolean) } } });
+    await db.channel.deleteMany({ where: { id: { in: [PRIV, PROJ, DM].filter(Boolean) } } });
   }
 
   // ── QA-02 staff takeover ──

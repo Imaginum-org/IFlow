@@ -15,6 +15,7 @@ import {
   Gauge,
   User,
   Video,
+  MessagesSquare,
 } from "lucide-react";
 
 export interface NavItem {
@@ -40,6 +41,7 @@ export const NAV_GROUPS: NavGroup[] = [
     label: null,
     items: [
       { label: "Overview", href: "/overview", icon: Home, subtitle: "Here’s what’s happening across your projects" },
+      { label: "Chat", href: "/chat", icon: MessagesSquare, subtitle: "Channels and direct messages, tied to your issues" },
       { label: "My Tasks", href: "/my-tasks", icon: CheckSquare, subtitle: "Your assigned tasks across all boards" },
       { label: "Page Tracker", href: "/page-tracker", icon: Layers, subtitle: "Design, development and testing — with an owner on every item" },
       { label: "Calendar", href: "/calendar", icon: Calendar, subtitle: "Your team’s schedule and deadlines" },

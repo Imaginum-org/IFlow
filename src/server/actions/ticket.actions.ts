@@ -36,6 +36,7 @@ import {
 import { afterWhere, planInsert, type OrderedRef } from "@/lib/board/ordering";
 import { log, logId } from "@/lib/log";
 import { addWatchers, notifyTicket, notifyTicketAssigned } from "@/lib/notify";
+import { postIssueEvent } from "@/lib/chat/notify";
 
 type Result<T> = { success: true; data: T } | { success: false; error: string };
 
@@ -155,6 +156,8 @@ export async function createTicket(input: {
     if (assigneeIds.length > 0) {
       await notifyTicketAssigned({ ticket: { id: ticket.id, title: ticket.title }, userIds: assigneeIds, actor: actorOf(session.user) });
     }
+    // The project's chat channels hear about new issues (readers see the title only if they can open it).
+    await postIssueEvent({ orgId: session.user.orgId, ticketId: ticket.id, actorId: session.user.id, text: "created" });
 
     return { success: true, data: { ...ticket, key: issueKey(board.key, ticket.number) } };
   } catch (error) {
@@ -463,6 +466,12 @@ export async function moveTicket(input: {
         ticketId,
         actor: actorOf(session.user),
         summary: (key) => (wasInDone && !isDone ? `reopened ${key} in ${toColumnName}` : `moved ${key} to ${toColumnName}`),
+      });
+      await postIssueEvent({
+        orgId: session.user.orgId,
+        ticketId,
+        actorId: session.user.id,
+        text: wasInDone && !isDone ? `reopened it in ${toColumnName}` : `moved it to ${toColumnName}`,
       });
     }
 

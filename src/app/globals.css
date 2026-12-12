@@ -638,3 +638,7 @@ body {
 .brand-slab .brand-pill-warn { color: #9a5800; }
 .brand-slab .brand-pill-bad { color: #c42b4a; }
 .brand-slab .brand-pill-indigo { color: #3b3dc4; }
+/* Chat: a linked message (?m=…) glows briefly so the eye finds it. */
+@keyframes chat-flash { 0%, 35% { background: hsl(var(--primary) / 0.14); } 100% { background: transparent; } }
+.chat-flash { animation: chat-flash 2.4s ease-out 1; }
+@media (prefers-reduced-motion: reduce) { .chat-flash { animation: none; background: hsl(var(--primary) / 0.08); } }

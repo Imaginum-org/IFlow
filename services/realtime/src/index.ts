@@ -1,7 +1,11 @@
 /**
  * IFlow realtime service.
  *
- * Live collaborative editing for the wiki over WebSockets (Hocuspocus/Yjs).
+ * Live collaborative editing for the wiki over WebSockets (Hocuspocus/Yjs), and
+ * instant chat signals: each signed-in person keeps one read-only "inbox:<userId>"
+ * connection, and the web app POSTs /notify (signed with REALTIME_SECRET) to tell
+ * them that something changed (ids only; the browser then fetches from the app,
+ * which checks access).
  * The web app hands the browser a 10-minute ticket for ONE document of ONE
  * company (GET /api/realtime/token); this service verifies it and keeps the
  * document's state in Postgres. Run several instances behind a load balancer
@@ -19,7 +23,7 @@ import { Server, type Extension } from "@hocuspocus/server";
 import { Database } from "@hocuspocus/extension-database";
 import { Redis } from "@hocuspocus/extension-redis";
 import { NotebookStore } from "./store.js";
-import { afterRecheck, needsRecheck, parseDocumentName, verifyRealtimeToken, type RecheckResult } from "./token.js";
+import { afterRecheck, needsRecheck, notifyDocName, parseDocumentName, parseNotifyBody, verifyRealtimeToken, type RecheckResult } from "./token.js";
 
 // Local development reads .env when it exists; in production the host passes real environment variables.
 try {
@@ -56,12 +60,13 @@ const extensions: Extension[] = [
       const parsed = parseDocumentName(documentName);
       const orgId = docOrg.get(documentName);
       if (!parsed || !orgId) throw new Error("unknown document");
+      if (parsed.kind === "inbox") return null; // signals only, nothing stored
       return store.load(parsed.id, orgId);
     },
     store: async ({ documentName, state }) => {
       const parsed = parseDocumentName(documentName);
       const orgId = docOrg.get(documentName);
-      if (!parsed || !orgId) return;
+      if (!parsed || !orgId || parsed.kind === "inbox") return;
       try {
         await store.save(parsed.id, orgId, state);
       } catch (err) {
@@ -97,7 +102,7 @@ const server = Server.configure({
     if (ALLOWED_ORIGINS.length && (!origin || !ALLOWED_ORIGINS.includes(origin))) throw new Error("origin not allowed");
   },
 
-  async onAuthenticate({ token, documentName }): Promise<Ctx> {
+  async onAuthenticate({ token, documentName, connection }): Promise<Ctx> {
     try {
       const claims = verifyRealtimeToken(token, SECRET);
       if (claims.doc !== documentName) throw new Error("ticket is for another document");
@@ -105,7 +110,12 @@ const server = Server.configure({
       if (!parsed) throw new Error("unknown document");
       const known = docOrg.get(documentName);
       if (known && known !== claims.org) throw new Error("organization mismatch");
-      if (!known) {
+      if (parsed.kind === "inbox") {
+        // Only the person themself, and nobody can write to it.
+        if (parsed.id !== claims.sub) throw new Error("inbox of another user");
+        connection.readOnly = true;
+        if (!known) docOrg.set(documentName, claims.org);
+      } else if (!known) {
         if (!(await store.exists(parsed.id, claims.org))) throw new Error("document not found");
         docOrg.set(documentName, claims.org);
       }
@@ -121,6 +131,11 @@ const server = Server.configure({
   },
 
   async onRequest({ request, response }) {
+    if (request.url === "/notify" && request.method === "POST") {
+      await handleNotify(request, response);
+      // Stop Hocuspocus' default "Welcome" response.
+      throw null;
+    }
     if (request.url === "/health") {
       try {
         await store.ping();
@@ -135,6 +150,56 @@ const server = Server.configure({
     }
   },
 });
+
+/**
+ * POST /notify from the web app: { users, event } with "Authorization: Bearer <ticket>", where the
+ * ticket's doc is notify:<sha256 of the body>. Each named person who has an inbox open in THAT
+ * company gets the event as a stateless message. Nobody connected = nothing to do.
+ */
+const MAX_NOTIFY_BYTES = 64 * 1024;
+async function handleNotify(request: import("node:http").IncomingMessage, response: import("node:http").ServerResponse) {
+  const reply = (status: number, body: object) => {
+    response.writeHead(status, { "Content-Type": "application/json", "Cache-Control": "no-store" });
+    response.end(JSON.stringify(body));
+  };
+  try {
+    const chunks: Buffer[] = [];
+    let size = 0;
+    for await (const chunk of request) {
+      size += (chunk as Buffer).length;
+      if (size > MAX_NOTIFY_BYTES) return reply(413, { error: "too large" });
+      chunks.push(chunk as Buffer);
+    }
+    const raw = Buffer.concat(chunks);
+    const auth = request.headers.authorization ?? "";
+    const token = auth.startsWith("Bearer ") ? auth.slice(7) : "";
+    let org: string;
+    try {
+      const claims = verifyRealtimeToken(token, SECRET!);
+      if (claims.sub !== "iflow-app" || claims.doc !== notifyDocName(raw)) throw new Error("ticket doesn't match");
+      org = claims.org;
+    } catch (err) {
+      log("warn", "notify refused", { reason: err instanceof Error ? err.message : String(err) });
+      return reply(401, { error: "unauthorized" });
+    }
+    const req = parseNotifyBody(raw.toString("utf8"));
+    if (!req) return reply(400, { error: "bad request" });
+    const payload = JSON.stringify(req.event);
+    let delivered = 0;
+    for (const userId of req.users) {
+      const name = `inbox:${userId}`;
+      const doc = server.documents.get(name);
+      // The inbox must belong to the same company as the ticket.
+      if (!doc || docOrg.get(name) !== org) continue;
+      doc.broadcastStateless(payload);
+      delivered++;
+    }
+    return reply(202, { delivered });
+  } catch (err) {
+    log("error", "notify failed", { error: err instanceof Error ? err.message : String(err) });
+    return reply(500, { error: "failed" });
+  }
+}
 
 // ws closes a connection that sends a larger message (close code 1009).
 await server.listen(null, null, { maxPayload: MAX_MESSAGE_BYTES });
@@ -164,7 +229,7 @@ async function recheckConnections() {
       key,
       !ctx || !parsed
         ? Promise.resolve<RecheckResult>("revoked")
-        : store.accessStillValid(ctx.userId, ctx.orgId, parsed.id).then(
+        : (parsed.kind === "inbox" ? store.userStillValid(ctx.userId, ctx.orgId) : store.accessStillValid(ctx.userId, ctx.orgId, parsed.id)).then(
             (ok): RecheckResult => (ok ? "ok" : "revoked"),
             (err): RecheckResult => {
               log("error", "access recheck failed", { error: err instanceof Error ? err.message : String(err) });

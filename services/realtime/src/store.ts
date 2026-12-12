@@ -59,6 +59,20 @@ export class NotebookStore {
     return (r.rowCount ?? 0) > 0;
   }
 
+  /** Is this person still allowed in (active account, company allowed in or IFlow staff)? Used for chat inbox connections. */
+  async userStillValid(userId: string, orgId: string): Promise<boolean> {
+    const r = await this.pool.query(
+      `SELECT 1
+         FROM "User" u
+         JOIN "Organization" o ON o."id" = u."organizationId"
+        WHERE u."id" = $1 AND o."id" = $2
+          AND u."isActive" = true
+          AND (o."status" IN ('ACTIVE', 'TRIAL') OR u."isPlatformAdmin" = true)`,
+      [userId, orgId],
+    );
+    return (r.rowCount ?? 0) > 0;
+  }
+
   async ping(): Promise<void> {
     await this.pool.query("SELECT 1");
   }

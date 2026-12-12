@@ -9,6 +9,10 @@ export const dynamic = "force-dynamic";
  * GET /api/realtime/token?notebookId=...
  * Returns a 10-minute ticket for one wiki notebook, only if it belongs to the
  * signed-in user's company (the scoped client returns nothing otherwise).
+ *
+ * GET /api/realtime/token?inbox=1
+ * A ticket for the signed-in person's own chat inbox ("inbox:<userId>"): read-only
+ * signals that something changed, never message text.
  */
 export async function GET(req: Request) {
   const noStore = { "Cache-Control": "no-store" };
@@ -16,7 +20,17 @@ export async function GET(req: Request) {
   const session = await auth();
   if (!session?.user?.id) return Response.json({ error: "unauthorized" }, { status: 401, headers: noStore });
 
-  const notebookId = new URL(req.url).searchParams.get("notebookId") ?? "";
+  const params = new URL(req.url).searchParams;
+  if (params.get("inbox") === "1") {
+    try {
+      const token = signRealtimeToken({ sub: session.user.id, org: session.user.orgId, doc: `inbox:${session.user.id}`, name: session.user.displayName });
+      return Response.json({ token }, { headers: noStore });
+    } catch (error) {
+      log.error("realtime.token.sign_failed", { userId: session.user.id, error });
+      return Response.json({ error: "realtime_unavailable" }, { status: 503, headers: noStore });
+    }
+  }
+  const notebookId = params.get("notebookId") ?? "";
   if (!/^[a-z0-9]{10,40}$/i.test(notebookId)) return Response.json({ error: "bad_request" }, { status: 400, headers: noStore });
   const notebook = await prisma.notebook.findUnique({ where: { id: notebookId }, select: { id: true } });
   if (!notebook) {

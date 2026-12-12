@@ -6,6 +6,7 @@ import { AuthShell } from "@/components/shared/AuthShell";
 import { siteButton } from "@/components/site/button";
 import { AcceptInviteForm } from "./AcceptInviteForm";
 import { SignOutButton } from "./SignOutButton";
+import { CompanyMark } from "@/components/shared/CompanyMark";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Join your team · IFlow", robots: { index: false } };
@@ -54,6 +55,7 @@ export default async function InvitePage({ params }: { params: Promise<{ token: 
   } else {
     body = (
       <>
+        <CompanyMark branding={{ name: preview.orgName, logoUrl: preview.logoUrl, brandColor: preview.brandColor }} size={48} className="mb-4" />
         <p className="site-auth-kicker">
           {preview.inviterName} invited you to
         </p>

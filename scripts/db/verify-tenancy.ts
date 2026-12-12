@@ -182,6 +182,48 @@ async function main() {
     assert.equal(await b.ticketLink.count({ where: { OR: [{ fromId: ticketA.id }, { toId: ticketA.id }] } }), 0);
   });
 
+  await check("chat: channels, members, messages and reactions stay inside a company", async () => {
+    const tag = `verify-${Date.now().toString(36)}`;
+    const userA = ticketA.createdById;
+    const chanB = await b.channel.create({ data: { kind: "PUBLIC", name: tag, createdById: userB.id } });
+    const msgB = await b.message.create({ data: { channelId: chanB.id, authorId: userB.id, body: "B only" } });
+    const chanA = await a.channel.create({ data: { kind: "PRIVATE", name: tag, createdById: userA } });
+    try {
+      // The same channel name in two companies is fine; each sees only its own.
+      assert.equal(await a.channel.count({ where: { name: tag } }), 1);
+      assert.equal(await a.channel.findUnique({ where: { id: chanB.id } }), null);
+      assert.equal(await a.message.findUnique({ where: { id: msgB.id } }), null);
+      assert.equal(await a.message.count({ where: { body: "B only" } }), 0);
+      // The database refuses rows that point at another company's channel, person, message or issue.
+      await rejects(a.channelMember.create({ data: { channelId: chanB.id, userId: userA } }), isGuard, "joining B's channel");
+      await rejects(a.channelMember.create({ data: { channelId: chanA.id, userId: userB.id } }), isGuard, "adding B's person");
+      await rejects(a.message.create({ data: { channelId: chanB.id, authorId: userA, body: "x" } }), isGuard, "posting in B's channel");
+      await rejects(a.message.create({ data: { channelId: chanA.id, authorId: userA, parentId: msgB.id, body: "x" } }), isGuard, "replying to B's message");
+      await rejects(a.message.create({ data: { channelId: chanA.id, authorId: userA, ticketId: ticketB.id, body: "x" } }), isGuard, "linking B's issue");
+      await rejects(a.messageReaction.create({ data: { messageId: msgB.id, userId: userA, emoji: "👍" } }), isGuard, "reacting to B's message");
+      await rejects(a.channel.update({ where: { id: chanA.id }, data: { projectId: (await basePrisma.project.findFirstOrThrow({ where: { organizationId: B } })).id } }), isGuard, "linking B's project");
+      // Bad shapes are refused by the database itself.
+      await rejects(a.channel.create({ data: { kind: "PUBLIC", name: "Has Spaces" } }), (e) => e instanceof Error && /Channel_shape/.test(e.message), "invalid channel name");
+    } finally {
+      await basePrisma.channel.deleteMany({ where: { id: { in: [chanA.id, chanB.id] } } });
+    }
+  });
+
+  await check("company logos: each company reads and replaces only its own", async () => {
+    const png = Buffer.from("89504e470d0a1a0a0000000d49484452", "hex");
+    const before = await basePrisma.organizationLogo.findUnique({ where: { organizationId: B } });
+    await b.organizationLogo.upsert({ where: { organizationId: B }, create: { contentType: "image/png", data: png }, update: { data: png, contentType: "image/png" } });
+    try {
+      assert.equal(await a.organizationLogo.findFirst({ where: { organizationId: B } }), null);
+      assert.equal(await a.organizationLogo.count(), await basePrisma.organizationLogo.count({ where: { organizationId: A } }));
+      await rejects(a.organizationLogo.update({ where: { organizationId: B }, data: { contentType: "image/png" } }), (e) => isNotFound(e) || isTenantError(e), "replacing B's logo");
+      await rejects(basePrisma.organizationLogo.update({ where: { organizationId: B }, data: { contentType: "image/svg+xml" } }), (e) => e instanceof Error && /OrganizationLogo_type/.test(e.message), "an SVG logo");
+    } finally {
+      if (before) await basePrisma.organizationLogo.update({ where: { organizationId: B }, data: { data: before.data, contentType: before.contentType } });
+      else await basePrisma.organizationLogo.delete({ where: { organizationId: B } });
+    }
+  });
+
   await check("board keys are per company: another company may use the same key", async () => {
     const [boardA, projectB] = await Promise.all([
       basePrisma.board.findFirstOrThrow({ where: { organizationId: A }, select: { key: true } }),

@@ -1,4 +1,4 @@
-# Realtime service (live wiki editing)
+# Realtime service (live wiki editing and chat)
 
 `services/realtime` is a small Node service built on [Hocuspocus](https://tiptap.dev/docs/hocuspocus) 2 and Yjs.
 It lets several people edit a wiki notebook at the same time, and it saves the shared document to Postgres. It is a
@@ -37,9 +37,31 @@ shared document.
 - the document is saved and reloads;
 - tickets from another company, signed with the wrong secret, or naming a different notebook are all refused.
 
+## Chat: each person's inbox
+
+Chat uses the same service for one thing only: telling browsers that something changed. Messages are never sent
+through it; they are saved and read through the app's API, with the same access checks as everything else.
+
+1. **Inbox.** Each signed-in page connects to the read-only document `inbox:<userId>` with a ticket from
+   `GET /api/realtime/token?inbox=1`. The service refuses a ticket for anyone else's inbox, and re-checks every
+   `RECHECK_SECONDS` that the person is still active and their company still open. Nothing is stored for inboxes.
+2. **Notify.** After a change (a message, reaction, edit, typing, a channel change), the app calls
+   `POST /notify` on the service with `{ users: [...], event: {...} }`. The request carries a 60-second ticket signed
+   with `REALTIME_SECRET` (`sub: "iflow-app"`) whose document is `notify:<sha256 of the body>`, so a ticket can't be
+   reused for another body. Events are small: a type and ids (no message text), and reach only those people's
+   inboxes in the ticket's company.
+3. **Refresh.** The browser then fetches what changed (`/api/chat/...`), so a reader only ever gets what they may read.
+
+The app reaches the service over HTTP at `REALTIME_HTTP_URL`, or the `NEXT_PUBLIC_REALTIME_URL` address with
+`ws`/`wss` changed to `http`/`https`. If the call fails, nothing breaks: browsers also check every 25 seconds (every
+4 seconds while the service isn't configured).
+
+**Verified end to end** with two people side by side (`scripts/qa/e2e-chat-branding.mjs` with `QA_EXPECT_LIVE=1`):
+a reaction reaches the other window in about 0.3 s and a DM toast in under 0.2 s.
+
 ## Without the service
 
-If `NEXT_PUBLIC_REALTIME_URL` is empty, the wiki still works and shows "live editing off". Content is saved as HTML,
+If `NEXT_PUBLIC_REALTIME_URL` is empty, chat works by checking every few seconds, and the wiki still works and shows "live editing off". Content is saved as HTML,
 as before. If two people edit the same notebook at the same time in this mode, the last save wins.
 
 ## Run it locally
@@ -66,6 +88,9 @@ In the app's `.env`, set `NEXT_PUBLIC_REALTIME_URL=ws://localhost:1234` and use 
 | `PG_POOL_MAX` | no | Database connections per instance (default 5) |
 | `MAX_MESSAGE_BYTES` | no | Largest WebSocket message accepted (default 4 MB) |
 | `RECHECK_SECONDS` | no | How often expired tickets are checked again (default 60) |
+
+In the app, `REALTIME_HTTP_URL` (optional) is the service's HTTP address for chat notifications, when it differs
+from `NEXT_PUBLIC_REALTIME_URL` with `ws` changed to `http`.
 
 ## Deploy
 

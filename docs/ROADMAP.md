@@ -57,6 +57,11 @@ Each board is Kanban or Scrum. Setup stays simple: good defaults, no schemes or 
 
 ## 2.0: Slack-style collaboration (the "Jira + Slack" product)
 
+**Status (Dec 2026):** channels, DMs, threads, mentions, reactions, images, message → issue, issue updates in
+project channels, issue previews, messages in search, and company branding (name, logo, colour: "<Company> on IFlow")
+are built (see FEATURES.md, "Chat"). Still to do: wiki/Page Tracker updates in channels, Postgres full-text search,
+GitHub, webhooks, SSO and multi-workspace memberships.
+
 - **Channels and direct messages** inside a workspace, built on the realtime service. Messages are stored in Postgres
   with `organizationId`, like everything else. Threads, mentions, reactions and file sharing.
 - **Work linked to chat:**

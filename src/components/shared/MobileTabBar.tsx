@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { CheckSquare, Home, Layers, Menu, Video } from "lucide-react";
+import { CheckSquare, Home, Layers, Menu, MessagesSquare } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useOptionalChat } from "@/components/chat/ChatProvider";
 
 /** Event the sidebar listens for to open its mobile drawer ("More"). */
 export const OPEN_NAV_EVENT = "iflow:open-nav";
@@ -11,8 +12,8 @@ export const OPEN_NAV_EVENT = "iflow:open-nav";
 const TABS = [
   { href: "/overview", label: "Home", icon: Home },
   { href: "/my-tasks", label: "Tasks", icon: CheckSquare },
+  { href: "/chat", label: "Chat", icon: MessagesSquare },
   { href: "/page-tracker", label: "Tracker", icon: Layers },
-  { href: "/meetings", label: "Meetings", icon: Video },
 ] as const;
 
 /**
@@ -21,7 +22,8 @@ const TABS = [
  */
 export function MobileTabBar({ myTasksCount = 0, pendingReviews = 0 }: { myTasksCount?: number; pendingReviews?: number }) {
   const pathname = usePathname() ?? "";
-  const badge: Record<string, number> = { "/my-tasks": myTasksCount, "/page-tracker": pendingReviews };
+  const chatUnread = useOptionalChat()?.unread.size ?? 0;
+  const badge: Record<string, number> = { "/my-tasks": myTasksCount, "/page-tracker": pendingReviews, "/chat": chatUnread };
 
   return (
     <nav
