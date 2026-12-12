@@ -51,9 +51,10 @@ const SPREADS: Spread[] = [
     body: "Create boards per team or project. Name the columns how you like and tell IFlow what each one means, so reports and ‘my open tasks’ stay correct.",
     points: [
       "Priorities, due dates, labels and several assignees per ticket",
+      "Epics, sub-tasks and linked issues, with watchers who hear about changes",
       "WIP limits that flag overloaded columns",
       "Drag and drop, quick add and keyboard-friendly panels",
-      "Activity history and comments with @mentions on every ticket",
+      "Comments with @mentions and screenshots, and the full history of every ticket",
     ],
     visual: (
       <Frame flow avatars={["RS", "MJ", "AK"]} crumb={projectCrumb(VIEWS.board.crumb)}>
@@ -62,7 +63,7 @@ const SPREADS: Spread[] = [
     ),
     annotations: [
       { side: "l", anchor: "board-todo", text: "Priorities, due dates, labels and several assignees per ticket" },
-      { side: "r", anchor: "board-shipped", text: "Activity history and comments with @mentions on every ticket" },
+      { side: "r", anchor: "board-shipped", text: "Comments with @mentions and screenshots on every ticket" },
     ],
   },
   {

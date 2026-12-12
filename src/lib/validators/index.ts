@@ -2,6 +2,7 @@ import { z } from "zod";
 import { Priority, Department, Role } from "@prisma/client";
 import { BOARD_KEY_PATTERN, BOARD_KEY_RULES, normalizeBoardKey } from "@/lib/board/keys";
 import { STANDALONE_TICKET_TYPES } from "@/lib/board/issue-types";
+import { LINK_KINDS } from "@/lib/board/links";
 
 /**
  * A record id (Prisma cuid). Server actions accept any JSON from the browser, so every
@@ -68,20 +69,47 @@ export const deactivateUserSchema = z.object({
 
 // --- Ticket schemas ---
 
-/** Types an issue can be created as or changed to in W1 (sub-tasks need a parent, W2). */
+/** Types an issue can be changed to (a sub-task is only made under a parent). */
 export { STANDALONE_TICKET_TYPES };
 
-export const createTicketSchema = z.object({
-  boardId: z.string().cuid(),
-  /** Left out: the board's default column (defaultCreateColumn in src/lib/columns.ts). */
-  columnId: z.string().cuid().optional(),
-  title: z.string().trim().pipe(ticketTitleSchema),
-  type: z.enum(STANDALONE_TICKET_TYPES).optional(),
-  description: ticketDescriptionSchema,
-  priority: z.nativeEnum(Priority).optional(),
-  assigneeIds: z.array(z.string().cuid()).max(10, "Max 10 assignees").optional(),
-  labelIds: z.array(z.string().cuid()).max(20, "Max 20 labels").optional(),
-  dueDate: z.string().datetime().optional().nullable(),
+export const createTicketSchema = z
+  .object({
+    boardId: z.string().cuid(),
+    /** Left out: the board's default column (defaultCreateColumn in src/lib/columns.ts). */
+    columnId: z.string().cuid().optional(),
+    title: z.string().trim().pipe(ticketTitleSchema),
+    type: z.enum([...STANDALONE_TICKET_TYPES, "SUBTASK"]).optional(),
+    /** An epic for a story/task/bug, or the story/task/bug a sub-task belongs to (src/lib/board/hierarchy.ts). */
+    parentId: z.string().cuid().optional().nullable(),
+    description: ticketDescriptionSchema,
+    priority: z.nativeEnum(Priority).optional(),
+    assigneeIds: z.array(z.string().cuid()).max(10, "Max 10 assignees").optional(),
+    labelIds: z.array(z.string().cuid()).max(20, "Max 20 labels").optional(),
+    dueDate: z.string().datetime().optional().nullable(),
+  })
+  .refine((v) => v.type !== "SUBTASK" || !!v.parentId, { message: "A sub-task needs a parent issue", path: ["parentId"] });
+
+export const setTicketParentSchema = z.object({
+  ticketId: z.string().cuid(),
+  /** null removes the parent. */
+  parentId: z.string().cuid().nullable(),
+});
+
+export const addTicketLinkSchema = z.object({
+  ticketId: z.string().cuid(),
+  kind: z.enum(LINK_KINDS),
+  /** The other issue, by key ("DEV-12"): what people type and paste. */
+  otherKey: z.string().trim().min(3).max(24),
+});
+
+export const removeTicketLinkSchema = z.object({
+  ticketId: z.string().cuid(),
+  linkId: z.string().cuid(),
+});
+
+export const watchTicketSchema = z.object({
+  ticketId: z.string().cuid(),
+  watching: z.boolean(),
 });
 
 export const setTicketTypeSchema = z.object({

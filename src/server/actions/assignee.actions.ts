@@ -8,7 +8,7 @@ import type { Ticket } from "@prisma/client";
 import { TRACKER_MANAGED_MESSAGE, isTrackerManaged } from "@/lib/page-tracker/server";
 import { assertTicketAccess, BoardAccessError, usersWithBoardAccessWhere, viewerOf } from "@/lib/authz/boards";
 import { log, logId } from "@/lib/log";
-import { notifyTicketAssigned } from "@/lib/notify";
+import { addWatchers, notifyTicket, notifyTicketAssigned } from "@/lib/notify";
 
 type Result<T> = { success: true; data: T } | { success: false; error: string };
 
@@ -99,11 +99,25 @@ export async function setTicketAssignees(input: {
         return t;
       });
 
-      await notifyTicketAssigned({
-        ticket: { id: ticketId, title: ticket.title },
-        userIds: added,
-        actor: { id: session.user.id, name: session.user.displayName ?? session.user.username ?? "Someone" },
-      });
+      const actor = { id: session.user.id, name: session.user.displayName ?? session.user.username ?? "Someone" };
+      await addWatchers(ticketId, added);
+      await notifyTicketAssigned({ ticket: { id: ticketId, title: ticket.title }, userIds: added, actor });
+      const removed = [...current].filter((id) => id && !uniqueIds.includes(id as string));
+      if (added.length > 0 || removed.length > 0) {
+        // Watchers hear who has it now; the people just added already got "assigned you".
+        const names = uniqueIds.length
+          ? (await prisma.user.findMany({ where: { id: { in: uniqueIds } }, select: { id: true, displayName: true } }))
+              .sort((a, b) => uniqueIds.indexOf(a.id) - uniqueIds.indexOf(b.id))
+              .map((u) => u.displayName)
+          : [];
+        const who = names.length <= 2 ? names.join(" and ") : `${names[0]} and ${names.length - 1} others`;
+        await notifyTicket({
+          ticketId,
+          actor,
+          summary: (key) => (names.length ? `assigned ${key} to ${who}` : `unassigned ${key}`),
+          skip: added,
+        });
+      }
 
       return { success: true, data: updated };
     } catch (txError: any) {

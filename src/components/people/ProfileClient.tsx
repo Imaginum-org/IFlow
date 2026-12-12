@@ -60,6 +60,9 @@ export function ProfileClient({
       case "LABEL_ADDED": return `Added label: ${log.toValue ?? "?"}`;
       case "LABEL_REMOVED": return `Removed label: ${log.fromValue ?? "?"}`;
       case "TYPE_CHANGED": return "Changed the issue type";
+      case "PARENT_CHANGED": return log.toValue ? `Put it under ${log.toValue}` : `Took it out of ${log.fromValue ?? "its parent"}`;
+      case "LINK_ADDED": return `Linked: ${log.toValue ?? "another issue"}`;
+      case "LINK_REMOVED": return `Removed a link: ${log.fromValue ?? "?"}`;
       default: return "Updated";
     }
   };

@@ -15,7 +15,9 @@ import { afterCursorWhere, DONE_PAGE_SIZE, pageOf, type TicketCursor } from "./c
 export const BOARD_TICKET_INCLUDE = {
   assignee: { select: { id: true, displayName: true, avatarColor: true } },
   labels: { select: { id: true, name: true, color: true } },
-  _count: { select: { comments: true } },
+  // Cards show the epic (or a sub-task's parent) and how many sub-tasks an issue has (W2).
+  parent: { select: { id: true, number: true, title: true, type: true } },
+  _count: { select: { comments: true, children: true } },
 } as const;
 
 const BOARD_ORDER = [{ order: "asc" as const }, { id: "asc" as const }];

@@ -1,9 +1,13 @@
 "use client";
 
-import { useState, useRef, useEffect, useMemo } from "react";
+import { useState, useRef, useEffect, useMemo, useCallback } from "react";
 import type { User } from "@prisma/client";
+import { ImagePlus, Loader2 } from "lucide-react";
+import { toast } from "sonner";
 import { splitBodyByMentions } from "@/lib/mentions";
 import { avatarTextColor } from "@/components/shared/avatar-text";
+import { imageFiles, RichText, useImageUploads, withSnippet } from "@/components/shared/ImageAttachments";
+import { cn } from "@/lib/utils";
 
 type Member = Pick<User, "id" | "displayName" | "avatarColor"> & {
   username?: string;
@@ -18,6 +22,8 @@ interface MentionInputProps {
   placeholder?: string;
   autoFocus?: boolean;
   submitting?: boolean;
+  /** Longest body the server accepts; an image that wouldn't fit is refused here. */
+  maxLength?: number;
 }
 
 function initialsOf(name: string) {
@@ -33,6 +39,7 @@ export function MentionInput({
   placeholder,
   autoFocus,
   submitting,
+  maxLength,
 }: MentionInputProps) {
   const [open, setOpen] = useState(false);
   const [highlight, setHighlight] = useState(0);
@@ -40,6 +47,30 @@ export function MentionInput({
   const [tokenStart, setTokenStart] = useState<number | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const highlightRef = useRef<HTMLButtonElement>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const valueRef = useRef(value);
+  valueRef.current = value;
+  const [dragOver, setDragOver] = useState(false);
+
+  // Screenshots: paste, drop or pick; each lands as ![name](url) on its own line at the cursor.
+  const insertImage = useCallback(
+    (snippet: string) => {
+      const el = textareaRef.current;
+      const { next, cursor } = withSnippet(el, valueRef.current, snippet);
+      if (maxLength && next.length > maxLength) {
+        toast.error("Not enough room left in this comment for another image");
+        return;
+      }
+      valueRef.current = next;
+      onChange(next);
+      requestAnimationFrame(() => {
+        el?.focus();
+        el?.setSelectionRange(cursor, cursor);
+      });
+    },
+    [maxLength, onChange]
+  );
+  const { uploading, handleFiles } = useImageUploads(insertImage);
 
   const activeMembers = useMemo(
     () => members.filter((m) => m.isActive !== false),
@@ -101,7 +132,22 @@ export function MentionInput({
   };
 
   return (
-    <div className="relative">
+    <div
+      className={cn("relative", dragOver && "ring-2 ring-primary/40 rounded-xl")}
+      onDragOver={(e) => {
+        if (submitting || !Array.from(e.dataTransfer.items).some((i) => i.kind === "file")) return;
+        e.preventDefault();
+        setDragOver(true);
+      }}
+      onDragLeave={() => setDragOver(false)}
+      onDrop={(e) => {
+        const files = imageFiles(e.dataTransfer.files);
+        setDragOver(false);
+        if (files.length === 0 || submitting) return;
+        e.preventDefault();
+        handleFiles(files);
+      }}
+    >
       <textarea
         ref={textareaRef}
         value={value}
@@ -127,6 +173,12 @@ export function MentionInput({
             onSubmit();
           }
         }}
+        onPaste={(e) => {
+          const files = imageFiles(e.clipboardData?.items);
+          if (files.length === 0) return; // normal text paste
+          e.preventDefault();
+          handleFiles(files);
+        }}
         onBlur={() => setTimeout(() => setOpen(false), 150)}
         rows={3}
         placeholder={placeholder ?? "Leave a comment… (type @ to mention)"}
@@ -134,6 +186,27 @@ export function MentionInput({
         aria-label="Comment body"
         aria-expanded={open}
         aria-autocomplete="list"
+      />
+      <button
+        type="button"
+        onClick={() => fileRef.current?.click()}
+        disabled={submitting || uploading > 0}
+        className="absolute right-2 top-2 h-7 w-7 flex items-center justify-center rounded-md text-muted-foreground hover:text-foreground hover:bg-surface-hover transition-colors disabled:opacity-60"
+        aria-label={uploading > 0 ? "Uploading image" : "Attach image"}
+        title="Attach image"
+      >
+        {uploading > 0 ? <Loader2 size={14} className="animate-spin" /> : <ImagePlus size={14} />}
+      </button>
+      <input
+        ref={fileRef}
+        type="file"
+        accept="image/png,image/jpeg,image/gif,image/webp"
+        multiple
+        hidden
+        onChange={(e) => {
+          handleFiles(imageFiles(e.target.files));
+          e.target.value = "";
+        }}
       />
 
       {open && suggestions.length > 0 && (
@@ -173,27 +246,32 @@ export function MentionInput({
       )}
 
       <p className="text-2xs text-tertiary mt-1.5 px-0.5">
-        Type <span className="font-mono font-semibold text-primary">@</span> to tag a teammate — they get a notification.{" "}
-        <span className="font-mono">Enter</span> selects, <span className="font-mono">Esc</span> closes, <span className="font-mono">Ctrl+Enter</span> sends.
+        {uploading > 0 ? (
+          <span className="text-foreground">Uploading {uploading > 1 ? `${uploading} images` : "image"}…</span>
+        ) : (
+          <>
+            Type <span className="font-mono font-semibold text-primary">@</span> to tag a teammate, paste a screenshot to attach it.{" "}
+            <span className="font-mono">Ctrl+Enter</span> sends.
+          </>
+        )}
       </p>
     </div>
   );
 }
 
-/** Render a comment body with @mentions highlighted. */
-export function MentionBody({ body }: { body: string }) {
-  const parts = splitBodyByMentions(body);
-  return (
-    <p className="text-sm text-foreground/90 whitespace-pre-wrap leading-relaxed">
-      {parts.map((p, i) =>
-        p.isMention ? (
-          <span key={i} className="font-semibold text-primary bg-primary/10 px-1 py-px rounded">
-            {p.text}
-          </span>
-        ) : (
-          <span key={i}>{p.text}</span>
-        )
-      )}
-    </p>
+function withMentions(text: string) {
+  return splitBodyByMentions(text).map((p, i) =>
+    p.isMention ? (
+      <span key={i} className="font-semibold text-primary bg-primary/10 px-1 py-px rounded">
+        {p.text}
+      </span>
+    ) : (
+      <span key={i}>{p.text}</span>
+    )
   );
+}
+
+/** Render a comment body with @mentions highlighted and attached images as thumbnails. */
+export function MentionBody({ body }: { body: string }) {
+  return <RichText text={body} renderText={withMentions} className="text-sm text-foreground/90 leading-relaxed" />;
 }

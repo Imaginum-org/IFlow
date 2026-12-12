@@ -65,7 +65,7 @@ try {
   const boardSelect = dialog.getByLabel("Board");
   check("the dialog starts on the board on screen", (await boardSelect.inputValue()) === dev.id);
   await dialog.getByLabel("Status").locator("option").first().waitFor({ state: "attached", timeout: 30_000 });
-  await page.waitForFunction(() => !document.querySelector('[role="dialog"] select[disabled]'), null, { timeout: 30_000 });
+  await page.waitForFunction(() => !Array.from(document.querySelectorAll('[role="dialog"] option')).some((o) => o.textContent === "Loading…"), null, { timeout: 30_000 });
   await dialog.getByRole("radio", { name: "Bug" }).click();
   await dialog.getByLabel("Title").fill(TITLE);
   await dialog.getByLabel("Description").fill("Open /login on Safari and press Enter.");

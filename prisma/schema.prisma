@@ -57,6 +57,8 @@ model Organization {
   columns              Column[]
   tickets              Ticket[]
   ticketAssignees      TicketAssignee[]
+  ticketLinks          TicketLink[]
+  ticketWatchers       TicketWatcher[]
   notifications        Notification[]
   labels               Label[]
   comments             Comment[]
@@ -192,6 +194,7 @@ model User {
   accessibleEnvironments Environment[]  @relation("EnvironmentAccess")
   writableEnvironments   Environment[]  @relation("EnvironmentWriteAccess")
   ticketAssignments      TicketAssignee[]
+  watching               TicketWatcher[]
   notifications          Notification[] @relation("NotificationRecipient")
   triggeredNotifications Notification[] @relation("NotificationActor")
   ownedTrackerPages      TrackerPage[]        @relation("PageOwner")
@@ -317,10 +320,18 @@ model Ticket {
   createdById    String
   dueDate        DateTime?
   completedAt    DateTime?
+  /// Epic of a Story/Task/Bug, or the Story/Task/Bug of a Sub-task; always on the same board
+  /// (rules in src/lib/board/hierarchy.ts). Deleting a parent deletes its sub-tasks (deleteTicket).
+  parentId       String?
   createdAt      DateTime      @default(now())
   updatedAt      DateTime      @updatedAt
   lastActivityAt DateTime      @default(now())
   organization   Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  parent         Ticket?       @relation("TicketParent", fields: [parentId], references: [id], onDelete: SetNull)
+  children       Ticket[]      @relation("TicketParent")
+  linksFrom      TicketLink[]  @relation("TicketLinkFrom")
+  linksTo        TicketLink[]  @relation("TicketLinkTo")
+  watchers       TicketWatcher[]
   activityLogs   ActivityLog[]
   comments       Comment[]
   assignee       User?         @relation("AssignedTo", fields: [assigneeId], references: [id])
@@ -333,9 +344,51 @@ model Ticket {
   workItem       WorkItem?
 
   @@unique([boardId, number])
+  @@index([parentId])
   @@index([boardId, columnId])
   @@index([assigneeId])
   @@index([organizationId, updatedAt])
+}
+
+/// How two issues relate. One row per pair and type: "A blocks B" is stored once, and B shows
+/// "is blocked by A". RELATES is symmetric and stored with the smaller id first.
+enum TicketLinkType {
+  BLOCKS
+  RELATES
+  DUPLICATES
+}
+
+/// A link between two issues, which may be on different boards. Someone who can't open one
+/// end sees only its key, marked restricted.
+model TicketLink {
+  id             String         @id @default(cuid())
+  organizationId String         @default(dbgenerated("current_setting('app.org_id'::text)"))
+  type           TicketLinkType
+  fromId         String
+  toId           String
+  createdAt      DateTime       @default(now())
+  organization   Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  from           Ticket         @relation("TicketLinkFrom", fields: [fromId], references: [id], onDelete: Cascade)
+  to             Ticket         @relation("TicketLinkTo", fields: [toId], references: [id], onDelete: Cascade)
+
+  @@unique([fromId, toId, type])
+  @@index([toId])
+}
+
+/// People who hear about changes to an issue (src/lib/notify.ts notifyTicket). Creators,
+/// assignees and commenters are added automatically; anyone who can see it may watch or stop.
+model TicketWatcher {
+  id             String       @id @default(cuid())
+  organizationId String       @default(dbgenerated("current_setting('app.org_id'::text)"))
+  ticketId       String
+  userId         String
+  createdAt      DateTime     @default(now())
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  ticket         Ticket       @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([ticketId, userId])
+  @@index([userId])
 }
 
 // Join table for multi-assign. `Ticket.assigneeId` stays the primary assignee.

@@ -391,6 +391,123 @@ async function main() {
     await db.notification.deleteMany({ where: { ticket: { title: { startsWith: "QA-PROBE" } } } });
   }
 
+  // ── Work flow W2: parents, links, watchers, watcher notifications ──
+  // kamal (MEMBER) opens Dev, not Design; t1 (Design) is assigned to kamal, t2 (Design) is hidden from kamal.
+  {
+    const P = "QA-PROBE W2";
+    const keyOf = async (id: string) => {
+      const t = await db.ticket.findUniqueOrThrow({ where: { id }, select: { number: true, board: { select: { key: true } } } });
+      return `${t.board.key}-${t.number}`;
+    };
+    const mk = async (j: Jar, input: Record<string, unknown>) => act(j, "createTicket", { boardId: dev.id, ...input });
+    const epic = await mk(jKamal, { title: `${P} epic`, type: "EPIC" });
+    const task = await mk(jKamal, { title: `${P} task`, type: "TASK" });
+    const E = epic.value?.data?.id as string, T = task.value?.data?.id as string;
+    check("W2: kamal creates an epic and a task on Dev", epic.ok && task.ok && !!E && !!T, show(epic) + " " + show(task));
+    const watchT = await db.ticketWatcher.count({ where: { ticketId: T, userId: kamal.id } });
+    check("W2: the creator watches the new issue", watchT === 1);
+
+    const sub = await mk(jKamal, { title: `${P} sub-task`, type: "SUBTASK", parentId: T });
+    const subRow = sub.value?.data?.id ? await db.ticket.findUnique({ where: { id: sub.value.data.id } }) : null;
+    check("W2: a sub-task under a task is created with its parent", sub.ok && subRow?.parentId === T && subRow?.type === "SUBTASK", show(sub));
+    const subUnderEpic = await mk(jKamal, { title: `${P} sub under epic`, type: "SUBTASK", parentId: E });
+    check("W2: a sub-task can't sit directly under an epic", denied(subUnderEpic), show(subUnderEpic));
+    const crossParent = await mk(jKamal, { title: `${P} cross-board parent`, type: "TASK", parentId: t2.id });
+    check("W2: a parent on another (hidden) board is refused", denied(crossParent), show(crossParent));
+    const inEpic = await mk(jKamal, { title: `${P} task in epic`, type: "STORY", parentId: E });
+    check("W2: a story can be created in an epic", inEpic.ok, show(inEpic));
+
+    const setP = await act(jKamal, "setTicketParent", { ticketId: T, parentId: E });
+    check("W2: kamal puts the task in the epic", setP.ok && (await db.ticket.findUniqueOrThrow({ where: { id: T } })).parentId === E, show(setP));
+    const setPOther = await act(jKamal, "setTicketParent", { ticketId: T, parentId: t1.id });
+    check("W2: a parent on another board is refused (even one kamal can see)", denied(setPOther), show(setPOther));
+    const setPNoBoard = await act(jKamal, "setTicketParent", { ticketId: t1.id, parentId: null });
+    check("W2: an assignee without board access can't change the parent", denied(setPNoBoard), show(setPNoBoard));
+    const toEpic = await act(jKamal, "setTicketType", { ticketId: T, type: "EPIC" });
+    check("W2: a task in an epic can't become an epic", denied(toEpic), show(toEpic));
+    const epicToTask = await act(jKamal, "setTicketType", { ticketId: E, type: "TASK" });
+    check("W2: an epic with issues in it can't become a task", denied(epicToTask), show(epicToTask));
+
+    const cand = await act(jKamal, "findParentCandidates", { ticketId: T });
+    check("W2: parent search offers epics on the same board only", cand.ok && (cand.value?.data ?? []).some((c: any) => c.id === E) && (cand.value?.data ?? []).every((c: any) => c.type === "EPIC"), show(cand));
+    const candHidden = await act(jKamal, "findParentCandidates", { ticketId: t2.id });
+    check("W2: parent search on a hidden issue is refused", denied(candHidden), show(candHidden));
+
+    const [k1, k2] = await Promise.all([keyOf(t1.id), keyOf(t2.id)]);
+    const linkHidden = await act(jKamal, "addTicketLink", { ticketId: T, kind: "BLOCKS", otherKey: k2 });
+    check(`W2: kamal can't link to ${k2} (hidden)`, denied(linkHidden) && /can open/i.test(linkHidden.value?.error ?? ""), show(linkHidden));
+    const linkFromHidden = await act(jKamal, "addTicketLink", { ticketId: t2.id, kind: "RELATES", otherKey: await keyOf(T) });
+    check("W2: kamal can't link from a hidden issue", denied(linkFromHidden), show(linkFromHidden));
+    const linkOk = await act(jKamal, "addTicketLink", { ticketId: T, kind: "RELATES", otherKey: k1.toLowerCase() });
+    check(`W2: kamal can link to ${k1} (assigned to them, other board)`, linkOk.ok, show(linkOk));
+    const dupe = await act(jKamal, "addTicketLink", { ticketId: T, kind: "RELATES", otherKey: k1 });
+    check("W2: the same link twice is refused", denied(dupe), show(dupe));
+    const adminLink = await act(jAdmin, "addTicketLink", { ticketId: T, kind: "BLOCKED_BY", otherKey: k2 });
+    check("W2: admin links the task to a Design issue", adminLink.ok, show(adminLink));
+    const otherPair = await db.ticketLink.create({ data: { organizationId: org, type: "RELATES", fromId: t1.id < t2.id ? t1.id : t2.id, toId: t1.id < t2.id ? t2.id : t1.id } });
+
+    const apiRes = await get(jKamal, `/api/tickets/${T}`);
+    const api = apiRes.status === 200 ? JSON.parse(apiRes.body) : null;
+    const hiddenLink = api?.links?.find((l: any) => l.kind === "BLOCKED_BY");
+    const shownLink = api?.links?.find((l: any) => l.kind === "RELATES");
+    check(`W2: the panel shows ${k2} to kamal as restricted, key only`, !!hiddenLink && hiddenLink.issue.restricted === true && hiddenLink.issue.key === k2 && !apiRes.body.includes(t2.title));
+    check(`W2: the panel shows ${k1} to kamal in full`, !!shownLink && shownLink.issue.restricted === false && shownLink.issue.title === t1.title);
+    check("W2: the panel shows the parent and the sub-task", api?.parent?.id === E && api?.children?.some((c: any) => c.id === subRow?.id) && api?.childProgress?.total === 1);
+    const epicApi = await get(jKamal, `/api/tickets/${E}`);
+    check("W2: the epic lists its issues with progress", epicApi.status === 200 && JSON.parse(epicApi.body).childProgress?.total === 2);
+
+    const rmForeign = await act(jKamal, "removeTicketLink", { ticketId: T, linkId: otherPair.id });
+    check("W2: removing a link that isn't on this issue is refused", denied(rmForeign) && !!(await db.ticketLink.findUnique({ where: { id: otherPair.id } })), show(rmForeign));
+    const rmHiddenSide = await act(jKamal, "removeTicketLink", { ticketId: t2.id, linkId: otherPair.id });
+    check("W2: removing a link from a hidden issue is refused", denied(rmHiddenSide), show(rmHiddenSide));
+    const rmOwn = await act(jKamal, "removeTicketLink", { ticketId: T, linkId: hiddenLink?.linkId ?? "x" });
+    check("W2: kamal can remove a link from their issue, even to a restricted one", rmOwn.ok, show(rmOwn));
+    await db.ticketLink.delete({ where: { id: otherPair.id } });
+
+    // (Other sections may have assigned kamal to t2 before, which leaves a watcher row: compare before/after.)
+    await db.ticketWatcher.deleteMany({ where: { ticketId: t2.id, userId: kamal.id } });
+    const watchHidden = await act(jKamal, "setWatching", { ticketId: t2.id, watching: true });
+    check("W2: kamal can't watch a hidden issue", denied(watchHidden) && (await db.ticketWatcher.count({ where: { ticketId: t2.id, userId: kamal.id } })) === 0, show(watchHidden));
+    const unwatch = await act(jKamal, "setWatching", { ticketId: T, watching: false });
+    const rewatch = await act(jKamal, "setWatching", { ticketId: T, watching: true });
+    check("W2: kamal can stop and start watching their issue", unwatch.ok && rewatch.ok && (await db.ticketWatcher.count({ where: { ticketId: T, userId: kamal.id } })) === 1);
+
+    // Watcher notifications: kamal watches T; aditya watches T but loses Dev access.
+    await db.ticketWatcher.create({ data: { organizationId: org, ticketId: T, userId: aditya.id } });
+    await db.user.update({ where: { id: aditya.id }, data: { accessibleBoards: { disconnect: { id: dev.id } } } });
+    await db.notification.deleteMany({ where: { ticketId: T } });
+    try {
+      const com = await act(jAdmin, "addComment", { ticketId: T, body: "QA-PROBE W2 comment from admin" });
+      const forKamal = await db.notification.findMany({ where: { userId: kamal.id, ticketId: T, type: "TICKET_UPDATED" } });
+      check("W2: a comment notifies the watchers", com.ok && forKamal.length === 1 && /commented on/.test(forKamal[0]?.title ?? "") && (forKamal[0]?.link ?? "").startsWith("/browse/"), show(com));
+      check("W2: a watcher who lost access to the board isn't notified", (await db.notification.count({ where: { userId: aditya.id, ticketId: T } })) === 0);
+      check("W2: the commenter now watches the issue", (await db.ticketWatcher.count({ where: { ticketId: T, userId: admin.id } })) === 1);
+      const todo = dev.columns.find((c) => c.category === "TODO") ?? dev.columns[0];
+      const currentCol = (await db.ticket.findUniqueOrThrow({ where: { id: T } })).columnId;
+      const other = dev.columns.find((c) => c.id !== currentCol)!;
+      const mv = await act(jAdmin, "moveTicket", { ticketId: T, toColumnId: other.id, toOrder: 0 });
+      const after = await db.notification.findMany({ where: { userId: kamal.id, ticketId: T, type: "TICKET_UPDATED" } });
+      check("W2: a move soon after updates the same unread note (no pile-up)", mv.ok && after.length === 1 && /moved/.test(after[0]?.title ?? ""), show(mv));
+      await act(jAdmin, "moveTicket", { ticketId: T, toColumnId: todo.id, toOrder: 0 });
+      const own = await act(jKamal, "updateTicket", { ticketId: T, changes: { priority: "URGENT" } });
+      const adminNote = await db.notification.findMany({ where: { userId: admin.id, ticketId: T, type: "TICKET_UPDATED" } });
+      const kamalNote = await db.notification.findMany({ where: { userId: kamal.id, ticketId: T, type: "TICKET_UPDATED" } });
+      check("W2: a priority change notifies other watchers, not the person who made it", own.ok && adminNote.length === 1 && /Urgent/.test(adminNote[0]?.title ?? "") && kamalNote.every((n) => !/Urgent/.test(n.title)), show(own));
+    } finally {
+      await db.user.update({ where: { id: aditya.id }, data: { accessibleBoards: { connect: { id: dev.id } } } });
+    }
+
+    // Deleting: sub-tasks go with their parent; issues in a deleted epic stay, without the epic.
+    const delT = await act(jKamal, "deleteTicket", { ticketId: T });
+    check("W2: deleting an issue deletes its sub-tasks", delT.ok && !(await db.ticket.findUnique({ where: { id: subRow?.id ?? "x" } })), show(delT));
+    const delE = await act(jKamal, "deleteTicket", { ticketId: E });
+    const story = inEpic.value?.data?.id ? await db.ticket.findUnique({ where: { id: inEpic.value.data.id } }) : null;
+    check("W2: deleting an epic keeps its issues, without the epic", delE.ok && !!story && story.parentId === null, show(delE));
+
+    await db.notification.deleteMany({ where: { ticket: { title: { startsWith: P } } } });
+    await db.ticket.deleteMany({ where: { title: { startsWith: P } } });
+  }
+
   // ── QA-02 staff takeover ──
   await db.user.update({ where: { id: sarthak.id }, data: { isPlatformAdmin: true } });
   const sel = { passwordHash: true, role: true, isActive: true, email: true, accessibleBoards: { select: { id: true } } } as const;

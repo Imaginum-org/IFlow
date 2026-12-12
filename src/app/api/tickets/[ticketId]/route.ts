@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { getExtraAssigneesMap } from "@/lib/assignees";
 import { accessibleBoardIds, ticketAccessWhere, ticketHref, viewerOf } from "@/lib/authz/boards";
 import { beforeTimeCursorWhere, decodeTimeCursor, encodeTimeCursor, olderPageOf, type TimeCursor } from "@/lib/board/cursor";
+import { issueRelations } from "@/lib/board/relations";
 import { NextResponse } from "next/server";
 
 /** The ticket panel shows the newest of these; totals tell it whether there are more. */
@@ -109,6 +110,8 @@ export async function GET(
     getExtraAssigneesMap([ticket.id]),
     accessibleBoardIds(viewer.id, viewer.role),
   ]);
+  // Parent, children, links and watchers (W2); related issues the viewer can't open show only their key.
+  const relations = await issueRelations(ticket, viewer, boardIds);
 
   const { _count, comments, activityLogs, ...rest } = ticket;
   // Cursor for the next older page: the oldest row shown, when there are more (rows are newest-first here).
@@ -127,5 +130,8 @@ export async function GET(
     commentsNextCursor,
     activityNextCursor,
     extraAssignees: (extrasMap.get(ticket.id) ?? []).map((user) => ({ user })),
+    ...relations,
+    // Whether the viewer can open the board (picking a parent needs it).
+    boardAccess: boardIds === "all" || boardIds.has(ticket.boardId),
   });
 }

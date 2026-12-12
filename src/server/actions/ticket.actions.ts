@@ -11,10 +11,12 @@ import {
   labelTicketSchema,
   deleteTicketSchema,
   setTicketTypeSchema,
+  setTicketParentSchema,
   type STANDALONE_TICKET_TYPES,
 } from "@/lib/validators";
 import { defaultCreateColumn } from "@/lib/columns";
 import { issueKey } from "@/lib/board/keys";
+import { parentProblem, typeChange } from "@/lib/board/hierarchy";
 import type { Ticket } from "@prisma/client";
 import { Role } from "@prisma/client";
 import {
@@ -33,7 +35,7 @@ import {
 } from "@/lib/authz/boards";
 import { afterWhere, planInsert, type OrderedRef } from "@/lib/board/ordering";
 import { log, logId } from "@/lib/log";
-import { notifyTicketAssigned } from "@/lib/notify";
+import { addWatchers, notifyTicket, notifyTicketAssigned } from "@/lib/notify";
 
 type Result<T> = { success: true; data: T } | { success: false; error: string };
 
@@ -42,6 +44,10 @@ async function getSession() {
   if (!session?.user?.id) throw new Error("Unauthorized");
   return session;
 }
+
+type SessionUser = { id: string; displayName?: string | null; username?: string | null };
+const actorOf = (u: SessionUser) => ({ id: u.id, name: u.displayName ?? u.username ?? "Someone" });
+const PRIORITY_WORD: Record<string, string> = { LOW: "Low", MEDIUM: "Medium", HIGH: "High", URGENT: "Urgent" };
 
 /**
  * Creates an issue. The quick-add on a column sends only board, column and title; the
@@ -53,7 +59,8 @@ export async function createTicket(input: {
   boardId: string;
   columnId?: string;
   title: string;
-  type?: (typeof STANDALONE_TICKET_TYPES)[number];
+  type?: (typeof STANDALONE_TICKET_TYPES)[number] | "SUBTASK";
+  parentId?: string | null;
   description?: string;
   priority?: "LOW" | "MEDIUM" | "HIGH" | "URGENT";
   assigneeIds?: string[];
@@ -65,7 +72,9 @@ export async function createTicket(input: {
     const parsed = createTicketSchema.safeParse(input);
     if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
 
-    const { boardId, title, type, priority, dueDate } = parsed.data;
+    const { boardId, title, priority, dueDate } = parsed.data;
+    const type = parsed.data.type ?? "TASK";
+    const parentId = parsed.data.parentId ?? null;
     const description = parsed.data.description?.trim() || null;
     const assigneeIds = Array.from(new Set(parsed.data.assigneeIds ?? []));
     const labelIds = Array.from(new Set(parsed.data.labelIds ?? []));
@@ -94,6 +103,15 @@ export async function createTicket(input: {
       const found = await prisma.label.count({ where: { id: { in: labelIds } } });
       if (found !== labelIds.length) return { success: false, error: "One or more labels no longer exist" };
     }
+    if (parentId) {
+      // The parent is on the same board (parentProblem), which the creator can open.
+      const parent = await prisma.ticket.findUnique({ where: { id: parentId }, select: { id: true, type: true, boardId: true } });
+      if (!parent) return { success: false, error: "The parent issue no longer exists" };
+      const problem = parentProblem({ id: "", type, boardId }, parent);
+      if (problem) return { success: false, error: problem };
+    } else if (type === "SUBTASK") {
+      return { success: false, error: "A sub-task needs a parent issue" };
+    }
 
     const maxOrder = await prisma.ticket.aggregate({ where: { columnId: targetColumn.id }, _max: { order: true } });
     const order = (maxOrder._max.order ?? -1) + 1;
@@ -104,7 +122,8 @@ export async function createTicket(input: {
           boardId,
           columnId: targetColumn.id,
           title,
-          type: type ?? "TASK",
+          type,
+          parentId,
           description,
           priority: priority ?? "MEDIUM",
           department: board.department,
@@ -132,12 +151,9 @@ export async function createTicket(input: {
       return t;
     });
 
+    await addWatchers(ticket.id, [session.user.id, ...assigneeIds]);
     if (assigneeIds.length > 0) {
-      await notifyTicketAssigned({
-        ticket: { id: ticket.id, title: ticket.title },
-        userIds: assigneeIds,
-        actor: { id: session.user.id, name: session.user.displayName ?? session.user.username ?? "Someone" },
-      });
+      await notifyTicketAssigned({ ticket: { id: ticket.id, title: ticket.title }, userIds: assigneeIds, actor: actorOf(session.user) });
     }
 
     return { success: true, data: { ...ticket, key: issueKey(board.key, ticket.number) } };
@@ -158,13 +174,29 @@ export async function setTicketType(input: { ticketId: string; type: (typeof STA
     await assertTicketAccess(viewerOf(session.user), ticketId);
     if (await isTrackerManaged(ticketId)) return { success: false, error: TRACKER_MANAGED_MESSAGE };
 
-    const current = await prisma.ticket.findUnique({ where: { id: ticketId }, select: { type: true } });
+    const current = await prisma.ticket.findUnique({
+      where: { id: ticketId },
+      select: {
+        type: true,
+        parent: { select: { type: true, number: true, board: { select: { key: true } } } },
+        children: { select: { type: true } },
+      },
+    });
     if (!current) return { success: false, error: "Issue not found" };
-    if (current.type === "SUBTASK") return { success: false, error: "A sub-task's type changes with its parent" };
+    const change = typeChange(current.type, type, { parentType: current.parent?.type ?? null, childTypes: current.children.map((c) => c.type) });
+    if ("problem" in change) return { success: false, error: change.problem };
     const ticket = await prisma.$transaction(async (tx) => {
-      const updated = await tx.ticket.update({ where: { id: ticketId }, data: { type } });
+      const updated = await tx.ticket.update({ where: { id: ticketId }, data: { type, ...(change.clearParent && { parentId: null }) } });
       if (current.type !== type) {
         await logActivity(tx, { ticketId, userId: session.user.id, action: "TYPE_CHANGED", fromValue: current.type, toValue: type });
+      }
+      if (change.clearParent && current.parent) {
+        await logActivity(tx, {
+          ticketId,
+          userId: session.user.id,
+          action: "PARENT_CHANGED",
+          fromValue: issueKey(current.parent.board.key, current.parent.number),
+        });
       }
       return updated;
     });
@@ -173,6 +205,53 @@ export async function setTicketType(input: { ticketId: string; type: (typeof STA
     if (error instanceof BoardAccessError) return { success: false, error: error.message };
     log.error("ticket.type_failed", { error, ticketId: logId(input?.ticketId) });
     return { success: false, error: "Couldn't change the issue type" };
+  }
+}
+
+/**
+ * Puts an issue under a parent (an epic, or for a sub-task its story/task/bug), or removes the
+ * parent (`parentId: null`; a sub-task always keeps one). Rules: src/lib/board/hierarchy.ts.
+ * Needs access to the board, not just the issue: the parent is chosen from the board's issues.
+ */
+export async function setTicketParent(input: { ticketId: string; parentId: string | null }): Promise<Result<{ parentId: string | null }>> {
+  try {
+    const session = await getSession();
+    const parsed = setTicketParentSchema.safeParse(input);
+    if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
+    const { ticketId, parentId } = parsed.data;
+    const viewer = viewerOf(session.user);
+    await assertTicketAccess(viewer, ticketId);
+
+    const child = await prisma.ticket.findUnique({
+      where: { id: ticketId },
+      select: { id: true, type: true, boardId: true, parentId: true, parent: { select: { number: true, board: { select: { key: true } } } } },
+    });
+    if (!child) return { success: false, error: "Issue not found" };
+    await assertBoardAccess(viewer, child.boardId);
+    if (child.parentId === parentId) return { success: true, data: { parentId } };
+
+    const parent = parentId
+      ? await prisma.ticket.findUnique({ where: { id: parentId }, select: { id: true, type: true, boardId: true, number: true, board: { select: { key: true } } } })
+      : null;
+    if (parentId && !parent) return { success: false, error: "The parent issue no longer exists" };
+    const problem = parentProblem(child, parent);
+    if (problem) return { success: false, error: problem };
+
+    await prisma.$transaction(async (tx) => {
+      await tx.ticket.update({ where: { id: ticketId }, data: { parentId } });
+      await logActivity(tx, {
+        ticketId,
+        userId: session.user.id,
+        action: "PARENT_CHANGED",
+        fromValue: child.parent ? issueKey(child.parent.board.key, child.parent.number) : undefined,
+        toValue: parent ? issueKey(parent.board.key, parent.number) : undefined,
+      });
+    });
+    return { success: true, data: { parentId } };
+  } catch (error) {
+    if (error instanceof BoardAccessError) return { success: false, error: error.message };
+    log.error("ticket.parent_failed", { error, ticketId: logId(input?.ticketId) });
+    return { success: false, error: "Couldn't change the parent" };
   }
 }
 
@@ -252,6 +331,21 @@ export async function updateTicket(input: {
 
       return updated;
     });
+
+    // Watchers hear about priority and due date changes (title and text edits stay quiet).
+    if (changes.priority !== undefined && changes.priority !== existingTicket.priority) {
+      const word = PRIORITY_WORD[changes.priority] ?? changes.priority;
+      await notifyTicket({ ticketId, actor: actorOf(session.user), summary: (key) => `set ${key} to ${word} priority` });
+    } else if (
+      changes.dueDate !== undefined &&
+      (changes.dueDate ? new Date(changes.dueDate).getTime() : null) !== (existingTicket.dueDate?.getTime() ?? null)
+    ) {
+      await notifyTicket({
+        ticketId,
+        actor: actorOf(session.user),
+        summary: (key) => (changes.dueDate ? `changed the due date of ${key}` : `removed the due date of ${key}`),
+      });
+    }
 
     return { success: true, data: ticket };
   } catch (error) {
@@ -364,6 +458,14 @@ export async function moveTicket(input: {
       return updated;
     });
 
+    if (existingTicket.columnId !== toColumnId) {
+      await notifyTicket({
+        ticketId,
+        actor: actorOf(session.user),
+        summary: (key) => (wasInDone && !isDone ? `reopened ${key} in ${toColumnName}` : `moved ${key} to ${toColumnName}`),
+      });
+    }
+
     return { success: true, data: ticket };
   } catch (error) {
     if (error instanceof BoardAccessError) return { success: false, error: error.message };
@@ -426,11 +528,16 @@ export async function assignTicket(input: {
       return updated;
     });
 
-    if (assigneeId && assigneeId !== existingTicket.assigneeId) {
-      await notifyTicketAssigned({
-        ticket: { id: ticketId, title: existingTicket.title },
-        userIds: [assigneeId],
-        actor: { id: session.user.id, name: session.user.displayName ?? session.user.username ?? "Someone" },
+    if (assigneeId !== existingTicket.assigneeId) {
+      if (assigneeId) {
+        await addWatchers(ticketId, [assigneeId]);
+        await notifyTicketAssigned({ ticket: { id: ticketId, title: existingTicket.title }, userIds: [assigneeId], actor: actorOf(session.user) });
+      }
+      await notifyTicket({
+        ticketId,
+        actor: actorOf(session.user),
+        summary: (key) => (newAssigneeName ? `assigned ${key} to ${newAssigneeName}` : `unassigned ${key}`),
+        skip: assigneeId ? [assigneeId] : [],
       });
     }
 
@@ -546,7 +653,12 @@ export async function deleteTicket(input: {
       return { success: false, error: "You don't have permission to delete this ticket" };
     }
 
-    await prisma.ticket.delete({ where: { id: ticketId } });
+    // Sub-tasks go with their parent (as in Jira); issues under a deleted epic just lose the epic.
+    // Sub-tasks are never Page Tracker mirrors (those are created as tasks), but skip any that is.
+    await prisma.$transaction([
+      prisma.ticket.deleteMany({ where: { parentId: ticketId, type: "SUBTASK", workItem: { is: null } } }),
+      prisma.ticket.delete({ where: { id: ticketId } }),
+    ]);
 
     return { success: true, data: undefined };
   } catch (error) {

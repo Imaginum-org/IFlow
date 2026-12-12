@@ -98,6 +98,7 @@ function CreateIssueDialog({
   const [assigneeIds, setAssigneeIds] = useState<string[]>([]);
   const [labelIds, setLabelIds] = useState<string[]>([]);
   const [due, setDue] = useState("");
+  const [epicId, setEpicId] = useState("");
   const [another, setAnother] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -116,6 +117,7 @@ function CreateIssueDialog({
         const presetColumn = boardId === preset.boardId && res.data.columns.some((c) => c.id === preset.columnId) ? preset.columnId! : null;
         setColumnId(presetColumn ?? res.data.defaultColumnId ?? res.data.columns[0]?.id ?? "");
         setAssigneeIds((cur) => cur.filter((id) => res.data.people.some((p) => p.id === id)));
+        setEpicId((cur) => (res.data.epics.some((e) => e.id === cur) ? cur : ""));
       })
       .catch(() => live && setOptionsError("Couldn't load this board. Check your connection."));
     return () => {
@@ -153,6 +155,7 @@ function CreateIssueDialog({
       columnId: columnId || undefined,
       title: title.trim(),
       type,
+      parentId: type !== "EPIC" && epicId ? epicId : null,
       description: description.trim() || undefined,
       priority,
       assigneeIds,
@@ -179,7 +182,7 @@ function CreateIssueDialog({
     } else {
       onClose();
     }
-  }, [busy, boardId, title, columnId, type, description, priority, assigneeIds, labelIds, due, another, router, onClose]);
+  }, [busy, boardId, title, columnId, type, epicId, description, priority, assigneeIds, labelIds, due, another, router, onClose]);
 
   if (boards.length === 0) {
     return (
@@ -359,6 +362,19 @@ function CreateIssueDialog({
             <Field label="Due date">
               <Input type="date" value={due} onChange={(e) => setDue(e.target.value)} />
             </Field>
+
+            {type !== "EPIC" && (
+              <Field label="Epic">
+                <Select value={epicId} onChange={(e) => setEpicId(e.target.value)} disabled={!options || options.epics.length === 0}>
+                  <option value="">{!options ? "Loading…" : options.epics.length ? "None" : "No epics on this board"}</option>
+                  {options?.epics.map((e) => (
+                    <option key={e.id} value={e.id}>
+                      {e.key}: {e.title.length > 60 ? `${e.title.slice(0, 59)}…` : e.title}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+            )}
 
             {options && options.labels.length > 0 && (
               <fieldset className="sm:col-span-2">

@@ -44,7 +44,8 @@ export async function uploadImage(file: File): Promise<string> {
   return json.secure_url as string;
 }
 
-function imageFiles(list: FileList | DataTransferItemList | null | undefined): File[] {
+/** The image files in a paste, a drop or a file picker. */
+export function imageFiles(list: FileList | DataTransferItemList | null | undefined): File[] {
   if (!list) return [];
   const out: File[] = [];
   for (let i = 0; i < list.length; i++) {
@@ -53,6 +54,46 @@ function imageFiles(list: FileList | DataTransferItemList | null | undefined): F
     if (f && f.type.startsWith("image/")) out.push(f);
   }
   return out;
+}
+
+/**
+ * Uploads image files one by one and hands each finished snippet (`![name](url)`) to `insert`.
+ * `uploading` counts the files still on their way. Used by ImageTextarea and the comment box.
+ */
+export function useImageUploads(insert: (snippet: string) => void) {
+  const [uploading, setUploading] = useState(0);
+  const insertRef = useRef(insert);
+  insertRef.current = insert;
+  const handleFiles = useCallback(async (files: File[]) => {
+    if (files.length === 0) return;
+    setUploading((n) => n + files.length);
+    for (const file of files) {
+      try {
+        const url = await uploadImage(file);
+        const name = (file.name && file.name !== "image.png" ? file.name.replace(/\.[a-z0-9]+$/i, "") : "screenshot").replace(/[[\]]/g, "").slice(0, 60);
+        insertRef.current(`![${name}](${url})`);
+      } catch (e) {
+        toast.error(e instanceof Error ? e.message : "Upload failed");
+      } finally {
+        setUploading((n) => n - 1);
+      }
+    }
+  }, []);
+  return { uploading, handleFiles };
+}
+
+/**
+ * Puts `snippet` on its own line at the textarea's cursor (or the end). Returns the new text and
+ * where the cursor goes after it.
+ */
+export function withSnippet(el: HTMLTextAreaElement | null, current: string, snippet: string): { next: string; cursor: number } {
+  const start = el ? el.selectionStart : current.length;
+  const end = el ? el.selectionEnd : current.length;
+  const before = current.slice(0, start);
+  const after = current.slice(end);
+  const pre = before && !before.endsWith("\n") ? "\n" : "";
+  const post = after && !after.startsWith("\n") ? "\n" : "";
+  return { next: before + pre + snippet + post + after, cursor: (before + pre + snippet + post).length };
 }
 
 // ── Text box that accepts pasted / dropped / picked images ──────────────────
@@ -87,52 +128,27 @@ export function ImageTextarea({
   const fileRef = useRef<HTMLInputElement>(null);
   const valueRef = useRef(value);
   valueRef.current = value;
-  const [uploading, setUploading] = useState(0);
   const [dragOver, setDragOver] = useState(false);
 
   const insertAtCursor = useCallback(
     (snippet: string) => {
       const el = ref.current;
-      const cur = valueRef.current;
-      const start = el ? el.selectionStart : cur.length;
-      const end = el ? el.selectionEnd : cur.length;
-      const before = cur.slice(0, start);
-      const after = cur.slice(end);
-      const pre = before && !before.endsWith("\n") ? "\n" : "";
-      const post = after && !after.startsWith("\n") ? "\n" : "";
-      const next = before + pre + snippet + post + after;
+      const { next, cursor } = withSnippet(el, valueRef.current, snippet);
       if (maxLength && next.length > maxLength) {
         toast.error("Not enough room left in this field for another image");
         return;
       }
+      valueRef.current = next;
       onValueChange(next);
       requestAnimationFrame(() => {
-        const pos = (before + pre + snippet + post).length;
         el?.focus();
-        el?.setSelectionRange(pos, pos);
+        el?.setSelectionRange(cursor, cursor);
       });
     },
     [maxLength, onValueChange]
   );
+  const { uploading, handleFiles } = useImageUploads(insertAtCursor);
 
-  const handleFiles = useCallback(
-    async (files: File[]) => {
-      if (files.length === 0) return;
-      setUploading((n) => n + files.length);
-      for (const file of files) {
-        try {
-          const url = await uploadImage(file);
-          const name = (file.name && file.name !== "image.png" ? file.name.replace(/\.[a-z0-9]+$/i, "") : "screenshot").replace(/[[\]]/g, "").slice(0, 60);
-          insertAtCursor(`![${name}](${url})`);
-        } catch (e) {
-          toast.error(e instanceof Error ? e.message : "Upload failed");
-        } finally {
-          setUploading((n) => n - 1);
-        }
-      }
-    },
-    [insertAtCursor]
-  );
 
   return (
     <div
@@ -220,12 +236,21 @@ function parse(text: string): Part[] {
 }
 
 /** Plain text (whitespace preserved) with attached images shown as clickable thumbnails. */
-export function RichText({ text, className }: { text: string | null | undefined; className?: string }) {
+export function RichText({
+  text,
+  className,
+  renderText,
+}: {
+  text: string | null | undefined;
+  className?: string;
+  /** How to show the text between images (e.g. with @mentions highlighted). Default: as is. */
+  renderText?: (text: string) => React.ReactNode;
+}) {
   const [open, setOpen] = useState<number | null>(null);
   if (!text) return null;
   const parts = parse(text);
   const images = parts.filter((p): p is Extract<Part, { kind: "image" }> => p.kind === "image");
-  if (images.length === 0) return <div className={cn("whitespace-pre-wrap break-words", className)}>{text}</div>;
+  if (images.length === 0) return <div className={cn("whitespace-pre-wrap break-words", className)}>{renderText ? renderText(text) : text}</div>;
 
   // Group consecutive images (ignoring whitespace-only text between them) into one strip.
   const blocks: (Part | Extract<Part, { kind: "image" }>[])[] = [];
@@ -263,7 +288,7 @@ export function RichText({ text, className }: { text: string | null | undefined;
         ) : (
           b.kind === "text" && b.text && (
             <Fragment key={bi}>
-              <div className="whitespace-pre-wrap">{b.text}</div>
+              <div className="whitespace-pre-wrap">{renderText ? renderText(b.text) : b.text}</div>
             </Fragment>
           )
         )

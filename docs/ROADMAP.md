@@ -16,8 +16,7 @@ These are deliberate choices for the first 2-3 customers. Each has a planned fix
 | Without the realtime service, two people editing one notebook means the last save wins | Only when `NEXT_PUBLIC_REALTIME_URL` is empty | Deploy the service |
 | No error tracking | Problems are found through logs and user reports | 1.1 Sentry |
 | Deleting a workspace is SQL-only | Staff run one SQL statement | 1.2 Delete in `/platform`, after a waiting period |
-| No epics or sub-tasks yet; Kanban only, no backlog, list or sprints | Teams coming from Jira miss them | Next: work tracking like Jira (W2-W4) |
-| Kanban tickets have no image attachments (Page Tracker has them) | Screenshots go in comments as links | Next: work tracking like Jira (W2) |
+| Kanban only: no backlog, list or sprints | Teams coming from Jira miss them | Next: work tracking like Jira (W3-W4) |
 
 ## Next: work tracking like Jira (about 5-6 weeks, before 1.1)
 
@@ -26,11 +25,12 @@ Board access stays the permission boundary; a project stays the folder for board
 Each board is Kanban or Scrum. Setup stays simple: good defaults, no schemes or screens.
 
 - **W1 (built on branch `work-flow`, 2026-12-12; its migration M1 waits for approval before production):** board
-  keys and issue numbers (old links keep working), issue types (Epic, Story, Task, Bug; Sub-task arrives with W2),
+  keys and issue numbers (old links keep working), issue types (Epic, Story, Task, Bug, Sub-task),
   a global Create dialog (`C` shortcut), board and column settings (add, reorder, rename, delete columns; rename
   boards and projects), and the overdue tidy-up runs at most once a day per board.
-- **W2:** epics and sub-tasks, links (blocks, relates to, duplicates), watchers, notifications for watchers, images
-  on issues.
+- **W2 (built on branch `work-flow`, 2026-12-13; its migration M2 waits for approval before production):** epics and
+  sub-tasks, links (blocks, relates to, duplicates) across boards, watchers and their notifications, screenshots in
+  issue descriptions and comments.
 - **W3:** list and backlog views, filters kept in the URL, saved filters, bulk edit, CSV export.
 - **W4:** Scrum boards: sprints, story points, burndown and velocity.
 - **W5:** move an issue to another board; its old key keeps working.

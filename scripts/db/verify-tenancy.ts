@@ -170,6 +170,18 @@ async function main() {
     assert.deepEqual(await a.ticket.findMany({ where: { board: { organizationId: B } } }), []);
   });
 
+  await check("parents, links and watchers can't point at another company (W2)", async () => {
+    await rejects(a.ticket.update({ where: { id: ticketA.id }, data: { parentId: ticketB.id } }), isGuard, "parent of B");
+    await rejects(a.ticketLink.create({ data: { type: "RELATES", fromId: ticketA.id, toId: ticketB.id } }), isGuard, "link to B's issue");
+    await rejects(a.ticketWatcher.create({ data: { ticketId: ticketA.id, userId: userB.id } }), isGuard, "watcher from B");
+    await rejects(a.ticketWatcher.create({ data: { ticketId: ticketB.id, userId: ticketA.createdById } }), isGuard, "watching B's issue");
+    // Company B's scoped client never sees A's links or watchers.
+    const own = await basePrisma.ticketWatcher.count({ where: { organizationId: A } });
+    assert.ok(own > 0, "company A should have watchers (backfill or auto-watch)");
+    assert.equal(await b.ticketWatcher.count({ where: { ticketId: ticketA.id } }), 0);
+    assert.equal(await b.ticketLink.count({ where: { OR: [{ fromId: ticketA.id }, { toId: ticketA.id }] } }), 0);
+  });
+
   await check("board keys are per company: another company may use the same key", async () => {
     const [boardA, projectB] = await Promise.all([
       basePrisma.board.findFirstOrThrow({ where: { organizationId: A }, select: { key: true } }),

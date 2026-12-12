@@ -21,6 +21,9 @@ import { createLabel } from "@/server/actions/label.actions";
 import { addComment } from "@/server/actions/comment.actions";
 import { Avatar, RelativeTime } from "@/components/shared";
 import { MentionInput, MentionBody } from "./MentionInput";
+import { ChildIssues, LinkedIssues, ParentField, WatchButton } from "./IssueRelations";
+import { ImageTextarea, RichText } from "@/components/shared/ImageAttachments";
+import type { IssueRelations } from "@/lib/board/relations";
 import {
   X,
   Trash2,
@@ -38,6 +41,7 @@ import {
   ChevronRight,
   Flag,
   Link2,
+  Pencil,
 } from "lucide-react";
 import { toast } from "sonner";
 import { formatDistance } from "date-fns";
@@ -63,7 +67,9 @@ export type TicketFull = Ticket & {
   board?: { id: string; name: string; key?: string };
   /** Where links to this ticket go for the viewer (its board, or My Tasks without board access). */
   href?: string;
-};
+} & Partial<IssueRelations>;
+
+const NO_RELATIONS: IssueRelations = { parent: null, children: [], childProgress: { done: 0, total: 0, pct: 0 }, links: [], watchers: [], watching: false };
 
 interface TicketPanelProps {
   ticket: TicketFull;
@@ -112,6 +118,11 @@ function activityToSentence(log: ActivityLog & { user: Pick<User, "id" | "displa
     case "LABEL_ADDED": return `${name} added label ${log.toValue ?? "?"}`;
     case "LABEL_REMOVED": return `${name} removed label ${log.fromValue ?? "?"}`;
     case "TYPE_CHANGED": return `${name} changed the type: ${typeName(log.fromValue)} → ${typeName(log.toValue)}`;
+    case "PARENT_CHANGED":
+      if (log.toValue && log.fromValue) return `${name} moved this from ${log.fromValue} to ${log.toValue}`;
+      return log.toValue ? `${name} put this under ${log.toValue}` : `${name} took this out of ${log.fromValue ?? "its parent"}`;
+    case "LINK_ADDED": return `${name} linked: this issue ${log.toValue ?? "relates to another"}`;
+    case "LINK_REMOVED": return `${name} removed the link: ${log.fromValue ?? "?"}`;
     default: return `${name} updated this issue`;
   }
 }
@@ -144,6 +155,7 @@ export function TicketPanel({ ticket: initialTicket, allUsers, allLabels, allCol
   const [editingTitle, setEditingTitle] = useState(false);
   const [titleValue, setTitleValue] = useState(ticket.title);
   const [descValue, setDescValue] = useState(ticket.description ?? "");
+  const [editingDesc, setEditingDesc] = useState(false);
   const [commentBody, setCommentBody] = useState("");
   const [isSubmittingComment, setIsSubmittingComment] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -204,6 +216,32 @@ export function TicketPanel({ ticket: initialTicket, allUsers, allLabels, allCol
   };
 
   const canDelete = currentUserRole === "ADMIN" || ticket.createdById === currentUserId;
+  const relations: IssueRelations = { ...NO_RELATIONS, ...ticket };
+
+  /** Re-read parent, children, links and watchers after one of them changed. */
+  const reloadRelations = useCallback(async () => {
+    try {
+      const res = await fetch(`/api/tickets/${encodeURIComponent(ticket.id)}`);
+      if (!res.ok) return;
+      const data = (await res.json()) as TicketFull;
+      setTicket((t) => ({
+        ...t,
+        parentId: data.parentId,
+        type: data.type,
+        parent: data.parent ?? null,
+        children: data.children ?? [],
+        childProgress: data.childProgress ?? NO_RELATIONS.childProgress,
+        links: data.links ?? [],
+        watchers: data.watchers ?? [],
+        watching: data.watching ?? false,
+        activityLogs: data.activityLogs ?? t.activityLogs,
+        activityTotal: data.activityTotal ?? t.activityTotal,
+        activityNextCursor: data.activityNextCursor ?? t.activityNextCursor,
+      }));
+    } catch {
+      /* the panel keeps what it shows; the next open reloads */
+    }
+  }, [ticket.id]);
   // DEV-42. Falls back to the id's tail only if an old cached response has no board key.
   const issueKey = ticket.board?.key ? formatIssueKey(ticket.board.key, ticket.number) : ticket.id.slice(-6).toUpperCase();
   const memberUsers = useMemo(() => allUsers.filter((u) => u.isActive), [allUsers]);
@@ -251,11 +289,16 @@ export function TicketPanel({ ticket: initialTicket, allUsers, allLabels, allCol
     }
   };
 
-  const handleDescBlur = async () => {
+  const saveDescription = async () => {
+    setEditingDesc(false);
     if (descValue !== (ticket.description ?? "")) {
       setTicket((t) => ({ ...t, description: descValue }));
       await save({ description: descValue });
     }
+  };
+  const cancelDescription = () => {
+    setDescValue(ticket.description ?? "");
+    setEditingDesc(false);
   };
 
   const handleAssigneeToggle = async (userId: string) => {
@@ -273,6 +316,7 @@ export function TicketPanel({ ticket: initialTicket, allUsers, allLabels, allCol
     }));
     const result = await setTicketAssignees({ ticketId: ticket.id, assigneeIds: nextIds });
     if (!result.success) setError("Couldn't update assignees — retry?");
+    else reloadRelations(); // new assignees now watch it
   };
 
   const handleTypeChange = async (type: StandaloneTicketType) => {
@@ -285,7 +329,10 @@ export function TicketPanel({ ticket: initialTicket, allUsers, allLabels, allCol
     if (!result.success) {
       setTicket((t) => ({ ...t, type: before }));
       setError(result.error);
+      return;
     }
+    // A sub-task turned into a task leaves its parent; the server decides, so re-read.
+    if (before === "SUBTASK" || ticket.parentId) reloadRelations();
   };
 
   const handlePriorityChange = async (priority: Ticket["priority"]) => {
@@ -368,6 +415,11 @@ export function TicketPanel({ ticket: initialTicket, allUsers, allLabels, allCol
             },
           ],
           commentsTotal: t.commentsTotal === undefined ? undefined : t.commentsTotal + 1,
+          // Commenting makes you a watcher (server side too).
+          watching: true,
+          watchers: (t.watchers ?? []).some((w) => w.id === currentUser.id)
+            ? t.watchers
+            : [...(t.watchers ?? []), { id: currentUser.id, displayName: currentUser.displayName, avatarColor: currentUser.avatarColor }],
         }));
       }
       setTab("comments");
@@ -390,7 +442,13 @@ export function TicketPanel({ ticket: initialTicket, allUsers, allLabels, allCol
   };
 
   const handleDelete = async () => {
-    if (!(await ask({ title: "Delete this issue?", description: "Its comments and history will be permanently removed.", confirmLabel: "Delete issue", danger: true }))) return;
+    const subtasks = ticket.type !== "EPIC" ? relations.childProgress.total : 0;
+    const description = subtasks > 0
+      ? `Its ${subtasks} sub-task${subtasks === 1 ? "" : "s"}, comments and history will be permanently removed.`
+      : ticket.type === "EPIC" && relations.childProgress.total > 0
+        ? "Its comments and history will be permanently removed. The issues in it stay, without an epic."
+        : "Its comments and history will be permanently removed.";
+    if (!(await ask({ title: "Delete this issue?", description, confirmLabel: "Delete issue", danger: true }))) return;
     const res = await deleteTicket({ ticketId: ticket.id });
     if (!res.success) {
       setError(res.error);
@@ -424,6 +482,15 @@ export function TicketPanel({ ticket: initialTicket, allUsers, allLabels, allCol
           <nav className="flex items-center gap-1.5 text-sm text-muted-foreground min-w-0" aria-label="Breadcrumb">
             <span className="truncate">{ticket.board?.name ?? "Board"}</span>
             <ChevronRight size={13} className="opacity-60 shrink-0" />
+            {relations.parent && (
+              <>
+                <span className="flex items-center gap-1.5 tabular-nums shrink-0" title={relations.parent.restricted ? undefined : relations.parent.title}>
+                  {!relations.parent.restricted && <TypeIcon type={relations.parent.type} size={13} />}
+                  {relations.parent.key}
+                </span>
+                <ChevronRight size={13} className="opacity-60 shrink-0" />
+              </>
+            )}
             <span className="flex items-center gap-1.5 font-medium text-foreground tabular-nums">
               <TypeIcon type={ticket.type} size={13} />
               {issueKey}
@@ -435,6 +502,18 @@ export function TicketPanel({ ticket: initialTicket, allUsers, allLabels, allCol
             )}
           </nav>
           <div className="flex items-center gap-0.5 flex-shrink-0">
+            <WatchButton
+              ticketId={ticket.id}
+              watching={relations.watching}
+              watchers={relations.watchers}
+              onChanged={(watching) => {
+                const me = allUsers.find((u) => u.id === currentUserId);
+                setTicket((t) => {
+                  const list = (t.watchers ?? []).filter((w) => w.id !== currentUserId);
+                  return { ...t, watching, watchers: watching && me ? [...list, { id: me.id, displayName: me.displayName, avatarColor: me.avatarColor }] : list };
+                });
+              }}
+            />
             <button onClick={handleCopyLink} className="h-8 w-8 flex items-center justify-center rounded-lg text-muted-foreground hover:text-foreground hover:bg-surface-hover transition-colors" aria-label="Copy link to this issue" title="Copy link">
               <Link2 size={15} />
             </button>
@@ -488,18 +567,72 @@ export function TicketPanel({ ticket: initialTicket, allUsers, allLabels, allCol
               )}
 
 
-              {/* Description */}
+              {/* Description: text with screenshots; edit to paste or drop more */}
               <section className="-mt-4">
-                <textarea
-                  value={descValue}
-                  onChange={(e) => setDescValue(e.target.value)}
-                  onBlur={handleDescBlur}
-                  rows={4}
-                  placeholder="Add a description…"
-                  className="w-full px-1.5 -mx-1.5 py-1.5 rounded-md text-base text-foreground/90 bg-transparent border border-transparent outline-none resize-y placeholder:text-tertiary hover:bg-surface-hover/50 focus:bg-transparent focus:border-surface-border transition-colors leading-relaxed min-h-[96px]"
-                  aria-label="Issue description"
-                />
+                {editingDesc ? (
+                  <div>
+                    <ImageTextarea
+                      value={descValue}
+                      onValueChange={setDescValue}
+                      autoFocus
+                      maxLength={5000}
+                      minHeight={140}
+                      placeholder="What is this issue about? Paste or drop screenshots here."
+                      aria-label="Issue description"
+                      className="text-base"
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+                          e.preventDefault();
+                          saveDescription();
+                        }
+                        if (e.key === "Escape") {
+                          e.preventDefault();
+                          cancelDescription();
+                        }
+                      }}
+                    />
+                    <div className="flex items-center gap-2 mt-2">
+                      <button onClick={saveDescription} className="h-8 px-3 rounded-md text-sm font-semibold bg-primary text-primary-foreground">
+                        Save
+                      </button>
+                      <button onClick={cancelDescription} className="h-8 px-3 rounded-md text-sm text-muted-foreground hover:text-foreground hover:bg-surface-hover">
+                        Cancel
+                      </button>
+                      <span className="text-xs text-tertiary ml-auto hidden sm:inline">Ctrl+Enter saves, Esc cancels</span>
+                    </div>
+                  </div>
+                ) : ticket.description?.trim() ? (
+                  <div className="group/desc relative">
+                    <div
+                      className="rounded-md px-1.5 -mx-1.5 py-1.5 hover:bg-surface-hover/50 transition-colors cursor-text"
+                      onClick={(e) => {
+                        // Clicking text edits; clicking a screenshot opens it instead.
+                        if ((e.target as HTMLElement).closest("button, a")) return;
+                        setEditingDesc(true);
+                      }}
+                    >
+                      <RichText text={ticket.description} className="text-base text-foreground/90 leading-relaxed" />
+                    </div>
+                    <button
+                      onClick={() => setEditingDesc(true)}
+                      className="absolute -top-1 right-0 h-7 px-2 inline-flex items-center gap-1 rounded-md text-xs text-muted-foreground bg-surface-elevated border border-surface-border opacity-0 group-hover/desc:opacity-100 focus-visible:opacity-100 transition-opacity"
+                    >
+                      <Pencil size={12} /> Edit description
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    onClick={() => setEditingDesc(true)}
+                    className="w-full text-left px-1.5 -mx-1.5 py-1.5 rounded-md text-base text-tertiary hover:bg-surface-hover/50 transition-colors"
+                  >
+                    Add a description…
+                  </button>
+                )}
               </section>
+
+              <ChildIssues ticket={ticket} relations={relations} canEdit={boardAccess} onChanged={reloadRelations} />
+
+              <LinkedIssues ticketId={ticket.id} issueKey={issueKey} links={relations.links} onChanged={reloadRelations} />
 
               {/* Comments / Activity tabs */}
               <section>
@@ -577,6 +710,7 @@ export function TicketPanel({ ticket: initialTicket, allUsers, allLabels, allCol
                           onSubmit={handleAddComment}
                           members={allUsers}
                           submitting={isSubmittingComment}
+                          maxLength={2000}
                         />
                         <div className="flex justify-end mt-2">
                           <button
@@ -697,6 +831,8 @@ export function TicketPanel({ ticket: initialTicket, allUsers, allLabels, allCol
                   </span>
                 )}
               </PropRow>
+
+              <ParentField ticket={ticket} parent={relations.parent} canEdit={boardAccess} onChanged={reloadRelations} />
 
               <PropRow label="Priority">
                 <span className="relative flex items-center">
