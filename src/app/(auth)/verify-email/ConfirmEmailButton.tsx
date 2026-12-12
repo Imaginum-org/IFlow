@@ -5,7 +5,7 @@ import Link from "next/link";
 import { CircleAlert, CircleCheck } from "lucide-react";
 import { confirmEmail } from "@/server/auth/account.actions";
 import { Button } from "@/components/ui";
-import { buttonStyles } from "@/components/ui/styles";
+import { siteButton } from "@/components/site/button";
 import { FormNotice } from "@/components/shared/PasswordInput";
 
 export function ConfirmEmailButton({ token }: { token: string }) {
@@ -13,11 +13,11 @@ export function ConfirmEmailButton({ token }: { token: string }) {
 
   if (state.kind === "done") {
     return (
-      <div className="mt-8 space-y-6">
+      <div className="site-auth-stack">
         <FormNotice tone="success">
           <CircleCheck size={15} className="mt-px shrink-0" /> Email confirmed. Thanks!
         </FormNotice>
-        <Link href="/overview" className={buttonStyles("primary", "lg", "w-full")}>
+        <Link href="/overview" className={siteButton("primary", "md", "site-btn-block")}>
           Open IFlow
         </Link>
       </div>
@@ -25,7 +25,7 @@ export function ConfirmEmailButton({ token }: { token: string }) {
   }
 
   return (
-    <div className="mt-8 space-y-4">
+    <div className="site-auth-stack">
       {state.kind === "error" && (
         <FormNotice tone="error">
           <CircleAlert size={15} className="mt-px shrink-0" /> {state.message}
@@ -34,7 +34,7 @@ export function ConfirmEmailButton({ token }: { token: string }) {
       <Button
         variant="primary"
         size="lg"
-        className="w-full"
+        className={siteButton("primary", "md", "site-btn-block")}
         loading={state.kind === "busy"}
         onClick={async () => {
           setState({ kind: "busy" });

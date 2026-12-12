@@ -6,17 +6,18 @@ import Link from "next/link";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import type { z } from "zod";
-import { ArrowRight, CircleAlert, CircleCheck } from "lucide-react";
+import { CircleAlert, CircleCheck } from "lucide-react";
 import { loginSchema } from "@/lib/validators";
 import { Button, Field, Input } from "@/components/ui";
 import { FormNotice, PasswordInput } from "@/components/shared/PasswordInput";
+import { siteButton } from "@/components/site/button";
 
 type LoginValues = z.infer<typeof loginSchema>;
 
 const NOTICES = {
   changed: "Password updated. Sign in with your new password.",
   reset: "Password reset. Sign in with your new password.",
-  joined: "You're in. Sign in to open your workspace.",
+  joined: "You’re in. Sign in to open your workspace.",
 } as const;
 export type LoginNotice = keyof typeof NOTICES;
 
@@ -43,7 +44,7 @@ export function LoginForm({ callbackUrl, notice, defaultIdentifier }: { callback
           : result.code === "workspace_unavailable"
             ? "This workspace is suspended. Contact your administrator or IFlow support."
             : result.error === "CredentialsSignin"
-              ? "That email, username or password isn't right."
+              ? "That email, username or password isn’t right."
               : "Something went wrong. Please try again.",
       );
       setIsLoading(false);
@@ -55,18 +56,18 @@ export function LoginForm({ callbackUrl, notice, defaultIdentifier }: { callback
 
   return (
     <div>
-      <h1 className="text-4xl font-semibold tracking-[-0.02em]">Sign in to IFlow</h1>
-      <p className="text-base text-muted-foreground mt-1.5">Use your work email, or the username your admin gave you.</p>
+      <h1 className="site-auth-title">Sign in to IFlow</h1>
+      <p className="site-auth-sub">Use your work email, or the username your admin gave you.</p>
 
       {notice && (
-        <div className="mt-6">
+        <div className="site-auth-notice">
           <FormNotice tone="success">
             <CircleCheck size={15} className="mt-px shrink-0" /> {NOTICES[notice]}
           </FormNotice>
         </div>
       )}
 
-      <form onSubmit={handleSubmit(onSubmit)} noValidate className="mt-8 space-y-5">
+      <form onSubmit={handleSubmit(onSubmit)} noValidate className="site-auth-form">
         <Field label="Email or username" error={errors.identifier?.message}>
           <Input
             id="identifier"
@@ -85,38 +86,29 @@ export function LoginForm({ callbackUrl, notice, defaultIdentifier }: { callback
           label="Password"
           error={errors.password?.message}
           after={
-            <div className="mt-1.5 text-right">
-              <Link href="/forgot-password" className="text-xs text-muted-foreground hover:text-foreground">
-                Forgot password?
-              </Link>
-            </div>
+            <Link href="/forgot-password" className="site-field-after">
+              Forgot password?
+            </Link>
           }
         >
           <PasswordInput id="password" autoComplete="current-password" autoFocus={!!defaultIdentifier} aria-invalid={!!errors.password} {...register("password")} />
         </Field>
 
         {authError && (
-          <div className="flex items-start gap-2 text-sm text-danger" role="alert">
+          <div className="site-auth-error" role="alert">
             <CircleAlert size={15} className="mt-px shrink-0" />
             {authError}
           </div>
         )}
 
-        <Button type="submit" variant="primary" size="lg" loading={isLoading} className="w-full group">
-          {isLoading ? (
-            "Signing in…"
-          ) : (
-            <>
-              Continue
-              <ArrowRight size={15} className="opacity-70 group-hover:translate-x-0.5 transition-transform" />
-            </>
-          )}
+        <Button type="submit" variant="primary" size="lg" loading={isLoading} className={siteButton("primary", "md", "site-btn-block")}>
+          {isLoading ? "Signing in…" : "Continue"}
         </Button>
       </form>
 
-      <p className="mt-8 pt-6 border-t border-surface-border text-sm text-muted-foreground">
+      <p className="site-auth-alt">
         New to IFlow?{" "}
-        <Link href="/signup" className="font-medium text-foreground hover:underline">
+        <Link href="/signup">
           Create a workspace for your team
         </Link>
         . Joining a team? Open the invite link from your email.

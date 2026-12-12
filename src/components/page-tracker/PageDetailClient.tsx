@@ -203,7 +203,7 @@ export function PageDetailClient({
               </span>
               {page.archivedAt && <span className="text-warning">· Archived</span>}
             </div>
-            <h1 className="text-[26px] font-semibold tracking-[-0.025em] text-foreground mt-1.5 leading-tight">{page.name}</h1>
+            <h1 className="page-title mt-1.5">{page.name}</h1>
             {page.description && <p className="text-base text-muted-foreground mt-2 max-w-3xl leading-relaxed whitespace-pre-wrap line-clamp-3">{page.description}</p>}
             <div className="mt-3.5 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-muted-foreground">
               <span className="inline-flex items-center gap-2">

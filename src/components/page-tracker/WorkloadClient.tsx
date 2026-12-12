@@ -18,7 +18,7 @@ export function WorkloadClient({ rows }: { rows: Rows }) {
   return (
     <div className="h-full overflow-y-auto custom-scrollbar px-4 sm:px-6 lg:px-10 py-6 space-y-5">
       <div>
-        <h1 className="text-3xl font-semibold text-foreground tracking-[-0.02em]">Team workload</h1>
+        <h1 className="page-title">Team workload</h1>
         <p className="text-sm text-muted-foreground mt-1">
           Where open work sits right now. Item counts show distribution, not productivity — items differ a lot in size and complexity.
         </p>

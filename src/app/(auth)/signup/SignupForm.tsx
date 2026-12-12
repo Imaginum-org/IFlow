@@ -6,11 +6,12 @@ import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import type { z } from "zod";
-import { ArrowRight, CircleAlert } from "lucide-react";
+import { CircleAlert } from "lucide-react";
 import { signupSchema } from "@/lib/validators";
 import { signupAction } from "@/server/auth/account.actions";
 import { Button, Field, Input } from "@/components/ui";
 import { PasswordInput } from "@/components/shared/PasswordInput";
+import { siteButton } from "@/components/site/button";
 
 type SignupValues = z.infer<typeof signupSchema>;
 
@@ -48,12 +49,12 @@ export function SignupForm({ trialDays }: { trialDays: number }) {
 
   return (
     <div>
-      <h1 className="text-4xl font-semibold tracking-[-0.02em]">Create your team&apos;s workspace</h1>
-      <p className="text-base text-muted-foreground mt-1.5">
-        Free for {trialDays} days. No card needed. You&apos;ll be the workspace admin.
+      <h1 className="site-auth-title">Create your team’s workspace</h1>
+      <p className="site-auth-sub">
+        Free for {trialDays} days. No card needed. You’ll be the workspace admin.
       </p>
 
-      <form onSubmit={handleSubmit(onSubmit)} noValidate className="mt-8 space-y-5">
+      <form onSubmit={handleSubmit(onSubmit)} noValidate className="site-auth-form">
         <Field label="Company or team name" error={errors.companyName?.message}>
           <Input autoFocus autoComplete="organization" className="!h-10 px-3" aria-invalid={!!errors.companyName} {...register("companyName")} />
         </Field>
@@ -76,38 +77,31 @@ export function SignupForm({ trialDays }: { trialDays: number }) {
         </Field>
 
         {error && (
-          <div className="flex items-start gap-2 text-sm text-danger" role="alert">
+          <div className="site-auth-error" role="alert">
             <CircleAlert size={15} className="mt-px shrink-0" />
             {error}
           </div>
         )}
 
-        <Button type="submit" variant="primary" size="lg" loading={busy} className="w-full group">
-          {busy ? (
-            "Setting up your workspace…"
-          ) : (
-            <>
-              Create workspace
-              <ArrowRight size={15} className="opacity-70 group-hover:translate-x-0.5 transition-transform" />
-            </>
-          )}
+        <Button type="submit" variant="primary" size="lg" loading={busy} className={siteButton("primary", "md", "site-btn-block")}>
+          {busy ? "Setting up your workspace…" : "Create workspace"}
         </Button>
-        <p className="text-xs text-muted-foreground leading-relaxed">
+        <p className="site-auth-fine">
           By creating a workspace you agree to the{" "}
-          <Link href="/terms" className="underline hover:text-foreground">
+          <Link href="/terms">
             Terms
           </Link>{" "}
           and{" "}
-          <Link href="/privacy" className="underline hover:text-foreground">
+          <Link href="/privacy">
             Privacy Policy
           </Link>
           .
         </p>
       </form>
 
-      <p className="mt-8 pt-6 border-t border-surface-border text-sm text-muted-foreground">
+      <p className="site-auth-alt">
         Already using IFlow?{" "}
-        <Link href="/login" className="font-medium text-foreground hover:underline">
+        <Link href="/login">
           Sign in
         </Link>
       </p>

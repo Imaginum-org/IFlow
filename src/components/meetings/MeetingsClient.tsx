@@ -641,7 +641,7 @@ export function MeetingsClient({ meetings, members, connection, viewer, flash, f
       <div>
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
-            <h2 className="text-3xl font-semibold tracking-[-0.02em] text-foreground">Meetings</h2>
+            <h2 className="page-title">Meetings</h2>
             <p className="text-sm text-muted-foreground mt-1">Google Meet calls for the team — scheduled once, kept in sync with Google Calendar.</p>
           </div>
           <div className="flex items-center gap-2">

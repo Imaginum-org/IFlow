@@ -30,7 +30,7 @@ export function ReviewsClient({ data }: { data: Data }) {
     <div className="h-full overflow-y-auto custom-scrollbar">
       <div className="px-4 sm:px-6 lg:px-10 py-6 space-y-8 max-w-[1100px]">
         <div>
-          <h1 className="text-3xl font-semibold text-foreground tracking-[-0.02em]">Reviews</h1>
+          <h1 className="page-title">Reviews</h1>
           <p className="text-sm text-muted-foreground mt-1">Submissions where you're the reviewer. Approve, or send back with a clear reason.</p>
         </div>
 

@@ -162,7 +162,7 @@ export function PageTrackerClient({
         {/* Header */}
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <h1 className="text-3xl font-semibold text-foreground tracking-[-0.02em]">Pages &amp; modules</h1>
+            <h1 className="page-title">Pages &amp; modules</h1>
             <p className="text-sm text-muted-foreground mt-1">
               {projectName} · design, development and testing tracked separately for every page.
             </p>

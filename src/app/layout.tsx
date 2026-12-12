@@ -43,8 +43,8 @@ export const viewport: Viewport = {
   // Let content extend under the notch / home indicator; the shell pads with safe-area insets.
   viewportFit: "cover",
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#ffffff" },
-    { media: "(prefers-color-scheme: dark)", color: "#101012" },
+    { media: "(prefers-color-scheme: light)", color: "#f5f5fa" },
+    { media: "(prefers-color-scheme: dark)", color: "#111233" },
   ],
 };
 

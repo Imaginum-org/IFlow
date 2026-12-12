@@ -6,8 +6,8 @@ import { useEffect, useState } from "react";
 import { Menu, MenuItem, MenuLabel } from "@/components/ui";
 
 const THEMES = [
-  { id: "light", name: "Light", icon: Sun, dot: "#4B4FD6", blurb: "Paper and ink" },
-  { id: "dark", name: "Dark", icon: Moon, dot: "#7B7EF0", blurb: "Graphite" },
+  { id: "light", name: "Light", icon: Sun, dot: "#4A4DE0", blurb: "Paper and ink, like the website" },
+  { id: "dark", name: "Midnight", icon: Moon, dot: "#111233", blurb: "Deep blue, like the website's footer" },
   { id: "ocean", name: "Night Owl", icon: Waves, dot: "#00E5FF", blurb: "Deep navy" },
   { id: "dracula", name: "Dracula", icon: Crown, dot: "#BD93F9", blurb: "Plum pop" },
   { id: "monokai", name: "Monokai", icon: Zap, dot: "#FFD866", blurb: "Warm amber" },
@@ -32,7 +32,7 @@ export function ThemeToggle() {
   // Prefer resolvedTheme so system/default choices render the right icon.
   const legacyMap: Record<string, string> = { forest: "dracula", sunset: "monokai" };
   const effectiveId = legacyMap[theme ?? ""] ?? theme ?? legacyMap[resolvedTheme ?? ""] ?? resolvedTheme;
-  const currentTheme = THEMES.find((t) => t.id === effectiveId) || THEMES[1];
+  const currentTheme = THEMES.find((t) => t.id === effectiveId) || THEMES[0];
   const Icon = currentTheme.icon;
 
   return (

@@ -1,80 +1,72 @@
 import type { Metadata } from "next";
-import Link from "next/link";
-import { buttonStyles } from "@/components/ui/styles";
-import { CheckList, CtaBand, SectionHeading } from "@/components/marketing/blocks";
-import { FAQ, PLANS, formatPrice } from "@/lib/marketing/content";
-import { cn } from "@/lib/utils";
+import { ComparisonTable } from "@/components/site/ComparisonTable";
+import { CtaSlab } from "@/components/site/CtaSlab";
+import { Faq } from "@/components/site/Faq";
+import { PlanCards } from "@/components/site/PlanCards";
+import { PricingSizeProvider, TeamSizeEstimator } from "@/components/site/TeamSizeEstimator";
+import { TRIAL_DAYS } from "@/lib/signup-mode";
 
 export const metadata: Metadata = {
   title: "Pricing · IFlow",
   description: "Free for small teams. Simple per-person pricing as you grow.",
 };
 
+/**
+ * Comparison table groups. Rows come from PLANS (see ComparisonTable); this map only decides
+ * where each feature sits. A feature missing here still shows, under "More".
+ */
+const COMPARE_GROUPS = [
+  { title: "People", features: ["Workspace size", "Price per person / month"] },
+  { title: "Plan and track", features: ["Boards, My Tasks and Overview", "Unlimited projects and boards", "Reports and workload views"] },
+  {
+    title: "Deliver",
+    features: [
+      "Page Tracker and team wiki",
+      "Page Tracker with reviews, bugs and test cases",
+      "Meetings with Google Calendar and Meet attendance",
+    ],
+  },
+  { title: "Work together", features: ["Comments, mentions and notifications", "Invite by email, roles and board access"] },
+  { title: "Admin and security", features: ["Audit log", "Environments with access control", "Dedicated database option", "SSO"] },
+  { title: "Support and billing", features: ["Email support", "Priority support and onboarding call", "Custom contract and invoicing"] },
+];
+
 export default function PricingPage() {
   return (
     <>
-      <section className="max-w-6xl mx-auto px-5 pt-20 pb-10">
-        <SectionHeading center eyebrow="Pricing" title="Simple pricing that grows with your team." intro="Start free. Every paid plan begins with a 14-day trial, no card needed." />
-      </section>
-
-      {/*
-        Each card is a subgrid spanning six shared rows (name, blurb, price,
-        seats, CTA, features), so a row is as tall as its tallest card and the
-        prices, seat lines and CTAs line up across a visual row whatever the
-        copy length. Without subgrid support the cards fall back to a plain
-        stack; the fixed line heights and min-heights keep them close.
-      */}
-      <section className="max-w-6xl mx-auto px-5 pb-8 grid gap-5 md:grid-cols-2 lg:grid-cols-4">
-        {PLANS.map((p) => (
-          <div
-            key={p.id}
-            className={cn(
-              "rounded-2xl border bg-surface-elevated p-6 grid row-span-6 grid-rows-subgrid gap-y-0",
-              p.highlighted ? "border-primary shadow-xl ring-1 ring-primary/30" : "border-surface-border",
-            )}
-          >
-            <div className="flex items-center justify-between">
-              <h2 className="text-[17px] font-semibold">{p.name}</h2>
-              {p.highlighted && <span className="text-[11px] font-semibold px-2 h-5 inline-flex items-center rounded-full bg-primary/10 text-primary">Most popular</span>}
+      <PricingSizeProvider>
+        <section className="site-page-head" aria-labelledby="pricing-title">
+          <div className="site-wrap site-p-head-in">
+            <div>
+              <h1 className="site-d1 site-page-title site-p-title" id="pricing-title">
+                Simple pricing that grows with your team.
+              </h1>
+              <p className="site-lead">Start free. Every paid plan begins with a {TRIAL_DAYS}-day trial, no card needed.</p>
             </div>
-            <p className="text-[13px] leading-5 text-muted-foreground mt-1.5 min-h-[40px]">{p.blurb}</p>
-            <div className="mt-5 min-h-[60px]">
-              {p.price === null ? (
-                <div className="text-[28px] leading-10 font-semibold tracking-tight">Custom</div>
-              ) : p.price === 0 ? (
-                <div className="text-[34px] leading-10 font-semibold tracking-tight">Free</div>
-              ) : (
-                <>
-                  <div className="text-[34px] leading-10 font-semibold tracking-tight">{formatPrice(p.price)}</div>
-                  <div className="text-[13px] leading-5 text-muted-foreground">per person / month</div>
-                </>
-              )}
-            </div>
-            <p className="text-[12.5px] leading-5 text-muted-foreground self-start">{p.seats}</p>
-            <Link href={p.cta.href} className={buttonStyles(p.highlighted ? "primary" : "secondary", "lg", "mt-6 w-full")}>
-              {p.cta.label}
-            </Link>
-            <CheckList items={p.features} className="mt-6 [&_li]:text-[13.5px]" />
+            <TeamSizeEstimator />
           </div>
-        ))}
-      </section>
-      <p className="max-w-6xl mx-auto px-5 text-[12.5px] text-muted-foreground">Prices are per active person per month and exclude applicable taxes.</p>
+        </section>
 
-      <section className="max-w-3xl mx-auto px-5 pt-20">
-        <SectionHeading center title="Frequently asked questions" />
-        <div className="mt-10 divide-y divide-surface-border border-y border-surface-border">
-          {FAQ.map((f) => (
-            <details key={f.q} className="group py-5">
-              <summary className="flex items-center justify-between cursor-pointer list-none text-[15.5px] font-medium">
-                {f.q}
-                <span className="text-muted-foreground transition-transform group-open:rotate-45 text-[20px] leading-none">+</span>
-              </summary>
-              <p className="text-[14.5px] text-muted-foreground mt-3 leading-relaxed">{f.a}</p>
-            </details>
-          ))}
+        <section className="site-wrap site-plans-wrap" aria-label="Plans">
+          <PlanCards />
+          <p className="site-tax">Prices are per active person per month and exclude applicable taxes.</p>
+        </section>
+      </PricingSizeProvider>
+
+      <section className="site-band" aria-labelledby="compare-title">
+        <div className="site-wrap">
+          <h2 className="site-d2" id="compare-title">
+            Compare every plan
+          </h2>
+          <ComparisonTable groups={COMPARE_GROUPS} />
         </div>
       </section>
-      <CtaBand />
+
+      <section className="site-band site-flush-top" aria-labelledby="faq-title">
+        <Faq id="faq-title" title="Frequently asked questions" />
+      </section>
+
+      <CtaSlab />
     </>
   );
 }

@@ -28,7 +28,7 @@ export default function AppError({ error, reset }: { error: Error & { digest?: s
   return (
     <div role="alert" className="flex-1 flex items-center justify-center px-6 py-16">
       <div className="max-w-md">
-        <h1 className="text-xl font-semibold text-foreground tracking-[-0.01em]">This page didn’t load</h1>
+        <h1 className="page-title">This page didn’t load</h1>
         <p className="mt-2 text-base leading-relaxed text-muted-foreground">
           Something failed while loading it. Anything you had already saved is safe. Try again, or open another page
           from the sidebar.

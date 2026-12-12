@@ -87,7 +87,7 @@ export function MyWorkClient({ data }: { data: Data }) {
     <div className="h-full overflow-y-auto custom-scrollbar">
       <div className="px-4 sm:px-6 lg:px-10 py-6 space-y-8 max-w-[1100px]">
         <div>
-          <h1 className="text-3xl font-semibold text-foreground tracking-[-0.02em]">My work</h1>
+          <h1 className="page-title">My work</h1>
           <p className="text-sm text-muted-foreground mt-1">
             {assigned.length} open · {data.doneCount} done
             {actionCount > 0 && (

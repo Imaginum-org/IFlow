@@ -237,7 +237,7 @@ export function BoardPageClient({
       {/* Board header: identity · progress · filters · presence */}
       <header className="flex-shrink-0 border-b border-surface-border px-4 sm:px-6 pt-5 pb-3 space-y-3.5">
         <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 min-w-0">
-          <h2 className="text-2xl font-semibold text-foreground tracking-[-0.02em] truncate">{board.name}</h2>
+          <h2 className="page-title truncate">{board.name}</h2>
           <span className="text-sm text-muted-foreground tabular-nums">
             {totalTickets} issue{totalTickets === 1 ? "" : "s"}
           </span>

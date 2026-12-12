@@ -50,7 +50,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       <main id="main-content" className="min-h-[100dvh] flex items-center justify-center p-6 sm:p-10 bg-background text-foreground">
         <div className="w-full max-w-md">
           <img src="/logo-large.png" alt="IFlow" className="h-7 w-auto mb-6" />
-          <h1 className="text-2xl font-semibold tracking-[-0.01em]">
+          <h1 className="page-title">
             {isAdmin ? "Create your first project" : `${session.user.orgName} has no projects yet`}
           </h1>
           <p className="mt-2 text-base leading-relaxed text-muted-foreground">
@@ -106,7 +106,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           myTasksCount={myTasksCount}
           pendingReviews={pendingReviews}
         />
-        <main className="flex-1 flex flex-col min-w-0 bg-background h-[100dvh] overflow-hidden lg:h-[calc(100dvh-1rem)] lg:my-2 lg:mr-2 lg:rounded-xl lg:border lg:border-surface-border lg:shadow-card">
+        <main className="flex-1 flex flex-col min-w-0 bg-background h-[100dvh] overflow-hidden lg:h-[calc(100dvh-1rem)] lg:my-2 lg:mr-2 lg:rounded-[16px] lg:border lg:border-surface-border lg:shadow-frame">
           <TopNav
             displayName={session.user.displayName}
             avatarColor={session.user.avatarColor}

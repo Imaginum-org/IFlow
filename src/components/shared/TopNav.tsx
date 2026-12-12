@@ -35,6 +35,9 @@ const TRACKER_SUBTITLES: Record<string, string> = {
 
 const ROLE_LABEL = { ADMIN: "Admin", MANAGER: "Manager", MEMBER: "Member" } as const;
 
+/** Dispatch on window to open the ⌘K palette from anywhere in the app (e.g. Overview's search). */
+export const OPEN_PALETTE_EVENT = "iflow:open-palette";
+
 export function TopNav({ displayName, avatarColor, isAdmin, role, projects, activeProject, teamMembersCount = 0, boards = [] }: TopNavProps) {
   const pathname = usePathname() ?? "";
   const { isPlatformAdmin } = useViewer();
@@ -58,9 +61,12 @@ export function TopNav({ displayName, avatarColor, isAdmin, role, projects, acti
         setPaletteOpen((o) => !o);
       }
     };
+    const openPalette = () => setPaletteOpen(true);
     document.addEventListener("keydown", onKey);
+    window.addEventListener(OPEN_PALETTE_EVENT, openPalette);
     return () => {
       document.removeEventListener("keydown", onKey);
+      window.removeEventListener(OPEN_PALETTE_EVENT, openPalette);
     };
   }, []);
 
@@ -101,7 +107,7 @@ export function TopNav({ displayName, avatarColor, isAdmin, role, projects, acti
           {/* Command palette trigger */}
           <button
             onClick={() => setPaletteOpen(true)}
-            className="hidden md:flex items-center gap-2 h-8 pl-2.5 pr-1.5 w-60 mr-2 rounded-lg border border-surface-border bg-surface-base text-muted-foreground hover:border-foreground/20 hover:text-foreground transition-colors"
+            className="hidden md:flex items-center gap-2 h-8 pl-2.5 pr-1.5 w-60 mr-2 rounded-[10px] border border-border bg-surface-elevated shadow-chip text-muted-foreground hover:border-foreground/25 hover:text-foreground transition-colors"
             aria-label="Open command palette"
           >
             <Search size={14} />

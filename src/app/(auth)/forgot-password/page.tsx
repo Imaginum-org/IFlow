@@ -2,10 +2,11 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, CircleAlert, MailCheck } from "lucide-react";
+import { CircleAlert, MailCheck } from "lucide-react";
 import { requestPasswordReset } from "@/server/auth/account.actions";
 import { AuthShell } from "@/components/shared/AuthShell";
 import { Button, Field, Input } from "@/components/ui";
+import { siteButton } from "@/components/site/button";
 
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState("");
@@ -27,27 +28,27 @@ export default function ForgotPasswordPage() {
     <AuthShell>
       {sent ? (
         <div>
-          <div className="w-10 h-10 rounded-xl bg-emerald-500/10 text-emerald-500 flex items-center justify-center">
-            <MailCheck size={18} />
+          <div className="site-auth-ic" aria-hidden="true">
+            <MailCheck size={20} />
           </div>
-          <h1 className="text-[24px] font-semibold tracking-[-0.02em] mt-5">Check your email</h1>
-          <p className="text-[14px] text-muted-foreground mt-2 leading-relaxed">
-            If <b className="text-foreground font-medium">{email}</b> belongs to an IFlow account with a confirmed email,
+          <h1 className="site-auth-title">Check your email</h1>
+          <p className="site-auth-sub">
+            If <b>{email}</b> belongs to an IFlow account with a confirmed email,
             a reset link is on its way. It works for one hour.
           </p>
-          <p className="text-[13px] text-muted-foreground mt-6 leading-relaxed">
+          <p className="site-auth-note">
             Nothing arrived? Check spam. If you sign in with a username, or never confirmed your email, ask your
             workspace admin to reset your password from the Admin page.
           </p>
-          <Link href="/login" className="mt-8 inline-flex items-center gap-1.5 text-[13px] font-medium hover:underline">
-            <ArrowLeft size={14} /> Back to sign in
+          <Link href="/login" className="site-auth-link">
+            Back to sign in
           </Link>
         </div>
       ) : (
         <div>
-          <h1 className="text-[24px] font-semibold tracking-[-0.02em]">Reset your password</h1>
-          <p className="text-[14px] text-muted-foreground mt-1.5">We&apos;ll email you a link to choose a new one.</p>
-          <form onSubmit={submit} noValidate className="mt-8 space-y-5">
+          <h1 className="site-auth-title">Reset your password</h1>
+          <p className="site-auth-sub">We’ll email you a link to choose a new one.</p>
+          <form onSubmit={submit} noValidate className="site-auth-form">
             <Field label="Work email">
               <Input
                 type="email"
@@ -62,17 +63,24 @@ export default function ForgotPasswordPage() {
               />
             </Field>
             {error && (
-              <div className="flex items-start gap-2 text-[13px] text-red-600 dark:text-red-400" role="alert">
+              <div className="site-auth-error" role="alert">
                 <CircleAlert size={15} className="mt-px shrink-0" />
                 {error}
               </div>
             )}
-            <Button type="submit" variant="primary" size="lg" loading={busy} disabled={!email.includes("@")} className="w-full">
+            <Button
+              type="submit"
+              variant="primary"
+              size="lg"
+              loading={busy}
+              disabled={!email.includes("@")}
+              className={siteButton("primary", "md", "site-btn-block")}
+            >
               Send reset link
             </Button>
           </form>
-          <Link href="/login" className="mt-8 inline-flex items-center gap-1.5 text-[13px] text-muted-foreground hover:text-foreground">
-            <ArrowLeft size={14} /> Back to sign in
+          <Link href="/login" className="site-auth-link site-auth-link-muted">
+            Back to sign in
           </Link>
         </div>
       )}

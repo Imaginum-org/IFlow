@@ -265,7 +265,7 @@ export function MyTasksClient({ initialTickets }: MyTasksClientProps) {
       <div className="px-4 sm:px-6 lg:px-10 pt-6">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
-            <h2 className="text-3xl font-semibold tracking-[-0.02em] text-foreground">My tasks</h2>
+            <h2 className="page-title">My tasks</h2>
             <p className="text-sm text-muted-foreground mt-1">Everything assigned to you, across every board.</p>
           </div>
           <div className="flex items-center gap-3" title={`${counts.done} of ${counts.all} completed`}>

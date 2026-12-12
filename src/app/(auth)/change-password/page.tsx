@@ -12,6 +12,7 @@ import type { z } from "zod";
 import { Eye, EyeOff, CircleAlert } from "lucide-react";
 import { AuthShell } from "@/components/shared/AuthShell";
 import { Button, Field, Input } from "@/components/ui";
+import { siteButton } from "@/components/site/button";
 
 type ChangePasswordForm = z.infer<typeof updateOwnPasswordSchema>;
 
@@ -72,11 +73,11 @@ export default function ChangePasswordPage() {
     <AuthShell>
       <div>
         <div>
-          <h1 className="text-[24px] font-semibold tracking-[-0.02em]">Set a new password</h1>
-          <p className="text-[14px] text-muted-foreground mt-1.5">Replace the temporary password before you continue.</p>
+          <h1 className="site-auth-title">Set a new password</h1>
+          <p className="site-auth-sub">Replace the temporary password before you continue.</p>
         </div>
 
-        <form onSubmit={handleSubmit(onSubmit)} noValidate className="mt-8 space-y-5">
+        <form onSubmit={handleSubmit(onSubmit)} noValidate className="site-auth-form">
           <Field label="Temporary password" error={errors.currentPassword?.message}>
             <PasswordInput
               id="currentPassword"
@@ -109,19 +110,19 @@ export default function ChangePasswordPage() {
           </Field>
 
           {serverError && (
-            <div className="flex items-start gap-2 text-[13px] text-red-600 dark:text-red-400" role="alert">
+            <div className="site-auth-error" role="alert">
               <CircleAlert size={15} className="mt-px shrink-0" />
               {serverError}
             </div>
           )}
 
-          <Button type="submit" variant="primary" size="lg" loading={isLoading} className="w-full">
+          <Button type="submit" variant="primary" size="lg" loading={isLoading} className={siteButton("primary", "md", "site-btn-block")}>
             {isLoading ? "Saving…" : "Save and sign in again"}
           </Button>
         </form>
 
-        <div className="mt-8 pt-6 border-t border-surface-border flex items-center justify-between text-[13px]">
-          <Link href="/overview" className="text-muted-foreground hover:text-foreground transition-colors">
+        <div className="site-auth-alt site-auth-alt-row">
+          <Link href="/overview">
             Back to IFlow
           </Link>
           <button
@@ -129,7 +130,7 @@ export default function ChangePasswordPage() {
               const { signOut } = await import("next-auth/react");
               signOut({ callbackUrl: "/login" });
             }}
-            className="text-muted-foreground hover:text-red-600 dark:hover:text-red-400 transition-colors"
+            type="button"
           >
             Sign out
           </button>

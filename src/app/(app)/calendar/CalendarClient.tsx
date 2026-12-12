@@ -207,7 +207,7 @@ export default function CalendarClient({
       <div className="flex-1 flex flex-col min-w-0">
         <header className="flex flex-wrap items-center gap-3 px-4 md:px-6 py-3 border-b border-surface-border shrink-0">
           <div className="flex items-center gap-2">
-            <h2 className="text-2xl font-semibold text-foreground tracking-[-0.02em]">
+            <h2 className="page-title">
               <span className="hidden sm:inline">{monthName} {year}</span>
               <span className="sm:hidden">{shortMonthName} {year}</span>
             </h2>
