@@ -64,6 +64,8 @@ In the app's `.env`, set `NEXT_PUBLIC_REALTIME_URL=ws://localhost:1234` and use 
 | `ALLOWED_ORIGINS` | recommended | The app's origin(s), comma-separated, e.g. `https://app.example.com`. Other origins are refused. |
 | `REDIS_URL` | only with 2+ instances | Lets instances share live updates |
 | `PG_POOL_MAX` | no | Database connections per instance (default 5) |
+| `MAX_MESSAGE_BYTES` | no | Largest WebSocket message accepted (default 4 MB) |
+| `RECHECK_SECONDS` | no | How often expired tickets are checked again (default 60) |
 
 ## Deploy
 
@@ -81,7 +83,8 @@ load balancer that supports WebSockets.
 ## Security notes
 
 - **Rotating the secret:** change `REALTIME_SECRET` in both places. Open editors reconnect with new tickets.
-- **Removing access:** a ticket is checked when a connection opens. If you remove someone's access, an editor they
-  already have open stays connected until it disconnects; they can't reconnect. Closing those connections
-  immediately is on the roadmap.
+- **Removing access:** a ticket is checked when a connection opens, and checked again against the database when it
+  expires (tickets last 10 minutes; the service looks for expired ones every `RECHECK_SECONDS`, default 60). A
+  deactivated person, a suspended company or a deleted notebook is disconnected within about 11 minutes, and
+  can't reconnect.
 - **Scope:** a ticket can't be used for another notebook or another company.

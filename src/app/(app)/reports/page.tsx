@@ -38,8 +38,8 @@ export default async function ReportsPage({
   };
 
   const users = await prisma.user.findMany({
-    // The admin account is never assigned work — keep it out of velocity/workload
-    where: { isActive: true, role: { not: "ADMIN" } },
+    // Everyone active, Admins included: Admins can be given work, so their work counts too.
+    where: { isActive: true },
     select: { id: true, displayName: true, avatarColor: true },
     orderBy: { displayName: "asc" },
   });

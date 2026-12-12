@@ -27,6 +27,7 @@ import {
   type SendUpdates,
 } from "./google";
 import { buildEventResource, buildInstancePatch, extractMeetUrl, googleEventIdFor, type EventInput } from "./event";
+import { toBusySlots, type CalendarFeedEvent } from "./busy";
 import { utcToZoned, zonedToUtc } from "./time";
 
 export class MeetingError extends Error {}
@@ -313,18 +314,8 @@ export async function pullFromGoogle(meetingId: string): Promise<{ ok: true; cha
 
 // ── Two-way awareness: sync from Google + show the rest of the calendar ─────
 
-/** An event on the connected calendar that IFlow did not create (read-only in IFlow). */
-export interface CalendarFeedEvent {
-  id: string;
-  title: string;
-  start: string; // ISO
-  end: string; // ISO
-  meetUrl: string | null;
-  htmlLink: string | null;
-  organizer: string | null;
-  attendeeCount: number;
-  recurring: boolean;
-}
+/** Other events on the calendar, as anonymous "Busy" slots (src/lib/meetings/busy.ts). */
+export type { CalendarFeedEvent } from "./busy";
 
 export interface SyncOutcome {
   /** IFlow meetings whose data changed (deleted / edited in Google) — the page should refresh. */
@@ -401,8 +392,8 @@ export async function syncWithGoogle(projectId: string, force = false): Promise<
     changed++;
   }
 
-  const external: CalendarFeedEvent[] = events
-    .filter(
+  const external = toBusySlots(
+    events.filter(
       (ev) =>
         ev.status !== "cancelled" &&
         !!ev.start?.dateTime &&
@@ -413,18 +404,7 @@ export async function syncWithGoogle(projectId: string, force = false): Promise<
         !byEventId.has(ev.id) &&
         !(ev.recurringEventId && byEventId.has(ev.recurringEventId))
     )
-    .map((ev) => ({
-      id: ev.id,
-      title: ev.summary?.trim() || "(No title)",
-      start: new Date(ev.start!.dateTime!).toISOString(),
-      end: new Date(ev.end!.dateTime!).toISOString(),
-      meetUrl: extractMeetUrl(ev),
-      htmlLink: ev.htmlLink ?? null,
-      organizer: ev.organizer?.self ? null : ev.organizer?.displayName ?? ev.organizer?.email ?? null,
-      attendeeCount: (ev.attendees ?? []).filter((a) => !a.resource).length,
-      recurring: !!ev.recurringEventId,
-    }))
-    .sort((a, b) => a.start.localeCompare(b.start));
+  );
 
   const outcome: SyncOutcome = { changed, external, syncedAt: new Date().toISOString() };
   syncCache.set(projectId, { at: Date.now(), outcome });

@@ -9,6 +9,7 @@ import { PanelSkeleton } from "@/components/shared/Skeletons";
 import { useState, useEffect, useMemo, useRef } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import { pingPresence } from "@/server/actions/ping";
+import { setProjectCookie } from "@/app/(app)/actions";
 import { Search, X } from "lucide-react";
 import { stageOf } from "@/components/shared/StatusGlyphs";
 import { Badge, Button, Input, Progress, Select } from "@/components/ui";
@@ -42,6 +43,8 @@ interface BoardPageClientProps {
   allLabels: Pick<Label, "id" | "name" | "color">[];
   currentUserId: string;
   currentUserRole: "ADMIN" | "MANAGER" | "MEMBER";
+  /** The board belongs to a project other than the one the sidebar shows (opened from My Tasks, a notification, a link). */
+  inOtherProject?: boolean;
 }
 
 export function BoardPageClient({
@@ -51,6 +54,7 @@ export function BoardPageClient({
   allLabels,
   currentUserId,
   currentUserRole,
+  inOtherProject = false,
 }: BoardPageClientProps) {
   const { openTicketId, setOpenTicketId, closeTicketPanel } = useUIStore();
   const boardQuery = useUIStore((st) => st.boardQuery);
@@ -69,6 +73,19 @@ export function BoardPageClient({
   const clock = useClock();
   // The panel reports comment changes here so the card's count updates at once.
   const canvasRef = useRef<BoardCanvasHandle>(null);
+
+  // Opened a board from another project: switch the active project to the board's, so the
+  // sidebar's board list, Page Tracker, Wiki and Reports match the board on screen.
+  useEffect(() => {
+    if (!inOtherProject) return;
+    let cancelled = false;
+    setProjectCookie(board.projectId).then(() => {
+      if (!cancelled) router.refresh();
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [inOtherProject, board.projectId, router]);
 
   // Presence ping while the tab is visible (the server writes at most once a minute).
   useEffect(() => {
@@ -221,8 +238,8 @@ export function BoardPageClient({
   const fiveMinutesAgo = clock ? clock.now - 5 * 60 * 1000 : Infinity;
   const onlineUsers = allUsers.filter((u) => u.lastSeenAt && new Date(u.lastSeenAt).getTime() >= fiveMinutesAgo);
   const onlineIds = new Set(onlineUsers.map((u) => u.id));
-  // Same rule as the assignee picker: admins aren't assignable, so they aren't filterable faces.
-  const filterableUsers = allUsers.filter((u) => u.role !== "ADMIN" && u.isActive !== false);
+  // Everyone active can be given work (Admins included), so everyone active is a filterable face.
+  const filterableUsers = allUsers.filter((u) => u.isActive !== false);
 
   // ticketCount is the real total (Done columns arrive one page at a time).
   const countOf = (c: ColumnWithTickets) => (c as ColumnWithTickets & { ticketCount?: number }).ticketCount ?? c.tickets.length;
@@ -279,7 +296,7 @@ export function BoardPageClient({
             <option value={currentUserId}>Assigned to me</option>
             <option value="unassigned">Unassigned</option>
             {allUsers
-              .filter((u) => u.id !== currentUserId && u.role !== "ADMIN")
+              .filter((u) => u.id !== currentUserId && u.isActive !== false)
               .map((u) => (
                 <option key={u.id} value={u.id}>
                   {u.displayName}

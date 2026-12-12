@@ -241,6 +241,37 @@ async function main() {
   if (devAssigneesBefore.length) await db.ticketAssignee.createMany({ data: devAssigneesBefore.map((x) => ({ ticketId: devTicket.id, userId: x.userId })) });
   await db.ticket.update({ where: { id: devTicket.id }, data: { assigneeId: devBefore.assigneeId } });
 
+  // ── Work flow step 0: Admins can be given work; assignment notifies; quick-add into Done completes ──
+  {
+    const since = new Date();
+    const newNotes = (userId: string) =>
+      db.notification.count({ where: { userId, ticketId: devTicket.id, type: "TICKET_ASSIGNED", createdAt: { gte: since } } });
+    const toAdmin = await act(jAditya, "assignTicket", { ticketId: devTicket.id, assigneeId: admin.id });
+    const afterAdmin = await db.ticket.findUniqueOrThrow({ where: { id: devTicket.id }, select: { assigneeId: true } });
+    check("STEP0: a MANAGER can assign an Admin (Admins open every board)", toAdmin.ok && afterAdmin.assigneeId === admin.id, show(toAdmin));
+    check("STEP0: the assigned Admin gets a TICKET_ASSIGNED notification", (await newNotes(admin.id)) === 1);
+    const many = await act(jAdmin, "setTicketAssignees", { ticketId: devTicket.id, assigneeIds: [admin.id, kamal.id] });
+    check("STEP0: setTicketAssignees with the Admin and kamal works", many.ok, show(many));
+    check("STEP0: kamal (newly added) is notified once", (await newNotes(kamal.id)) === 1);
+    check("STEP0: the Admin isn't notified of their own change (still 1)", (await newNotes(admin.id)) === 1);
+    const again = await act(jAdmin, "setTicketAssignees", { ticketId: devTicket.id, assigneeIds: [admin.id, kamal.id] });
+    check("STEP0: re-saving the same assignees notifies no one again", again.ok && (await newNotes(kamal.id)) === 1, show(again));
+    await db.ticketAssignee.deleteMany({ where: { ticketId: devTicket.id } });
+    if (devAssigneesBefore.length) await db.ticketAssignee.createMany({ data: devAssigneesBefore.map((x) => ({ ticketId: devTicket.id, userId: x.userId })) });
+    await db.ticket.update({ where: { id: devTicket.id }, data: { assigneeId: devBefore.assigneeId } });
+    await db.notification.deleteMany({ where: { ticketId: devTicket.id, type: "TICKET_ASSIGNED", createdAt: { gte: since } } });
+
+    const doneCol = dev.columns.find((c) => c.category === "DONE");
+    if (doneCol) {
+      const qd = await act(jKamal, "createTicket", { boardId: dev.id, columnId: doneCol.id, title: "QA-PROBE added straight to Done" });
+      const made = qd.value?.data?.id ? await db.ticket.findUnique({ where: { id: qd.value.data.id }, select: { completedAt: true } }) : null;
+      check("STEP0: quick-add into a Done column sets completedAt", qd.ok && !!made?.completedAt, show(qd));
+      if (qd.value?.data?.id) await db.ticket.delete({ where: { id: qd.value.data.id } });
+    } else {
+      check("STEP0: Dev Board has a Done-category column (fixture)", false);
+    }
+  }
+
   // ── QA-02 staff takeover ──
   await db.user.update({ where: { id: sarthak.id }, data: { isPlatformAdmin: true } });
   const sel = { passwordHash: true, role: true, isActive: true, email: true, accessibleBoards: { select: { id: true } } } as const;

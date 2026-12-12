@@ -197,7 +197,7 @@ export function TicketPanel({ ticket: initialTicket, allUsers, allLabels, allCol
 
   const canDelete = currentUserRole === "ADMIN" || ticket.createdById === currentUserId;
   const issueKey = ticket.id.slice(-6).toUpperCase();
-  const memberUsers = useMemo(() => allUsers.filter((u) => u.isActive && u.role !== "ADMIN"), [allUsers]);
+  const memberUsers = useMemo(() => allUsers.filter((u) => u.isActive), [allUsers]);
 
   // Combined assignees (primary first, deduped)
   const assignees: AssigneeLite[] = useMemo(() => {
@@ -209,12 +209,13 @@ export function TicketPanel({ ticket: initialTicket, allUsers, allLabels, allCol
     return list;
   }, [ticket.assignee, ticket.extraAssignees]);
 
-  // Who the picker offers: board members, and anyone already assigned (so they can be removed).
+  // Who the picker offers: board members, Admins (they open every board, as the server's
+  // usersWithBoardAccessWhere allows), and anyone already assigned (so they can be removed).
   const pickableUsers = useMemo(() => {
     if (!boardMemberIds) return memberUsers;
     const allowed = new Set(boardMemberIds);
     const assigned = new Set(assignees.map((a) => a.id));
-    return memberUsers.filter((u) => allowed.has(u.id) || assigned.has(u.id));
+    return memberUsers.filter((u) => allowed.has(u.id) || assigned.has(u.id) || u.role === "ADMIN");
   }, [memberUsers, boardMemberIds, assignees]);
 
   const handleClose = useCallback(() => {

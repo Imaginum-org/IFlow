@@ -135,7 +135,9 @@ function NextUp({
   onCopy: (url: string) => void;
 }) {
   const nextIflow = now ? occurrences.find((o) => o.end >= now && o.meeting.status === "ACTIVE") : undefined;
-  const nextGoogle = now ? external.find((g) => g.end >= now) : undefined;
+  // Other calendar events arrive as anonymous "Busy" slots (no title, no Meet link), which
+  // aren't meetings to join: only an event with a Meet link can be "Next up".
+  const nextGoogle = now ? external.find((g) => g.end >= now && g.ev.meetUrl) : undefined;
   if (nextGoogle && now && (!nextIflow || nextGoogle.start < nextIflow.start)) {
     const live = nextGoogle.start <= now && nextGoogle.end >= now;
     return (
@@ -254,7 +256,7 @@ function ExternalRow({ item, now, viewerTz, onCopy }: { item: FeedItem; now: Dat
           <p className="text-base font-medium text-foreground truncate max-w-full">{ev.title}</p>
           {live && <Badge tone="success" dot>Live now</Badge>}
           {soon && <Badge tone="warning" dot>{`In ${formatDistanceToNowStrict(item.start)}`}</Badge>}
-          <span className="inline-flex items-center gap-1 h-5 px-1.5 rounded-md border border-surface-border text-2xs text-muted-foreground" title="Created in Google Calendar — edit it there">
+          <span className="inline-flex items-center gap-1 h-5 px-1.5 rounded-md border border-surface-border text-2xs text-muted-foreground" title="Taken by an event on the connected Google Calendar. Its details stay private.">
             <CalendarClock size={11} /> Google Calendar
           </span>
         </div>
@@ -278,13 +280,15 @@ function ExternalRow({ item, now, viewerTz, onCopy }: { item: FeedItem; now: Dat
             <Video size={13} /> <span className="hidden sm:inline">Join</span>
           </a>
         )}
-        <KebabMenu
-          label={`Actions for ${ev.title}`}
-          items={[
-            { label: "Copy Meet link", icon: <ClipboardCopy size={14} />, onClick: () => ev.meetUrl && onCopy(ev.meetUrl), hidden: !ev.meetUrl },
-            { label: "Open in Google Calendar", icon: <ExternalLink size={14} />, onClick: () => ev.htmlLink && window.open(ev.htmlLink, "_blank", "noopener,noreferrer"), hidden: !ev.htmlLink },
-          ]}
-        />
+        {(ev.meetUrl || ev.htmlLink) && (
+          <KebabMenu
+            label={`Actions for ${ev.title}`}
+            items={[
+              { label: "Copy Meet link", icon: <ClipboardCopy size={14} />, onClick: () => ev.meetUrl && onCopy(ev.meetUrl), hidden: !ev.meetUrl },
+              { label: "Open in Google Calendar", icon: <ExternalLink size={14} />, onClick: () => ev.htmlLink && window.open(ev.htmlLink, "_blank", "noopener,noreferrer"), hidden: !ev.htmlLink },
+            ]}
+          />
+        )}
       </div>
     </li>
   );

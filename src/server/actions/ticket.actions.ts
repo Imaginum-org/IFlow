@@ -29,6 +29,7 @@ import {
 } from "@/lib/authz/boards";
 import { afterWhere, planInsert, type OrderedRef } from "@/lib/board/ordering";
 import { log, logId } from "@/lib/log";
+import { notifyTicketAssigned } from "@/lib/notify";
 
 type Result<T> = { success: true; data: T } | { success: false; error: string };
 
@@ -54,7 +55,7 @@ export async function createTicket(input: {
     // Get the board's department and max order in column
     const [board, targetColumn, maxOrderResult] = await Promise.all([
       prisma.board.findUnique({ where: { id: boardId }, select: { department: true } }),
-      prisma.column.findUnique({ where: { id: columnId }, select: { boardId: true } }),
+      prisma.column.findUnique({ where: { id: columnId }, select: { boardId: true, category: true } }),
       prisma.ticket.aggregate({ where: { columnId }, _max: { order: true } }),
     ]);
 
@@ -75,6 +76,8 @@ export async function createTicket(input: {
           department: board.department,
           order,
           createdById: session.user.id,
+          // Added straight into a Done column: it counts as completed now, as a move into Done would.
+          ...(targetColumn.category === "DONE" && { completedAt: new Date() }),
         },
       });
 
@@ -315,17 +318,13 @@ export async function assignTicket(input: {
         include: { assignee: { select: { displayName: true } } },
       }),
       assigneeId
-        ? prisma.user.findUnique({ where: { id: assigneeId }, select: { displayName: true, role: true, isActive: true } })
+        ? prisma.user.findUnique({ where: { id: assigneeId }, select: { displayName: true, isActive: true } })
         : Promise.resolve(null),
     ]);
     if (!existingTicket) return { success: false, error: "Ticket not found" };
     if (assigneeId) {
-      // Only active people can be given work (QA-13).
+      // Only active people can be given work (QA-13). Admins can be given work like anyone else.
       if (!newAssignee || !newAssignee.isActive) return { success: false, error: "That person isn't an active member" };
-      // The admin account is never assigned work
-      if (newAssignee.role === "ADMIN") {
-        return { success: false, error: "Cannot assign to the admin account" };
-      }
       // A NEW assignee must be able to open the board (QA-14); re-saving the current one is fine.
       if (assigneeId !== existingTicket.assigneeId) {
         const ok = await prisma.user.count({ where: { id: assigneeId, ...usersWithBoardAccessWhere(existingTicket.boardId) } });
@@ -350,6 +349,14 @@ export async function assignTicket(input: {
 
       return updated;
     });
+
+    if (assigneeId && assigneeId !== existingTicket.assigneeId) {
+      await notifyTicketAssigned({
+        ticket: { id: ticketId, title: existingTicket.title },
+        userIds: [assigneeId],
+        actor: { id: session.user.id, name: session.user.displayName ?? session.user.username ?? "Someone" },
+      });
+    }
 
     return { success: true, data: ticket };
   } catch (error) {

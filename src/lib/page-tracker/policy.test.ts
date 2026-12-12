@@ -355,3 +355,32 @@ test("kanban column mapping", () => {
   const noReview = cols.filter((c) => c.name !== "Review");
   assert.equal(pickColumnForStatus(noReview, "READY_FOR_REVIEW")?.id, "2");
 });
+
+test("column mapping: the category decides, the name only refines", () => {
+  // Category beats a misleading name.
+  assert.equal(statusForColumnName("Done", "IN_PROGRESS"), "IN_PROGRESS");
+  assert.equal(statusForColumnName("Shipped", "DONE"), "DONE");
+  assert.equal(statusForColumnName("Live", "DONE"), "DONE");
+  assert.equal(statusForColumnName("Doing", "IN_REVIEW"), "READY_FOR_REVIEW");
+  assert.equal(statusForColumnName("Inbox", "BACKLOG"), "NOT_STARTED");
+  // "Blocked" is not a category: the name adds it, except in Done.
+  assert.equal(statusForColumnName("Blocked", "IN_PROGRESS"), "BLOCKED");
+  assert.equal(statusForColumnName("Blocked", "TODO"), "BLOCKED");
+  assert.equal(statusForColumnName("Blocked / won't do", "DONE"), "DONE");
+  // To do (also the default for new columns) is refined by the name, never to Done.
+  assert.equal(statusForColumnName("QA", "TODO"), "READY_FOR_REVIEW");
+  assert.equal(statusForColumnName("Done", "TODO"), "NOT_STARTED");
+  assert.equal(statusForColumnName("Ideas", "TODO"), "NOT_STARTED");
+
+  const cols = [
+    { id: "a", name: "Inbox", order: 0, category: "BACKLOG" },
+    { id: "b", name: "Next up", order: 1, category: "TODO" },
+    { id: "c", name: "Building", order: 2, category: "IN_PROGRESS" },
+    { id: "d", name: "Done-ish", order: 3, category: "IN_REVIEW" },
+    { id: "e", name: "Shipped", order: 4, category: "DONE" },
+  ];
+  assert.equal(pickColumnForStatus(cols, "NOT_STARTED")?.id, "a");
+  assert.equal(pickColumnForStatus(cols, "IN_PROGRESS")?.id, "c");
+  assert.equal(pickColumnForStatus(cols, "READY_FOR_REVIEW")?.id, "d");
+  assert.equal(pickColumnForStatus(cols, "DONE")?.id, "e");
+});

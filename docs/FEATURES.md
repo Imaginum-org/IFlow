@@ -1,6 +1,7 @@
 # IFlow features (v1)
 
-Roles: **Admin** (manages the workspace), **Manager** (leads work, reviews, edits columns), **Member**.
+Roles: **Admin** (manages the workspace), **Manager** (leads work, reviews, renames columns and sets what they count
+as), **Member**. Everyone, Admins included, can be assigned board issues.
 "Code" points at the main files for each feature.
 
 ## Workspace and people
@@ -32,25 +33,29 @@ Roles: **Admin** (manages the workspace), **Manager** (leads work, reviews, edit
 | Feature | What it does | Code |
 | --- | --- | --- |
 | Projects | Group boards, tracked pages, wiki notebooks and meetings. | `src/server/actions/project.actions.ts` |
-| Kanban boards | Columns, WIP limits, drag and drop, quick add, priorities, due dates, labels, several assignees, comments with @mentions, activity history. (Image attachments exist in Page Tracker and Meetings, not on Kanban tickets.) | `src/app/(app)/board`, `src/components/board` |
-| Column meaning (new) | Admins and managers set what each column *counts as* (Backlog, To do, In progress, In review, Done) from the column's settings. Reports, My Tasks and completion dates use this, so renaming "Done" to "Shipped" breaks nothing. | `src/components/board/ColumnSettingsDialog.tsx`, `src/lib/columns.ts` |
+| Kanban boards | Columns, drag and drop, quick add, priorities, due dates, labels, several assignees, comments with @mentions, activity history. A WIP limit shows a warning when a column is over it; it doesn't block moves. Columns can be renamed but not yet added, reordered or deleted from the app. (Image attachments exist only in Page Tracker, not on Kanban tickets or Meetings.) | `src/app/(app)/board`, `src/components/board` |
+| Column meaning | Admins and managers set what each column *counts as* (Backlog, To do, In progress, In review, Done) from the column's settings. Reports, My Tasks, completion dates and the Page Tracker mirror use this, so renaming "Done" to "Shipped" breaks nothing. | `src/components/board/ColumnSettingsDialog.tsx`, `src/lib/columns.ts` |
 | My Tasks | Everything assigned to you, grouped by status, board or due date. | `src/app/(app)/my-tasks` |
 | Overview | Workspace dashboard: open/in-progress/done trends, focus list, most-active podium. | `src/app/(app)/overview` |
 | Reports | Tickets completed per person over time, average time to complete, open work per person, and expense burn. | `src/app/(app)/reports` |
-| Notifications | In-app notifications for assignments, mentions, reviews, bugs and meetings; toasts for new ones. | `src/components/shared/NotificationBell.tsx` |
+| Notifications | In-app notifications (no email yet) when you're assigned a board issue or Page Tracker work, @mentioned, asked to review, and for bugs and meetings; toasts for new ones. The bell checks every 30 seconds. | `src/components/shared/NotificationBell.tsx`, `src/lib/notify.ts` |
 
 ## Page Tracker
 
 Tracks delivery page by page (websites, apps): each page has Design, Development and Testing work items with an
 owner and a reviewer; submissions, reviews (approve / request changes), comments, test cases with pass/fail, bugs with
-severity, and an audit trail. Pages are mirrored to board tickets. Code: `src/lib/page-tracker`,
+severity, and an audit trail. A work item can also be shown on a Kanban board ("Also show on Kanban board" when
+creating it): its owner can drag that card between To do and In progress, and it stays in sync. Pages and bugs aren't
+shown on boards. Code: `src/lib/page-tracker`,
 `src/app/(app)/page-tracker`, `src/components/page-tracker`.
 
 ## Meetings
 
 Connect the workspace's Google account once (Admin). Meetings scheduled in IFlow are created in Google Calendar with a
 Meet link; recurring series support moving or cancelling one occurrence; attendance is read
-from Google Meet (who joined each call, when, and for how long; Google keeps these records for 30 days). One Google connection per workspace. Code: `src/lib/meetings`, `src/app/(app)/meetings`.
+from Google Meet (who joined each call, when, and for how long; Google keeps these records for 30 days). Other
+events on the connected calendar (next 30 days) appear only as "Busy" time slots: their titles, people and links
+never leave the server, because the calendar may be someone's own. One Google connection per workspace. Code: `src/lib/meetings`, `src/app/(app)/meetings`.
 
 ## Wiki
 

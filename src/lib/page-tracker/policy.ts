@@ -462,22 +462,38 @@ function statusForCategory(category: string | null | undefined): WorkItemStatus 
   }
 }
 
-/**
- * Which work-item status a Kanban column represents (null = unknown). The name
- * decides first (it can say "Blocked"); the column's category is the fallback,
- * so a renamed column ("Shipped 🚀" in the DONE category) still maps correctly.
- */
-export function statusForColumnName(name: string, category?: string | null): WorkItemStatus | null {
-  const n = norm(name);
+/** Name-only guess, for callers that have no column category. */
+function statusForName(n: string): WorkItemStatus | null {
   if (/done|complet/.test(n)) return "DONE";
   if (/review|qa|testing/.test(n)) return "READY_FOR_REVIEW";
   if (/block/.test(n)) return "BLOCKED";
   if (/progress|doing|develop|wip/.test(n)) return "IN_PROGRESS";
   if (/todo|backlog|open|new|queue|planned/.test(n)) return "NOT_STARTED";
-  return statusForCategory(category);
+  return null;
 }
 
-/** Best column for a status on a board (by name, then category; ordered columns). */
+/**
+ * Which work-item status a Kanban column represents (null = unknown).
+ *
+ * The column's category decides, like everywhere else (reports, completion dates), so a
+ * column called "Done" in the In progress category is in progress, and "Shipped" in the
+ * Done category is done. The name only adds what categories can't say: "Blocked" (in any
+ * category but Done), and a finer meaning for To do columns, which is also the default
+ * category of new columns ("QA" left as To do still means review). A name never makes
+ * a column Done. Without a category (old callers), the name decides alone.
+ */
+export function statusForColumnName(name: string, category?: string | null): WorkItemStatus | null {
+  const n = norm(name);
+  if (category == null) return statusForName(n);
+  if (category === "DONE") return "DONE";
+  if (/block/.test(n)) return "BLOCKED";
+  const byCategory = statusForCategory(category);
+  if (byCategory) return byCategory;
+  const byName = statusForName(n);
+  return byName && byName !== "DONE" ? byName : "NOT_STARTED";
+}
+
+/** Best column for a status on a board (by category, refined by name; ordered columns). */
 export function pickColumnForStatus<T extends { id: string; name: string; order: number; category?: string | null }>(
   columns: T[],
   status: WorkItemStatus

@@ -1,4 +1,4 @@
-import { getCachedSession, getCachedUsers, getCachedLabels, getCachedBoard } from "@/lib/queries";
+import { getCachedSession, getCachedUsers, getCachedLabels, getCachedBoard, getCachedActiveProject } from "@/lib/queries";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { BoardPageClient } from "./BoardPageClient";
@@ -25,10 +25,12 @@ export default async function BoardPage({ params }: BoardPageProps) {
 
   // Board + users + labels are independent once we know who is asking —
   // one round-trip instead of three.
-  const [board, allUsers, allLabels] = await Promise.all([
+  const [board, allUsers, allLabels, activeProject] = await Promise.all([
     getCachedBoard(boardId),
     getCachedUsers(),
     getCachedLabels(),
+    // Same cached call as the app layout's sidebar, so no extra query.
+    getCachedActiveProject(),
   ]);
   if (!board) notFound();
 
@@ -44,6 +46,7 @@ export default async function BoardPage({ params }: BoardPageProps) {
         allLabels={allLabels}
         currentUserId={session.user.id}
         currentUserRole={session.user.role}
+        inOtherProject={!!activeProject && activeProject.id !== board.projectId}
       />
     </Suspense>
   );

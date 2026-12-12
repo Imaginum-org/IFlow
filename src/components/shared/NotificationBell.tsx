@@ -16,8 +16,10 @@ import {
 } from "@/server/actions/notification.actions";
 import { avatarTextColor } from "./avatar-text";
 
-// Page Tracker events that need the person's attention pop up like @mentions.
+// Events that need the person's attention pop up like @mentions: a board issue
+// handed to them (TICKET_ASSIGNED, src/lib/notify.ts) and Page Tracker events.
 const POPUP_TYPES = new Set([
+  "TICKET_ASSIGNED",
   "WORK_ASSIGNED",
   "WORK_REASSIGNED",
   "REVIEW_REQUESTED",
@@ -220,7 +222,7 @@ export function NotificationBell() {
                 </div>
                 <p className="text-sm font-medium text-foreground">All caught up</p>
                 <p className="text-xs text-muted-foreground mt-1">
-                  When someone @mentions you in a comment, it will show up here.
+                  When someone assigns you an issue or @mentions you, it will show up here.
                 </p>
               </div>
             ) : (

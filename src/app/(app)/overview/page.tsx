@@ -162,11 +162,11 @@ export default async function OverviewPage(props: { searchParams: Promise<{ rang
   const completedCount = sumWhere(isDone);
 
   const boardProject = new Map(boardRows.map(b => [b.id, b.projectId]));
-  // Resolve the top-3 active user ids to display info (skip the admin account)
+  // Resolve the top-3 active user ids to display info (Admins included: they can be given work too)
   const topActive = topActiveRaw
     .map((r) => {
       const u = allUsers.find((x) => x.id === r.userId);
-      if (!u || u.role === "ADMIN") return null;
+      if (!u) return null;
       return {
         id: u.id,
         displayName: u.displayName,

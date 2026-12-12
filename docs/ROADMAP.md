@@ -13,10 +13,27 @@ These are deliberate choices for the first 2-3 customers. Each has a planned fix
 | New members get access to every existing board | Admins restrict access afterwards in People | 1.2 Default board access per role/department |
 | No data export | Export requests are done by hand with SQL | 1.1 Export |
 | One company per account | Someone working for two customers needs two accounts (two emails) | 2.x Memberships and a workspace switcher |
-| An open wiki editor stays connected after its user is deactivated | Until it disconnects (new connections are refused) | 1.2 The realtime service checks access again periodically |
 | Without the realtime service, two people editing one notebook means the last save wins | Only when `NEXT_PUBLIC_REALTIME_URL` is empty | Deploy the service |
 | No error tracking | Problems are found through logs and user reports | 1.1 Sentry |
 | Deleting a workspace is SQL-only | Staff run one SQL statement | 1.2 Delete in `/platform`, after a waiting period |
+| No issue keys (DEV-42), issue types, epics or sub-tasks; Kanban only, no backlog, list or sprints | Teams coming from Jira miss them | Next: work tracking like Jira |
+| Columns can't be added, reordered or deleted from the app; boards and projects can't be renamed | Staff or SQL needed for changes | Next: work tracking like Jira (W1) |
+| Kanban tickets have no image attachments (Page Tracker has them) | Screenshots go in comments as links | Next: work tracking like Jira (W2) |
+
+## Next: work tracking like Jira (about 5-6 weeks, before 1.1)
+
+Decided 2026-12-12. A board works like a Jira space: it has a key, and its issues are numbered per board (DEV-42).
+Board access stays the permission boundary; a project stays the folder for boards, Page Tracker, wiki and meetings.
+Each board is Kanban or Scrum. Setup stays simple: good defaults, no schemes or screens.
+
+- **W1:** board keys and issue numbers (old links keep working), issue types (Epic, Story, Task, Bug, Sub-task),
+  a global Create dialog (`C` shortcut), board and column settings (add, reorder, rename, delete columns; rename
+  boards and projects).
+- **W2:** epics and sub-tasks, links (blocks, relates to, duplicates), watchers, notifications for watchers, images
+  on issues.
+- **W3:** list and backlog views, filters kept in the URL, saved filters, bulk edit, CSV export.
+- **W4:** Scrum boards: sprints, story points, burndown and velocity.
+- **W5:** move an issue to another board; its old key keeps working.
 
 ## 1.1: before customer 4 (about 4-6 weeks)
 
@@ -36,7 +53,6 @@ These are deliberate choices for the first 2-3 customers. Each has a planned fix
 - An audit-log page for customer Admins.
 - Default board access by role or department for new members.
 - Deleting a workspace from `/platform`, with a 30-day grace period.
-- Periodic access re-checks in the realtime service.
 - Two-factor sign-in (TOTP) for Admins.
 
 ## 2.0: Slack-style collaboration (the "Jira + Slack" product)

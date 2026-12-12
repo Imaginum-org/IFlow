@@ -8,6 +8,7 @@ import type { Ticket } from "@prisma/client";
 import { TRACKER_MANAGED_MESSAGE, isTrackerManaged } from "@/lib/page-tracker/server";
 import { assertTicketAccess, BoardAccessError, usersWithBoardAccessWhere, viewerOf } from "@/lib/authz/boards";
 import { log, logId } from "@/lib/log";
+import { notifyTicketAssigned } from "@/lib/notify";
 
 type Result<T> = { success: true; data: T } | { success: false; error: string };
 
@@ -49,23 +50,22 @@ export async function setTicketAssignees(input: {
     });
     if (!ticket) return { success: false, error: "Ticket not found" };
 
-    // Every assignee must be an active user (QA-13).
+    // People given the ticket by this call (they get a notification once it's saved).
+    const current = new Set([ticket.assigneeId, ...ticket.extraAssignees.map((a) => a.userId)].filter(Boolean));
+    const added = uniqueIds.filter((id) => !current.has(id));
+
+    // Every assignee must be an active user (QA-13). Admins can be given work like anyone else.
     if (uniqueIds.length > 0) {
       const users = await prisma.user.findMany({
         where: { id: { in: uniqueIds }, isActive: true },
-        select: { id: true, displayName: true, role: true },
+        select: { id: true },
       });
       if (users.length !== uniqueIds.length)
         return { success: false, error: "One or more users are invalid" };
-      // The admin account is never assigned work
-      if (users.some((u) => u.role === "ADMIN"))
-        return { success: false, error: "Cannot assign to the admin account" };
 
       // NEW assignees must be able to open the board (QA-14): assigning work
       // would otherwise hand the ticket to someone outside the board. People
       // already assigned keep their place even if their board access ended.
-      const current = new Set([ticket.assigneeId, ...ticket.extraAssignees.map((a) => a.userId)].filter(Boolean));
-      const added = uniqueIds.filter((id) => !current.has(id));
       if (added.length > 0) {
         const allowed = await prisma.user.count({ where: { id: { in: added }, ...usersWithBoardAccessWhere(ticket.boardId) } });
         if (allowed !== added.length)
@@ -97,6 +97,12 @@ export async function setTicketAssignees(input: {
           toValue: uniqueIds.length > 1 ? `${uniqueIds.length} people` : undefined,
         });
         return t;
+      });
+
+      await notifyTicketAssigned({
+        ticket: { id: ticketId, title: ticket.title },
+        userIds: added,
+        actor: { id: session.user.id, name: session.user.displayName ?? session.user.username ?? "Someone" },
       });
 
       return { success: true, data: updated };
