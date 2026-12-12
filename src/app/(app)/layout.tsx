@@ -116,6 +116,10 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             activeProject={activeProject}
             teamMembersCount={users.length}
             boards={boards.map(({ id, name }) => ({ id, name }))}
+            createBoards={allBoards.flatMap((b) => {
+              const project = projects.find((p) => p.id === b.projectId);
+              return project ? [{ id: b.id, name: b.name, key: b.key, projectId: b.projectId, projectName: project.name }] : [];
+            })}
           />
           {!session.user.hasVerifiedEmail && <AccountBanner userId={session.user.id} />}
           <div

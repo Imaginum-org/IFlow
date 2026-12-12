@@ -26,6 +26,15 @@ export function ymdInZone(d: Date, timeZone: string): string {
 }
 
 /**
+ * Has the board been swept already on today's company day? The sweep moves tickets whose
+ * due day is before today, so once per day finds everything (BE-02, M1 `Board.lastSweptAt`).
+ */
+export function sweptToday(lastSweptAt: Date | null | undefined, now: Date, timeZone: string): boolean {
+  if (!lastSweptAt || Number.isNaN(lastSweptAt.getTime())) return false;
+  return ymdInZone(lastSweptAt, timeZone) === ymdInZone(now, timeZone);
+}
+
+/**
  * Overdue = the due date's calendar day, in the company's time zone, is
  * strictly before today's. A ticket due today is not overdue.
  */

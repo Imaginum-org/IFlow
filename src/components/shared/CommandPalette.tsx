@@ -2,7 +2,8 @@
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { BookOpen, CornerDownLeft, Folder, Kanban, Layers, Loader2, Search, SquareCheckBig, User } from "lucide-react";
+import { BookOpen, CornerDownLeft, Folder, Kanban, Layers, Loader2, Plus, Search, SquareCheckBig, User } from "lucide-react";
+import { CREATE_ISSUE_EVENT } from "@/components/board/CreateIssueDialog";
 import type { Project } from "@prisma/client";
 import { setProjectCookie } from "@/app/(app)/actions";
 import { searchEverything } from "@/server/actions/search.actions";
@@ -12,7 +13,7 @@ import { useViewer } from "./ViewerContext";
 import { Kbd, useModalOverlay } from "@/components/ui";
 import { cn } from "@/lib/utils";
 
-type Group = "Go to" | "Boards" | "Projects" | "Issues" | "People" | "Wiki" | "Page Tracker";
+type Group = "Actions" | "Go to" | "Boards" | "Projects" | "Issues" | "People" | "Wiki" | "Page Tracker";
 
 interface Command {
   id: string;
@@ -77,6 +78,20 @@ function PaletteDialog({
       onClose();
       router.push(href);
     };
+    const actions: Command[] = [
+      {
+        id: "action:create-issue",
+        group: "Actions",
+        label: "Create issue",
+        hint: "C",
+        icon: Plus,
+        run: () => {
+          onClose();
+          // After the palette has closed, so the dialog's focus trap starts clean.
+          setTimeout(() => window.dispatchEvent(new CustomEvent(CREATE_ISSUE_EVENT, { detail: {} })), 0);
+        },
+      },
+    ];
     const nav: Command[] = [
       ...NAV_GROUPS.flatMap((g) => g.items)
         .filter((i) => canSeeNavItem(i, { isAdmin, isPlatformAdmin }))
@@ -103,7 +118,7 @@ function PaletteDialog({
           router.refresh();
         },
       }));
-    return [...nav, ...brd, ...prj];
+    return [...actions, ...nav, ...brd, ...prj];
   }, [boards, projects, activeProjectId, isAdmin, isPlatformAdmin, router, onClose]);
 
   const trimmed = query.trim();
@@ -149,7 +164,7 @@ function PaletteDialog({
     };
     return [
       ...local,
-      ...remote.tickets.map((t) => ({ id: `ticket:${t.id}`, group: "Issues" as const, label: t.title, hint: t.boardName, icon: SquareCheckBig, run: go(t.href) })),
+      ...remote.tickets.map((t) => ({ id: `ticket:${t.id}`, group: "Issues" as const, label: t.title, hint: `${t.key} in ${t.boardName}`, icon: SquareCheckBig, run: go(t.href) })),
       ...remote.people.map((p) => ({ id: `person:${p.id}`, group: "People" as const, label: p.displayName, hint: p.username ? `@${p.username}` : undefined, icon: User, run: go(p.href) })),
       ...remote.wiki.map((w) => ({ id: `wiki:${w.id}`, group: "Wiki" as const, label: w.title, icon: BookOpen, run: go(w.href) })),
       ...remote.tracker.map((p) => ({ id: `tracker:${p.id}`, group: "Page Tracker" as const, label: p.name, icon: Layers, run: go(p.href) })),

@@ -244,6 +244,15 @@ model Board {
   description    String?
   projectId      String
   createdAt      DateTime     @default(now())
+  /// Short code for this board's issues: DEV → DEV-1, DEV-2… Unique in the company. Left
+  /// empty on insert, the database picks one from the name (trigger board_key, M1 migration).
+  key            String       @default("")
+  /// Keys this board had before, so old links such as OLD-12 still open the issue.
+  previousKeys   String[]     @default([])
+  /// The last issue number handed out on this board. Only the database changes it.
+  ticketCounter  Int          @default(0)
+  /// When the overdue sweep last ran; it runs at most once per company day.
+  lastSweptAt    DateTime?
   organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   project        Project      @relation(fields: [projectId], references: [id], onDelete: Cascade)
   columns        Column[]
@@ -251,6 +260,7 @@ model Board {
   members        User[]       @relation("BoardAccess")
 
   @@unique([organizationId, slug])
+  @@unique([organizationId, key])
   @@index([projectId])
 }
 
@@ -280,11 +290,24 @@ model Column {
   @@index([organizationId, category])
 }
 
+/// Jira-style issue types. A Sub-task needs a parent (W2); the others stand alone.
+enum TicketType {
+  EPIC
+  STORY
+  TASK
+  BUG
+  SUBTASK
+}
+
 model Ticket {
   id             String        @id @default(cuid())
   organizationId String        @default(dbgenerated("current_setting('app.org_id'::text)"))
   boardId        String
   columnId       String
+  /// Per-board number (DEV-42 → 42). The database assigns it on insert (trigger
+  /// ticket_number, M1 migration); the key shown to people is board.key + "-" + number.
+  number         Int           @default(0)
+  type           TicketType    @default(TASK)
   title          String
   description    String?
   priority       Priority      @default(MEDIUM)
@@ -309,6 +332,7 @@ model Ticket {
   notifications  Notification[]
   workItem       WorkItem?
 
+  @@unique([boardId, number])
   @@index([boardId, columnId])
   @@index([assigneeId])
   @@index([organizationId, updatedAt])
@@ -533,6 +557,14 @@ enum ActivityAction {
   DUE_DATE_CHANGED
   LABEL_ADDED
   LABEL_REMOVED
+  // Added together in M1 for the whole work-flow phase (W1-W5).
+  TYPE_CHANGED
+  PARENT_CHANGED
+  LINK_ADDED
+  LINK_REMOVED
+  SPRINT_CHANGED
+  ESTIMATE_CHANGED
+  BOARD_CHANGED
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

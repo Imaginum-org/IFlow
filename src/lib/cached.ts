@@ -65,7 +65,7 @@ export const getHeavyCachedProjects = cachedForOrg("projects", 120, (orgId) =>
 
 export const getHeavyCachedBoards = cachedForOrg("boards", 60, (orgId) =>
   prismaFor(orgId).board.findMany({
-    select: { id: true, name: true, slug: true, projectId: true },
+    select: { id: true, name: true, slug: true, key: true, projectId: true },
     orderBy: { createdAt: "asc" },
   }),
 );

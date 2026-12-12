@@ -16,8 +16,7 @@ These are deliberate choices for the first 2-3 customers. Each has a planned fix
 | Without the realtime service, two people editing one notebook means the last save wins | Only when `NEXT_PUBLIC_REALTIME_URL` is empty | Deploy the service |
 | No error tracking | Problems are found through logs and user reports | 1.1 Sentry |
 | Deleting a workspace is SQL-only | Staff run one SQL statement | 1.2 Delete in `/platform`, after a waiting period |
-| No issue keys (DEV-42), issue types, epics or sub-tasks; Kanban only, no backlog, list or sprints | Teams coming from Jira miss them | Next: work tracking like Jira |
-| Columns can't be added, reordered or deleted from the app; boards and projects can't be renamed | Staff or SQL needed for changes | Next: work tracking like Jira (W1) |
+| No epics or sub-tasks yet; Kanban only, no backlog, list or sprints | Teams coming from Jira miss them | Next: work tracking like Jira (W2-W4) |
 | Kanban tickets have no image attachments (Page Tracker has them) | Screenshots go in comments as links | Next: work tracking like Jira (W2) |
 
 ## Next: work tracking like Jira (about 5-6 weeks, before 1.1)
@@ -26,9 +25,10 @@ Decided 2026-12-12. A board works like a Jira space: it has a key, and its issue
 Board access stays the permission boundary; a project stays the folder for boards, Page Tracker, wiki and meetings.
 Each board is Kanban or Scrum. Setup stays simple: good defaults, no schemes or screens.
 
-- **W1:** board keys and issue numbers (old links keep working), issue types (Epic, Story, Task, Bug, Sub-task),
+- **W1 (built on branch `work-flow`, 2026-12-12; its migration M1 waits for approval before production):** board
+  keys and issue numbers (old links keep working), issue types (Epic, Story, Task, Bug; Sub-task arrives with W2),
   a global Create dialog (`C` shortcut), board and column settings (add, reorder, rename, delete columns; rename
-  boards and projects).
+  boards and projects), and the overdue tidy-up runs at most once a day per board.
 - **W2:** epics and sub-tasks, links (blocks, relates to, duplicates), watchers, notifications for watchers, images
   on issues.
 - **W3:** list and backlog views, filters kept in the URL, saved filters, bulk edit, CSV export.

@@ -1,6 +1,8 @@
 "use client";
 
-import { PriorityIcon, PRIORITY_LABEL, StageIcon, stageOf } from "@/components/shared/StatusGlyphs";
+import { PriorityIcon, PRIORITY_LABEL, StageIcon, stageOf, TYPE_LABEL, TypeIcon } from "@/components/shared/StatusGlyphs";
+import { issueKey as formatIssueKey } from "@/lib/board/keys";
+import { STANDALONE_TICKET_TYPES, type StandaloneTicketType } from "@/lib/board/issue-types";
 import { useState, useCallback, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import type { Ticket, User, Label, Column, Comment, ActivityLog } from "@prisma/client";
@@ -12,6 +14,7 @@ import {
   addLabel,
   removeLabel,
   moveTicket,
+  setTicketType,
 } from "@/server/actions/ticket.actions";
 import { setTicketAssignees } from "@/server/actions/assignee.actions";
 import { createLabel } from "@/server/actions/label.actions";
@@ -57,7 +60,7 @@ export type TicketFull = Ticket & {
   /** Cursors for the next older page (GET /api/tickets/[id]?commentsBefore= / ?activityBefore=); null at the start. */
   commentsNextCursor?: string | null;
   activityNextCursor?: string | null;
-  board?: { id: string; name: string };
+  board?: { id: string; name: string; key?: string };
   /** Where links to this ticket go for the viewer (its board, or My Tasks without board access). */
   href?: string;
 };
@@ -89,6 +92,10 @@ interface TicketPanelProps {
   onCommentCountChange?: (ticketId: string, delta: number) => void;
 }
 
+function typeName(v: string | null): string {
+  return v && v in TYPE_LABEL ? TYPE_LABEL[v as Ticket["type"]] : "?";
+}
+
 function activityToSentence(log: ActivityLog & { user: Pick<User, "id" | "displayName"> }): string {
   const name = log.user.displayName;
   switch (log.action) {
@@ -104,6 +111,7 @@ function activityToSentence(log: ActivityLog & { user: Pick<User, "id" | "displa
     case "DUE_DATE_CHANGED": return `${name} changed the due date`;
     case "LABEL_ADDED": return `${name} added label ${log.toValue ?? "?"}`;
     case "LABEL_REMOVED": return `${name} removed label ${log.fromValue ?? "?"}`;
+    case "TYPE_CHANGED": return `${name} changed the type: ${typeName(log.fromValue)} → ${typeName(log.toValue)}`;
     default: return `${name} updated this issue`;
   }
 }
@@ -196,7 +204,8 @@ export function TicketPanel({ ticket: initialTicket, allUsers, allLabels, allCol
   };
 
   const canDelete = currentUserRole === "ADMIN" || ticket.createdById === currentUserId;
-  const issueKey = ticket.id.slice(-6).toUpperCase();
+  // DEV-42. Falls back to the id's tail only if an old cached response has no board key.
+  const issueKey = ticket.board?.key ? formatIssueKey(ticket.board.key, ticket.number) : ticket.id.slice(-6).toUpperCase();
   const memberUsers = useMemo(() => allUsers.filter((u) => u.isActive), [allUsers]);
 
   // Combined assignees (primary first, deduped)
@@ -264,6 +273,19 @@ export function TicketPanel({ ticket: initialTicket, allUsers, allLabels, allCol
     }));
     const result = await setTicketAssignees({ ticketId: ticket.id, assigneeIds: nextIds });
     if (!result.success) setError("Couldn't update assignees — retry?");
+  };
+
+  const handleTypeChange = async (type: StandaloneTicketType) => {
+    const before = ticket.type;
+    setTicket((t) => ({ ...t, type }));
+    setIsSaving(true);
+    setError(null);
+    const result = await setTicketType({ ticketId: ticket.id, type });
+    setIsSaving(false);
+    if (!result.success) {
+      setTicket((t) => ({ ...t, type: before }));
+      setError(result.error);
+    }
   };
 
   const handlePriorityChange = async (priority: Ticket["priority"]) => {
@@ -356,7 +378,9 @@ export function TicketPanel({ ticket: initialTicket, allUsers, allLabels, allCol
   };
 
   const handleCopyLink = async () => {
-    const url = `${window.location.origin}${ticket.href ?? `/board/${ticket.boardId}?ticket=${ticket.id}`}`;
+    // The permanent link (/browse/DEV-42) works for anyone who can see the issue, wherever it is.
+    const path = ticket.board?.key ? `/browse/${issueKey}` : (ticket.href ?? `/board/${ticket.boardId}?ticket=${ticket.id}`);
+    const url = `${window.location.origin}${path}`;
     try {
       await navigator.clipboard.writeText(url);
       toast.success("Link copied");
@@ -400,7 +424,10 @@ export function TicketPanel({ ticket: initialTicket, allUsers, allLabels, allCol
           <nav className="flex items-center gap-1.5 text-sm text-muted-foreground min-w-0" aria-label="Breadcrumb">
             <span className="truncate">{ticket.board?.name ?? "Board"}</span>
             <ChevronRight size={13} className="opacity-60 shrink-0" />
-            <span className="font-mono text-foreground">{issueKey}</span>
+            <span className="flex items-center gap-1.5 font-medium text-foreground tabular-nums">
+              <TypeIcon type={ticket.type} size={13} />
+              {issueKey}
+            </span>
             {isSaving && (
               <span className="ml-2 inline-flex items-center gap-1.5 text-xs">
                 <Loader2 size={12} className="animate-spin" /> Saving
@@ -640,6 +667,34 @@ export function TicketPanel({ ticket: initialTicket, allUsers, allLabels, allCol
                   </select>
                   <ChevronDown size={13} className="absolute right-2 pointer-events-none text-muted-foreground" />
                 </span>
+                )}
+              </PropRow>
+
+              <PropRow label="Type">
+                {ticket.type === "SUBTASK" ? (
+                  <span className="flex items-center gap-2 h-8 px-2 text-sm text-foreground">
+                    <TypeIcon type="SUBTASK" size={13} />
+                    {TYPE_LABEL.SUBTASK}
+                  </span>
+                ) : (
+                  <span className="relative flex items-center">
+                    <span className="absolute left-2 pointer-events-none">
+                      <TypeIcon type={ticket.type} size={13} />
+                    </span>
+                    <select
+                      value={ticket.type}
+                      onChange={(e) => handleTypeChange(e.target.value as StandaloneTicketType)}
+                      className="w-full appearance-none h-8 pl-7 pr-7 rounded-md text-sm text-foreground bg-transparent hover:bg-surface-hover border border-transparent hover:border-surface-border outline-none cursor-pointer transition-colors focus-visible:border-primary/60"
+                      aria-label="Issue type"
+                    >
+                      {STANDALONE_TICKET_TYPES.map((t) => (
+                        <option key={t} value={t} style={{ background: "hsl(var(--surface-elevated))" }}>
+                          {TYPE_LABEL[t]}
+                        </option>
+                      ))}
+                    </select>
+                    <ChevronDown size={13} className="absolute right-2 pointer-events-none text-muted-foreground" />
+                  </span>
                 )}
               </PropRow>
 

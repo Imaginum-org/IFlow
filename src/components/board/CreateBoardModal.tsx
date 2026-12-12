@@ -5,6 +5,7 @@ import { Users } from "lucide-react";
 import { createBoard } from "@/server/actions/board.actions";
 import { useRouter } from "next/navigation";
 import { Button, Dialog, Field, Input, Select, Textarea } from "@/components/ui";
+import { BOARD_KEY_RULES, isValidBoardKey, normalizeBoardKey, suggestBoardKey } from "@/lib/board/keys";
 
 interface CreateBoardModalProps {
   projectId: string;
@@ -16,7 +17,13 @@ export function CreateBoardModal({ projectId, users, onClose }: CreateBoardModal
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [selectedUsers, setSelectedUsers] = useState<Set<string>>(new Set());
+  const [name, setName] = useState("");
+  // Empty until someone types a key: the field then shows the suggestion from the name.
+  const [key, setKey] = useState("");
   const router = useRouter();
+  const suggested = suggestBoardKey(name);
+  const chosenKey = key ? normalizeBoardKey(key) : "";
+  const keyOk = !chosenKey || isValidBoardKey(chosenKey);
 
   const toggleUser = (id: string) => {
     const next = new Set(selectedUsers);
@@ -27,13 +34,16 @@ export function CreateBoardModal({ projectId, users, onClose }: CreateBoardModal
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (!keyOk) return setError(`The key must be ${BOARD_KEY_RULES}`);
     setIsSubmitting(true);
     setError(null);
     const formData = new FormData(e.currentTarget);
 
     const result = await createBoard({
       projectId,
-      name: formData.get("name") as string,
+      name,
+      // Empty: the server picks one from the name (the same suggestion, made unique).
+      key: chosenKey,
       department: formData.get("department") as "DEV" | "DESIGN" | "MARKETING" | "GENERAL",
       description: formData.get("description") as string,
       memberIds: Array.from(selectedUsers),
@@ -51,7 +61,7 @@ export function CreateBoardModal({ projectId, users, onClose }: CreateBoardModal
   return (
     <Dialog
       title="Create board"
-      description="Boards hold the columns and tickets for one team or workstream."
+      description="A board holds the columns and issues of one team or workstream, numbered with its own key."
       onClose={onClose}
       footer={
         <>
@@ -67,9 +77,26 @@ export function CreateBoardModal({ projectId, users, onClose }: CreateBoardModal
       <form id="create-board-form" onSubmit={handleSubmit} className="space-y-4">
         {error && <div className="text-sm text-red-500 px-3 py-2.5 bg-red-500/10 border border-red-500/20 rounded-xl">{error}</div>}
 
-        <Field label="Name">
-          <Input name="name" required autoFocus placeholder="e.g. Frontend Team" />
-        </Field>
+        <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_8rem]">
+          <Field label="Name">
+            <Input name="name" required autoFocus maxLength={50} value={name} onChange={(e) => setName(e.target.value)} placeholder="For example Frontend team" />
+          </Field>
+          <Field label="Key" error={keyOk ? undefined : BOARD_KEY_RULES}>
+            <Input
+              name="key"
+              value={key}
+              maxLength={12}
+              onChange={(e) => setKey(e.target.value.toUpperCase())}
+              placeholder={suggested}
+              spellCheck={false}
+              autoCapitalize="characters"
+              className="uppercase tracking-wide"
+            />
+          </Field>
+        </div>
+        <p className="-mt-2 text-xs text-muted-foreground">
+          Issues will be numbered {chosenKey && keyOk ? chosenKey : suggested}-1, {chosenKey && keyOk ? chosenKey : suggested}-2 and so on. You can change the key later in Board settings.
+        </p>
 
         <Field label="Department">
           <Select name="department" required defaultValue="DEV">

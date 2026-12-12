@@ -7,8 +7,8 @@ import { auth } from "@/lib/auth";
 import { Role } from "@prisma/client";
 import type { Project } from "@prisma/client";
 import { revalidateProjectsCache, revalidateBoardsCache } from "@/lib/cached";
-import { SIMPLE_COLUMNS } from "@/lib/columns";
-import { isId } from "@/lib/validators";
+import { DEFAULT_COLUMNS } from "@/lib/columns";
+import { isId, updateProjectSchema } from "@/lib/validators";
 import { log, logId } from "@/lib/log";
 
 type Result<T> = { success: true; data: T } | { success: false; error: string };
@@ -40,6 +40,10 @@ export async function createProject(data: { name: string; description?: string }
     // admins narrow it afterwards in People → Manage access.
     const everyone = await prisma.user.findMany({ where: { isActive: true }, select: { id: true } });
 
+    // One board to start, named after the project, with the standard columns (the same
+    // ones a new workspace and a new board get). Its key comes from the name: "Website
+    // relaunch" → WR-1, WR-2… (database trigger board_key, M1 migration). More boards
+    // are added from the sidebar.
     const project = await prisma.project.create({
       data: {
         name,
@@ -48,17 +52,10 @@ export async function createProject(data: { name: string; description?: string }
         boards: {
           create: [
             {
-              name: "Dev Board",
-              slug: `${slug}-dev`,
-              department: "DEV",
-              columns: { create: SIMPLE_COLUMNS.map((c) => ({ ...c })) },
-              members: { connect: everyone },
-            },
-            {
-              name: "Design Board",
-              slug: `${slug}-design`,
-              department: "DESIGN",
-              columns: { create: SIMPLE_COLUMNS.map((c) => ({ ...c })) },
+              name: `${name.slice(0, 44)} board`,
+              slug: `${slug}-board`,
+              department: "GENERAL",
+              columns: { create: DEFAULT_COLUMNS.map((c) => ({ ...c })) },
               members: { connect: everyone },
             },
           ],
@@ -102,5 +99,30 @@ export async function updateGithubRepo(projectId: string, githubRepo: string | n
   } catch (error: any) {
     log.error("project.github_repo_update_failed", { error, projectId: logId(projectId) });
     return { success: false, error: "Failed to update repository" };
+  }
+}
+
+/** Rename a project or change its description (Admins). Boards and their keys stay as they are. */
+export async function updateProject(input: { projectId: string; name: string; description?: string }): Promise<Result<Project>> {
+  try {
+    const session = await auth();
+    if (!session?.user?.id) return { success: false, error: "Unauthorized" };
+    if (session.user.role !== Role.ADMIN) return { success: false, error: "Admin only" };
+    const parsed = updateProjectSchema.safeParse(input);
+    if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
+    const { projectId, name, description } = parsed.data;
+
+    const found = await prisma.project.findFirst({ where: { id: projectId }, select: { id: true } });
+    if (!found) return { success: false, error: "Project not found" };
+    const project = await prisma.project.update({
+      where: { id: projectId },
+      data: { name, ...(description !== undefined ? { description: description || null } : {}) },
+    });
+    revalidatePath("/", "layout");
+    await revalidateProjectsCache();
+    return { success: true, data: project };
+  } catch (error) {
+    log.error("project.update_failed", { error, projectId: logId(input?.projectId) });
+    return { success: false, error: "Failed to update project" };
   }
 }

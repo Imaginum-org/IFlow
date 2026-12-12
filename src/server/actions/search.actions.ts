@@ -7,12 +7,14 @@ import { getActiveProject } from "@/lib/project";
 import { accessibleBoardIds, ticketAccessWhere, ticketHref, viewerOf } from "@/lib/authz/boards";
 import { EMPTY_SEARCH, normalizeSearchQuery, SEARCH_PER_TYPE, type SearchResults } from "@/lib/search";
 import { log } from "@/lib/log";
+import { issueKey, parseIssueKey } from "@/lib/board/keys";
 
 type Result<T> = { success: true; data: T } | { success: false; error: string };
 
 /**
  * ⌘K search (BE-32) over the caller's company only (company-scoped client):
- *  - tickets: title, only tickets the caller may see (board access or assigned)
+ *  - tickets: an exact key first (DEV-12, or a key the board had before), then title;
+ *    only tickets the caller may see (board access or assigned)
  *  - people: active members by display name or username
  *  - wiki: notebook titles
  *  - tracker: Page Tracker pages (not archived) in the active project
@@ -32,11 +34,27 @@ export async function searchEverything(input: { q: string }): Promise<Result<Sea
 
     const match = { contains: q, mode: "insensitive" as const };
     const project = await getActiveProject().catch(() => null);
+    const visible = ticketAccessWhere(viewerOf(session.user));
+    const ticketSelect = { id: true, number: true, title: true, boardId: true, board: { select: { name: true, key: true } } } as const;
+    const parsedKey = parseIssueKey(q);
 
-    const [tickets, people, wiki, tracker, boardIds] = await Promise.all([
+    const [byKey, byTitle, people, wiki, tracker, boardIds] = await Promise.all([
+      parsedKey
+        ? prisma.ticket.findMany({
+            where: {
+              AND: [
+                visible,
+                { number: parsedKey.number },
+                { board: { OR: [{ key: parsedKey.boardKey }, { previousKeys: { has: parsedKey.boardKey } }] } },
+              ],
+            },
+            select: ticketSelect,
+            take: 2,
+          })
+        : Promise.resolve([]),
       prisma.ticket.findMany({
-        where: { AND: [ticketAccessWhere(viewerOf(session.user)), { title: match }] },
-        select: { id: true, title: true, boardId: true, board: { select: { name: true } } },
+        where: { AND: [visible, { title: match }] },
+        select: ticketSelect,
         orderBy: { updatedAt: "desc" },
         take: SEARCH_PER_TYPE,
       }),
@@ -63,11 +81,15 @@ export async function searchEverything(input: { q: string }): Promise<Result<Sea
       accessibleBoardIds(session.user.id, session.user.role),
     ]);
 
+    const seen = new Set<string>();
+    const tickets = [...byKey, ...byTitle].filter((t) => !seen.has(t.id) && seen.add(t.id)).slice(0, SEARCH_PER_TYPE);
+
     return {
       success: true,
       data: {
         tickets: tickets.map((t) => ({
           id: t.id,
+          key: issueKey(t.board.key, t.number),
           title: t.title,
           boardId: t.boardId,
           boardName: t.board.name,

@@ -9,6 +9,7 @@ import { log } from "@/lib/log";
 import {
   BoardAccessError,
   boardAccessWhere,
+  boardManageDecision,
   bypassesBoardAcl,
   ticketAccessWhere,
   ticketHrefIfAllowed,
@@ -75,6 +76,27 @@ export async function assertBoardAccess(viewer: BoardViewer, boardId: string): P
   if (!(await canAccessBoard(viewer, boardId))) {
     log.warn("authz.board.denied", { userId: viewer.id, boardId: typeof boardId === "string" ? boardId.slice(0, 40) : null });
     throw new BoardAccessError("Board not found");
+  }
+}
+
+/** May `viewer` change this board's name, key and columns (boardManageDecision)? */
+export async function canManageBoard(viewer: BoardViewer, boardId: string): Promise<boolean> {
+  if (viewer.role !== "ADMIN" && viewer.role !== "MANAGER") return false;
+  return boardManageDecision(viewer, await canAccessBoard(viewer, boardId));
+}
+
+/**
+ * Throws BoardAccessError unless `viewer` may change the board's setup. Someone who can't
+ * open the board hears "Board not found", so a refusal never confirms the board exists.
+ */
+export async function assertCanManageBoard(viewer: BoardViewer, boardId: string): Promise<void> {
+  if (!(await canAccessBoard(viewer, boardId))) {
+    log.warn("authz.board.denied", { userId: viewer.id, boardId: typeof boardId === "string" ? boardId.slice(0, 40) : null });
+    throw new BoardAccessError("Board not found");
+  }
+  if (!boardManageDecision(viewer, true)) {
+    log.warn("authz.board.manage_denied", { userId: viewer.id, boardId: boardId.slice(0, 40) });
+    throw new BoardAccessError("Only admins and managers can change this board");
   }
 }
 

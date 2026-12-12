@@ -10,7 +10,11 @@ import {
   assignTicketSchema,
   labelTicketSchema,
   deleteTicketSchema,
+  setTicketTypeSchema,
+  type STANDALONE_TICKET_TYPES,
 } from "@/lib/validators";
+import { defaultCreateColumn } from "@/lib/columns";
+import { issueKey } from "@/lib/board/keys";
 import type { Ticket } from "@prisma/client";
 import { Role } from "@prisma/client";
 import {
@@ -39,47 +43,83 @@ async function getSession() {
   return session;
 }
 
+/**
+ * Creates an issue. The quick-add on a column sends only board, column and title; the
+ * Create dialog can also send type, description, priority, assignees, labels and due date.
+ * Without a column the issue goes to the board's default one (defaultCreateColumn).
+ * The database gives it the board's next number (DEV-42), see the M1 migration.
+ */
 export async function createTicket(input: {
   boardId: string;
-  columnId: string;
+  columnId?: string;
   title: string;
-}): Promise<Result<Ticket>> {
+  type?: (typeof STANDALONE_TICKET_TYPES)[number];
+  description?: string;
+  priority?: "LOW" | "MEDIUM" | "HIGH" | "URGENT";
+  assigneeIds?: string[];
+  labelIds?: string[];
+  dueDate?: string | null;
+}): Promise<Result<Ticket & { key: string }>> {
   try {
     const session = await getSession();
     const parsed = createTicketSchema.safeParse(input);
     if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
 
-    const { boardId, columnId, title } = parsed.data;
+    const { boardId, title, type, priority, dueDate } = parsed.data;
+    const description = parsed.data.description?.trim() || null;
+    const assigneeIds = Array.from(new Set(parsed.data.assigneeIds ?? []));
+    const labelIds = Array.from(new Set(parsed.data.labelIds ?? []));
     await assertBoardAccess(viewerOf(session.user), boardId);
 
-    // Get the board's department and max order in column
-    const [board, targetColumn, maxOrderResult] = await Promise.all([
-      prisma.board.findUnique({ where: { id: boardId }, select: { department: true } }),
-      prisma.column.findUnique({ where: { id: columnId }, select: { boardId: true, category: true } }),
-      prisma.ticket.aggregate({ where: { columnId }, _max: { order: true } }),
+    const [board, columns] = await Promise.all([
+      prisma.board.findUnique({ where: { id: boardId }, select: { department: true, key: true } }),
+      prisma.column.findMany({ where: { boardId }, select: { id: true, order: true, category: true } }),
     ]);
-
     if (!board) return { success: false, error: "Board not found" };
-    if (!targetColumn || targetColumn.boardId !== boardId) {
-      return { success: false, error: "Column does not belong to this board" };
+    const targetColumn = parsed.data.columnId ? columns.find((c) => c.id === parsed.data.columnId) : defaultCreateColumn(columns);
+    if (!targetColumn) {
+      return { success: false, error: parsed.data.columnId ? "Column does not belong to this board" : "This board has no columns yet" };
     }
 
-    const order = (maxOrderResult._max.order ?? -1) + 1;
+    if (assigneeIds.length > 0) {
+      // Only active people who can open the board can be given the issue (QA-13, QA-14).
+      const [active, allowed] = await Promise.all([
+        prisma.user.count({ where: { id: { in: assigneeIds }, isActive: true } }),
+        prisma.user.count({ where: { id: { in: assigneeIds }, isActive: true, ...usersWithBoardAccessWhere(boardId) } }),
+      ]);
+      if (active !== assigneeIds.length) return { success: false, error: "One or more people aren't active members" };
+      if (allowed !== assigneeIds.length) return { success: false, error: ASSIGNEE_NO_BOARD_ACCESS_MESSAGE };
+    }
+    if (labelIds.length > 0) {
+      const found = await prisma.label.count({ where: { id: { in: labelIds } } });
+      if (found !== labelIds.length) return { success: false, error: "One or more labels no longer exist" };
+    }
+
+    const maxOrder = await prisma.ticket.aggregate({ where: { columnId: targetColumn.id }, _max: { order: true } });
+    const order = (maxOrder._max.order ?? -1) + 1;
 
     const ticket = await prisma.$transaction(async (tx) => {
       const t = await tx.ticket.create({
         data: {
           boardId,
-          columnId,
+          columnId: targetColumn.id,
           title,
-          priority: "MEDIUM",
+          type: type ?? "TASK",
+          description,
+          priority: priority ?? "MEDIUM",
           department: board.department,
           order,
           createdById: session.user.id,
+          assigneeId: assigneeIds[0] ?? null,
+          ...(dueDate ? { dueDate: new Date(dueDate) } : {}),
+          ...(labelIds.length > 0 ? { labels: { connect: labelIds.map((id) => ({ id })) } } : {}),
           // Added straight into a Done column: it counts as completed now, as a move into Done would.
           ...(targetColumn.category === "DONE" && { completedAt: new Date() }),
         },
       });
+      if (assigneeIds.length > 0) {
+        await tx.ticketAssignee.createMany({ data: assigneeIds.map((userId) => ({ ticketId: t.id, userId })) });
+      }
 
       await tx.activityLog.create({
         data: {
@@ -92,11 +132,47 @@ export async function createTicket(input: {
       return t;
     });
 
-    return { success: true, data: ticket };
+    if (assigneeIds.length > 0) {
+      await notifyTicketAssigned({
+        ticket: { id: ticket.id, title: ticket.title },
+        userIds: assigneeIds,
+        actor: { id: session.user.id, name: session.user.displayName ?? session.user.username ?? "Someone" },
+      });
+    }
+
+    return { success: true, data: { ...ticket, key: issueKey(board.key, ticket.number) } };
   } catch (error) {
     if (error instanceof BoardAccessError) return { success: false, error: error.message };
     log.error("ticket.create_failed", { error, boardId: logId(input?.boardId), columnId: logId(input?.columnId) });
-    return { success: false, error: "Failed to create ticket" };
+    return { success: false, error: "Failed to create issue" };
+  }
+}
+
+/** Changes an issue's type (Task, Bug, Story, Epic). Sub-tasks come with parents in W2. */
+export async function setTicketType(input: { ticketId: string; type: (typeof STANDALONE_TICKET_TYPES)[number] }): Promise<Result<Ticket>> {
+  try {
+    const session = await getSession();
+    const parsed = setTicketTypeSchema.safeParse(input);
+    if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
+    const { ticketId, type } = parsed.data;
+    await assertTicketAccess(viewerOf(session.user), ticketId);
+    if (await isTrackerManaged(ticketId)) return { success: false, error: TRACKER_MANAGED_MESSAGE };
+
+    const current = await prisma.ticket.findUnique({ where: { id: ticketId }, select: { type: true } });
+    if (!current) return { success: false, error: "Issue not found" };
+    if (current.type === "SUBTASK") return { success: false, error: "A sub-task's type changes with its parent" };
+    const ticket = await prisma.$transaction(async (tx) => {
+      const updated = await tx.ticket.update({ where: { id: ticketId }, data: { type } });
+      if (current.type !== type) {
+        await logActivity(tx, { ticketId, userId: session.user.id, action: "TYPE_CHANGED", fromValue: current.type, toValue: type });
+      }
+      return updated;
+    });
+    return { success: true, data: ticket };
+  } catch (error) {
+    if (error instanceof BoardAccessError) return { success: false, error: error.message };
+    log.error("ticket.type_failed", { error, ticketId: logId(input?.ticketId) });
+    return { success: false, error: "Couldn't change the issue type" };
   }
 }
 

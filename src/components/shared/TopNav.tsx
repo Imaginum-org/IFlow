@@ -1,6 +1,6 @@
 "use client";
 
-import { KeyRound, LogOut, User as UserIcon, Search } from "lucide-react";
+import { KeyRound, LogOut, Plus, User as UserIcon, Search } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { useState, useEffect, useMemo } from "react";
 import { signOut } from "next-auth/react";
@@ -9,6 +9,7 @@ import { ThemeToggle } from "./ThemeToggle";
 import { NotificationBell } from "./NotificationBell";
 import { DeploymentIndicator } from "./DeploymentIndicator";
 import { CommandPalette } from "./CommandPalette";
+import { CREATE_ISSUE_EVENT, CreateIssueHost, type CreateBoardChoice } from "@/components/board/CreateIssueDialog";
 import { NAV_GROUPS } from "./nav-config";
 import { useViewer } from "./ViewerContext";
 import { setOffline } from "@/server/actions/ping";
@@ -25,6 +26,8 @@ interface TopNavProps {
   activeProject: Project;
   teamMembersCount?: number;
   boards?: { id: string; name: string }[];
+  /** Every board the viewer can open, in all projects: where the Create dialog can put an issue. */
+  createBoards?: CreateBoardChoice[];
 }
 
 const TRACKER_SUBTITLES: Record<string, string> = {
@@ -38,7 +41,7 @@ const ROLE_LABEL = { ADMIN: "Admin", MANAGER: "Manager", MEMBER: "Member" } as c
 /** Dispatch on window to open the ⌘K palette from anywhere in the app (e.g. Overview's search). */
 export const OPEN_PALETTE_EVENT = "iflow:open-palette";
 
-export function TopNav({ displayName, avatarColor, isAdmin, role, projects, activeProject, teamMembersCount = 0, boards = [] }: TopNavProps) {
+export function TopNav({ displayName, avatarColor, isAdmin, role, projects, activeProject, teamMembersCount = 0, boards = [], createBoards = [] }: TopNavProps) {
   const pathname = usePathname() ?? "";
   const { isPlatformAdmin } = useViewer();
   const [logoutModalOpen, setLogoutModalOpen] = useState(false);
@@ -104,6 +107,23 @@ export function TopNav({ displayName, avatarColor, isAdmin, role, projects, acti
         </div>
 
         <div className="flex items-center gap-1">
+          <Button
+            variant="primary"
+            size="sm"
+            onClick={() => window.dispatchEvent(new CustomEvent(CREATE_ISSUE_EVENT, { detail: {} }))}
+            className="mr-1.5 hidden sm:inline-flex"
+            title="Create issue (C)"
+          >
+            <Plus size={14} strokeWidth={2.25} />
+            Create
+          </Button>
+          <button
+            onClick={() => window.dispatchEvent(new CustomEvent(CREATE_ISSUE_EVENT, { detail: {} }))}
+            className="sm:hidden h-8 w-8 flex items-center justify-center rounded-lg bg-primary text-primary-foreground"
+            aria-label="Create issue"
+          >
+            <Plus size={16} />
+          </button>
           {/* Command palette trigger */}
           <button
             onClick={() => setPaletteOpen(true)}
@@ -185,6 +205,7 @@ export function TopNav({ displayName, avatarColor, isAdmin, role, projects, acti
         projects={projects}
         activeProjectId={activeProject.id}
       />
+      <CreateIssueHost boards={createBoards} activeProjectId={activeProject.id} />
 
       {logoutModalOpen && (
         <Dialog

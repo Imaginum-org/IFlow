@@ -6,7 +6,7 @@ import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ChevronDown, Search, X } from "lucide-react";
 import { Button, EmptyState, ErrorState, Input, Segmented, Select, Sheet } from "@/components/ui";
-import { PriorityIcon, PRIORITY_LABEL, StageIcon, stageOf, type Stage } from "@/components/shared/StatusGlyphs";
+import { PriorityIcon, PRIORITY_LABEL, StageIcon, stageOf, TypeIcon, type Stage } from "@/components/shared/StatusGlyphs";
 import { PanelSkeleton } from "@/components/shared/Skeletons";
 import { useViewer } from "@/components/shared/ViewerContext";
 import type { TicketFull } from "@/components/board/TicketPanel";
@@ -429,7 +429,10 @@ function TaskRow({ t, showStatus, showBoard }: { t: any; showStatus: boolean; sh
         <span title={`Priority: ${PRIORITY_LABEL[t.priority as Priority]}`} className="shrink-0">
           <PriorityIcon priority={t.priority} size={14} />
         </span>
-        <span className="hidden sm:block w-[58px] shrink-0 font-mono text-xs text-muted-foreground">{t.id.slice(-6).toUpperCase()}</span>
+        <span className="hidden sm:flex items-center gap-1.5 w-[84px] shrink-0 text-xs font-medium text-muted-foreground tabular-nums">
+          {t.type && <TypeIcon type={t.type} size={12} />}
+          {t.key ?? t.id.slice(-6).toUpperCase()}
+        </span>
         {showStatus && (
           <span title={t.column.name} className="shrink-0">
             <StageIcon stage={stageOf(t.column)} />

@@ -21,7 +21,7 @@ export function normalizeSearchQuery(q: unknown): string | null {
 }
 
 export type SearchResults = {
-  tickets: { id: string; title: string; boardId: string; boardName: string; href: string }[];
+  tickets: { id: string; key: string; title: string; boardId: string; boardName: string; href: string }[];
   people: { id: string; displayName: string; username: string; avatarColor: string; href: string }[];
   wiki: { id: string; title: string; href: string }[];
   tracker: { id: string; name: string; href: string }[];

@@ -30,6 +30,15 @@ export function boardAccessDecision(viewer: BoardViewer, memberIds: readonly str
   return bypassesBoardAcl(viewer.role) || memberIds.includes(viewer.id);
 }
 
+/**
+ * May `viewer` change a board's setup (name, key, columns)? Admins always; Managers on the
+ * boards they can open. Members never. `hasAccess` is boardAccessDecision for this board.
+ */
+export function boardManageDecision(viewer: BoardViewer, hasAccess: boolean): boolean {
+  if (viewer.role === "ADMIN") return true;
+  return viewer.role === "MANAGER" && hasAccess;
+}
+
 /** May `viewer` work on one ticket (board access, or assigned to it)? */
 export function ticketAccessDecision(
   viewer: BoardViewer,

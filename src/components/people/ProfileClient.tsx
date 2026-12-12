@@ -47,7 +47,7 @@ export function ProfileClient({
 
   const formatActivityAction = (log: { action: string; fromValue: string | null; toValue: string | null }) => {
     switch (log.action) {
-      case "CREATED": return "Created this ticket";
+      case "CREATED": return "Created this issue";
       case "MOVED": return `Moved: ${log.fromValue ?? "?"} → ${log.toValue ?? "?"}`;
       case "ASSIGNED": return `Assigned to ${log.toValue ?? "someone"}`;
       case "UNASSIGNED": return "Unassigned";
@@ -59,6 +59,7 @@ export function ProfileClient({
       case "DUE_DATE_CHANGED": return "Changed due date";
       case "LABEL_ADDED": return `Added label: ${log.toValue ?? "?"}`;
       case "LABEL_REMOVED": return `Removed label: ${log.fromValue ?? "?"}`;
+      case "TYPE_CHANGED": return "Changed the issue type";
       default: return "Updated";
     }
   };
@@ -151,7 +152,7 @@ export function ProfileClient({
         <CardHeader title="Recent activity" description="Latest changes made by this person" />
         <div className="p-5">
           {recentActivity.length === 0 ? (
-            <EmptyState className="py-8" icon={<MessageSquare size={20} />} title="No activity yet" description="Their ticket updates and comments will appear here." />
+            <EmptyState className="py-8" icon={<MessageSquare size={20} />} title="No activity yet" description="Their issue updates and comments will appear here." />
           ) : (
             <ul className="space-y-4">
               {recentActivity.map((log) => {

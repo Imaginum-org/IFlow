@@ -8,7 +8,8 @@ import { MessageSquare, Calendar, MoreHorizontal, Loader2, CheckCircle2, Layers 
 import Link from "next/link";
 import { useUIStore } from "@/stores/ui.store";
 import { memo, useRef } from "react";
-import { PriorityIcon, PRIORITY_LABEL } from "@/components/shared/StatusGlyphs";
+import { PriorityIcon, PRIORITY_LABEL, TYPE_LABEL, TypeIcon } from "@/components/shared/StatusGlyphs";
+import { issueKey } from "@/lib/board/keys";
 import { useIsSaving } from "./saving-store";
 import { formatShortDate, useClock, type Clock } from "@/components/shared/clock";
 
@@ -25,6 +26,8 @@ type TicketWithRelations = Ticket & {
 
 interface TicketCardProps {
   ticket: TicketWithRelations;
+  /** The board's key: the card shows DEV-42. */
+  boardKey: string;
   isDragging?: boolean;
 }
 
@@ -53,7 +56,7 @@ function getDueDateStyle(dueDate: Date | null, clock: Clock | null): { cls: stri
  * whose ticket object actually changed should re-render. Filtering is done by the
  * column (hidden cards aren't rendered or sortable).
  */
-export const TicketCard = memo(function TicketCard({ ticket, isDragging = false }: TicketCardProps) {
+export const TicketCard = memo(function TicketCard({ ticket, boardKey, isDragging = false }: TicketCardProps) {
   const isSaving = useIsSaving(ticket.id);
   const setOpenTicketId = useUIStore((s) => s.setOpenTicketId);
   const pointerDownPos = useRef<{ x: number; y: number } | null>(null);
@@ -125,7 +128,7 @@ export const TicketCard = memo(function TicketCard({ ticket, isDragging = false 
       style={style}
       // dnd-kit's attributes give role="button", tabIndex and aria-describedby (the
       // keyboard drag instructions). Enter opens the issue; Space picks the card up.
-      aria-label={`${ticket.title}. Press Enter to open, Space to move.`}
+      aria-label={`${issueKey(boardKey, ticket.number)}, ${TYPE_LABEL[ticket.type]}: ${ticket.title}. Press Enter to open, Space to move.`}
       onKeyDown={(e) => {
         // Compose with dnd-kit's KeyboardSensor handler (same rule as onPointerDown).
         listeners?.onKeyDown?.(e);
@@ -140,7 +143,10 @@ export const TicketCard = memo(function TicketCard({ ticket, isDragging = false 
       <div className="px-3 py-2.5 flex flex-col gap-2">
         {/* Key + saving state */}
         <div className="flex items-center justify-between gap-2 h-4">
-          <span className="font-mono text-2xs text-muted-foreground">{ticket.id.slice(-6).toUpperCase()}</span>
+          <span className="flex items-center gap-1.5 text-2xs font-medium text-muted-foreground tabular-nums">
+            <TypeIcon type={ticket.type} size={12} />
+            {issueKey(boardKey, ticket.number)}
+          </span>
           <span className="text-muted-foreground/0 group-hover:text-muted-foreground group-focus-visible:text-muted-foreground transition-colors" aria-hidden="true">
             {isSaving ? <Loader2 size={13} className="animate-spin text-muted-foreground" /> : <MoreHorizontal size={14} />}
           </span>

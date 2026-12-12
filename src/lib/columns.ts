@@ -1,6 +1,9 @@
 import type { ColumnCategory } from "@prisma/client";
 
 /**
+ * The one set of columns every new board starts with (new workspace, new project, new
+ * board). Teams add, rename, reorder and delete columns in Board settings.
+ *
  * What a board column means, independent of its name. Reports, "my open
  * tasks", completion dates and the Page Tracker mirror use the category, so a
  * team can rename "Done" to "Shipped" without breaking anything.
@@ -11,13 +14,6 @@ export const DEFAULT_COLUMNS: ReadonlyArray<{ name: string; order: number; categ
   { name: "In Progress", order: 2, category: "IN_PROGRESS" },
   { name: "In Review", order: 3, category: "IN_REVIEW" },
   { name: "Done", order: 4, category: "DONE" },
-];
-
-/** Columns for a quick-start board (used when a project is created). */
-export const SIMPLE_COLUMNS: ReadonlyArray<{ name: string; order: number; category: ColumnCategory }> = [
-  { name: "To Do", order: 0, category: "TODO" },
-  { name: "In Progress", order: 1, category: "IN_PROGRESS" },
-  { name: "Done", order: 2, category: "DONE" },
 ];
 
 export const COLUMN_CATEGORIES: ReadonlyArray<{ value: ColumnCategory; label: string }> = [
@@ -39,3 +35,19 @@ export function guessColumnCategory(name: string): ColumnCategory {
 }
 
 export const isDoneCategory = (c: ColumnCategory | null | undefined) => c === "DONE";
+
+/**
+ * Where a new issue goes when nobody picks a column (Create dialog, ⌘K): the first To-do
+ * column, else the first Backlog column, else the first column that isn't Done, else the
+ * first column. Columns are compared by order.
+ */
+export function defaultCreateColumn<T extends { id: string; order: number; category: ColumnCategory }>(columns: readonly T[]): T | null {
+  const sorted = [...columns].sort((a, b) => a.order - b.order);
+  return (
+    sorted.find((c) => c.category === "TODO") ??
+    sorted.find((c) => c.category === "BACKLOG") ??
+    sorted.find((c) => c.category !== "DONE") ??
+    sorted[0] ??
+    null
+  );
+}

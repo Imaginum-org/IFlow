@@ -605,14 +605,14 @@ function WorkItemRow({
               title={
                 item.ticket.board && item.ticket.column
                   ? `On board “${item.ticket.board.name}” (${item.ticket.column.name})`
-                  : "Open linked ticket"
+                  : "Open linked issue"
               }
-              aria-label={item.ticket.board ? `Open linked ticket on board ${item.ticket.board.name}` : "Open linked ticket"}
+              aria-label={item.ticket.board ? `Open linked issue on board ${item.ticket.board.name}` : "Open linked issue"}
             >
               <Kanban size={12} />
             </Link>
           ) : (
-            <span className="inline-flex items-center text-tertiary" title="Linked ticket (no access)" role="img" aria-label="Linked ticket (no access)">
+            <span className="inline-flex items-center text-tertiary" title="Linked issue (no access)" role="img" aria-label="Linked issue (no access)">
               <Kanban size={12} />
             </span>
           ))}

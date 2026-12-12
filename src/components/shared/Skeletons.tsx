@@ -668,7 +668,7 @@ export function PanelSkeleton() {
       className="fixed right-0 top-0 bottom-0 z-50 bg-surface-elevated border-l border-surface-border p-5 space-y-4"
       style={{ width: "clamp(360px, 600px, 100vw)" }}
       role="status"
-      aria-label="Loading ticket"
+      aria-label="Loading issue"
     >
       <Bar className="h-4 w-32" />
       <Bar className="h-7 w-3/4" />

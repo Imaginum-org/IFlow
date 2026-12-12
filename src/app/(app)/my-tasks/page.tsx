@@ -1,6 +1,7 @@
 import { getCachedSession } from "@/lib/queries";
 import { prisma } from "@/lib/prisma";
 import { accessibleBoardIds, ticketHref } from "@/lib/authz/boards";
+import { issueKey } from "@/lib/board/keys";
 import type { Metadata } from "next";
 import { MyTasksClient } from "./MyTasksClient";
 
@@ -12,12 +13,14 @@ export default async function MyTasksPage() {
 
   const baseSelect = {
     id: true,
+    number: true,
+    type: true,
     title: true,
     description: true,
     priority: true,
     dueDate: true,
     boardId: true,
-    board: { select: { name: true, project: { select: { name: true } } } },
+    board: { select: { name: true, key: true, project: { select: { name: true } } } },
     column: { select: { name: true, order: true, category: true } },
     labels: { select: { id: true, name: true, color: true } },
     assignee: { select: { id: true, displayName: true, avatarColor: true } },
@@ -50,7 +53,7 @@ export default async function MyTasksPage() {
 
   // Link each ticket to its board, or to My Tasks itself when the board is closed to the viewer.
   const boardIds = await accessibleBoardIds(session.user.id, session.user.role);
-  const withHref = tickets.map((t) => ({ ...t, href: ticketHref(t, boardIds) }));
+  const withHref = tickets.map((t) => ({ ...t, key: issueKey(t.board.key, t.number), href: ticketHref(t, boardIds) }));
 
   return (
     <div className="w-full h-full text-foreground">

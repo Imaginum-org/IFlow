@@ -1,6 +1,7 @@
 import type { Prisma } from "@prisma/client";
 import { basePrisma } from "@/lib/db/base";
 import { DEFAULT_COLUMNS } from "@/lib/columns";
+import { suggestBoardKey } from "@/lib/board/keys";
 import { RESERVED_SLUGS, randomSuffix, slugify } from "@/lib/slug";
 
 /**
@@ -47,11 +48,14 @@ export async function seedWorkspace(tx: Prisma.TransactionClient, organizationId
       description: "A starting project. Rename it or create more from the Admin page.",
     },
   });
+  // The first board's key comes from the company's name (Acme → ACM-1), not "Team board".
+  const org = await tx.organization.findUnique({ where: { id: organizationId }, select: { name: true } });
   const board = await tx.board.create({
     data: {
       organizationId,
       name: "Team board",
       slug: "team-board",
+      key: suggestBoardKey(org?.name ?? "Team"),
       department: "GENERAL",
       projectId: project.id,
       columns: { create: DEFAULT_COLUMNS.map((c) => ({ ...c, organizationId })) },

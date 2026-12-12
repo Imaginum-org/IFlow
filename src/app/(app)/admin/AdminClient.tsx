@@ -273,7 +273,7 @@ export function AdminClient({ users: initialUsers, currentUserId }: AdminClientP
               ? "Admins can manage users, environments, projects and every board."
               : roleChange.role === "MANAGER"
                 ? "Managers can create boards and manage assignments and the Page Tracker."
-                : "Members work on tickets they can access and the work items assigned to them."}
+                : "Members work on issues they can access and the work items assigned to them."}
           </p>
         </Dialog>
       )}

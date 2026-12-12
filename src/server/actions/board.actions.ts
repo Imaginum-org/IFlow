@@ -6,15 +6,17 @@ import { revalidateBoardsCache } from "@/lib/cached";
 import {
   createBoardSchema,
   createColumnSchema,
+  deleteColumnSchema,
   isId,
   reorderColumnSchema,
+  updateBoardSchema,
   updateColumnSchema,
 } from "@/lib/validators";
-import type { Board, Column, ColumnCategory } from "@prisma/client";
+import { Prisma, type Board, type Column, type ColumnCategory } from "@prisma/client";
 import { Role } from "@prisma/client";
 import { DEFAULT_COLUMNS, guessColumnCategory } from "@/lib/columns";
-import { assertBoardAccess, BoardAccessError, viewerOf } from "@/lib/authz/boards";
-import { DEFAULT_SWEEP_TIME_ZONE, pickSweepColumns, selectOverdueTickets } from "@/lib/board/overdue";
+import { assertBoardAccess, assertCanManageBoard, BoardAccessError, viewerOf } from "@/lib/authz/boards";
+import { DEFAULT_SWEEP_TIME_ZONE, pickSweepColumns, selectOverdueTickets, SWEEP_LIMIT, sweptToday } from "@/lib/board/overdue";
 import { decodeCursor } from "@/lib/board/cursor";
 import { columnTicketPage, type BoardTicket } from "@/lib/board/tickets";
 import { log, logId } from "@/lib/log";
@@ -32,6 +34,8 @@ function slugify(name: string): string {
 export async function createBoard(input: {
   projectId: string;
   name: string;
+  /** Optional; empty = picked from the name. */
+  key?: string;
   department: "DEV" | "DESIGN" | "MARKETING" | "GENERAL";
   description?: string;
   memberIds?: string[];
@@ -47,6 +51,11 @@ export async function createBoard(input: {
     if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
 
     const { projectId, name, department, description, memberIds = [] } = parsed.data;
+    const key = parsed.data.key || undefined;
+    if (key) {
+      const clash = await keyInUse(key, null);
+      if (clash) return { success: false, error: clash };
+    }
 
     // Ensure unique slug
     let slug = slugify(name);
@@ -73,6 +82,8 @@ export async function createBoard(input: {
         projectId,
         department,
         description,
+        // Empty = the database picks one from the name (trigger board_key, M1 migration).
+        ...(key ? { key } : {}),
         columns: {
           create: DEFAULT_COLUMNS.map((c) => ({ ...c })),
         },
@@ -85,10 +96,76 @@ export async function createBoard(input: {
     await revalidateBoardsCache();
     return { success: true, data: board };
   } catch (error) {
+    if (isUniqueViolation(error)) return { success: false, error: "Another board already uses that key" };
     log.error("board.create_failed", { error, projectId: logId(input?.projectId) });
     return { success: false, error: "Failed to create board" };
   }
 }
+
+function isUniqueViolation(error: unknown): boolean {
+  return error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002";
+}
+
+/**
+ * Why `key` can't be used by board `selfId` (null = a new board), or null when it can.
+ * Keys other boards have now or had before are both taken: old links like OLD-12 keep
+ * opening the board that issued them.
+ */
+async function keyInUse(key: string, selfId: string | null): Promise<string | null> {
+  const other = await prisma.board.findFirst({
+    where: { OR: [{ key }, { previousKeys: { has: key } }], ...(selfId ? { id: { not: selfId } } : {}) },
+    select: { name: true, key: true },
+  });
+  if (!other) return null;
+  return other.key === key
+    ? `${other.name} already uses the key ${key}`
+    : `${other.name} used the key ${key} before, and its old links still open there. Pick another key.`;
+}
+
+/**
+ * Rename a board or change its key (Admins, or Managers who can open it). Issues keep
+ * their numbers: DEV-12 becomes WEB-12, and DEV-12 still opens it (`previousKeys`).
+ */
+export async function updateBoard(input: {
+  boardId: string;
+  name: string;
+  key: string;
+  description?: string;
+}): Promise<Result<Board>> {
+  try {
+    const session = await auth();
+    if (!session?.user?.id) return { success: false, error: "Unauthorized" };
+    const parsed = updateBoardSchema.safeParse(input);
+    if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
+    const { boardId, name, key, description } = parsed.data;
+    await assertCanManageBoard(viewerOf(session.user), boardId);
+
+    const current = await prisma.board.findUnique({ where: { id: boardId }, select: { key: true, previousKeys: true } });
+    if (!current) return { success: false, error: "Board not found" };
+    let previousKeys = current.previousKeys;
+    if (key !== current.key) {
+      const clash = await keyInUse(key, boardId);
+      if (clash) return { success: false, error: clash };
+      // Going back to a key this board had before takes it off the old-keys list.
+      previousKeys = [...previousKeys.filter((k) => k !== key && k !== current.key), current.key];
+    }
+
+    const board = await prisma.board.update({
+      where: { id: boardId },
+      data: { name, key, previousKeys, ...(description !== undefined ? { description: description || null } : {}) },
+    });
+    await revalidateBoardsCache();
+    return { success: true, data: board };
+  } catch (error) {
+    if (error instanceof BoardAccessError) return { success: false, error: error.message };
+    if (isUniqueViolation(error)) return { success: false, error: "Another board already uses that key" };
+    log.error("board.update_failed", { error, boardId: logId(input?.boardId) });
+    return { success: false, error: "Failed to update board" };
+  }
+}
+
+/** Most columns a board can have; more than this stops being a board anyone can read. */
+const MAX_COLUMNS = 15;
 
 export async function createColumn(input: {
   boardId: string;
@@ -99,29 +176,28 @@ export async function createColumn(input: {
   try {
     const session = await auth();
     if (!session?.user?.id) return { success: false, error: "Unauthorized" };
-    if (session.user.role !== Role.ADMIN) return { success: false, error: "Admin only" };
 
     const parsed = createColumnSchema.safeParse(input);
     if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
 
-    const { boardId, name, wipLimit } = parsed.data;
+    const { boardId, wipLimit } = parsed.data;
+    const name = parsed.data.name.trim();
+    if (!name) return { success: false, error: "Column name is required" };
     const category = parsed.data.category ?? guessColumnCategory(name);
+    await assertCanManageBoard(viewerOf(session.user), boardId);
 
-    const board = await prisma.board.findUnique({ where: { id: boardId }, select: { id: true } });
-    if (!board) return { success: false, error: "Board not found" };
-
-    const maxOrder = await prisma.column.aggregate({
-      where: { boardId },
-      _max: { order: true },
+    // Under the board's column lock (as reorderColumn), so two adds never share an order.
+    const column = await prisma.$transaction(async (tx) => {
+      await tx.column.updateMany({ where: { boardId }, data: { order: { increment: 0 } } });
+      const agg = await tx.column.aggregate({ where: { boardId }, _count: { id: true }, _max: { order: true } });
+      if (agg._count.id >= MAX_COLUMNS) return null;
+      return tx.column.create({ data: { boardId, name, order: (agg._max.order ?? -1) + 1, wipLimit, category } });
     });
-    const order = (maxOrder._max.order ?? -1) + 1;
-
-    const column = await prisma.column.create({
-      data: { boardId, name, order, wipLimit, category },
-    });
+    if (!column) return { success: false, error: `A board can have at most ${MAX_COLUMNS} columns` };
 
     return { success: true, data: column };
   } catch (error) {
+    if (error instanceof BoardAccessError) return { success: false, error: error.message };
     log.error("column.create_failed", { error, boardId: logId(input?.boardId) });
     return { success: false, error: "Failed to create column" };
   }
@@ -137,17 +213,14 @@ export async function updateColumn(input: {
   try {
     const session = await auth();
     if (!session?.user?.id) return { success: false, error: "Unauthorized" };
-    if (session.user.role !== Role.ADMIN && session.user.role !== Role.MANAGER) {
-      return { success: false, error: "Only admins and managers can change columns" };
-    }
     const parsed = updateColumnSchema.safeParse(input);
     if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
     const { columnId, name, category, wipLimit } = parsed.data;
 
     const existing = await prisma.column.findUnique({ where: { id: columnId }, select: { boardId: true, category: true } });
     if (!existing) return { success: false, error: "Column not found" };
-    // Managers follow board access lists; admins bypass them.
-    await assertBoardAccess(viewerOf(session.user), existing.boardId);
+    // Admins, or Managers who can open the board.
+    await assertCanManageBoard(viewerOf(session.user), existing.boardId);
     // Reports and "my open tasks" need somewhere for finished work to go.
     if (existing.category === "DONE" && category !== "DONE") {
       const otherDone = await prisma.column.count({ where: { boardId: existing.boardId, category: "DONE", id: { not: columnId } } });
@@ -165,7 +238,7 @@ export async function updateColumn(input: {
     });
     return { success: true, data: column };
   } catch (error) {
-    if (error instanceof BoardAccessError) return { success: false, error: "Column not found" };
+    if (error instanceof BoardAccessError) return { success: false, error: hiddenAs(error, "Column not found") };
     log.error("column.update_failed", { error, columnId: logId(input?.columnId) });
     return { success: false, error: "Failed to update column" };
   }
@@ -178,7 +251,6 @@ export async function reorderColumn(input: {
   try {
     const session = await auth();
     if (!session?.user?.id) return { success: false, error: "Unauthorized" };
-    if (session.user.role !== Role.ADMIN) return { success: false, error: "Admin only" };
 
     const parsed = reorderColumnSchema.safeParse(input);
     if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
@@ -188,6 +260,7 @@ export async function reorderColumn(input: {
     const found = await prisma.column.findUnique({ where: { id: columnId }, select: { boardId: true } });
     if (!found) return { success: false, error: "Column not found" };
     const boardId = found.boardId;
+    await assertCanManageBoard(viewerOf(session.user), boardId);
 
     // One transaction (QA-12 / BE-22): the shift and the move land together or
     // not at all. The no-op update first row-locks every column of the board,
@@ -220,8 +293,100 @@ export async function reorderColumn(input: {
 
     return { success: true, data: undefined };
   } catch (error) {
+    if (error instanceof BoardAccessError) return { success: false, error: hiddenAs(error, "Column not found") };
     log.error("column.reorder_failed", { error, columnId: logId(input?.columnId) });
     return { success: false, error: "Failed to reorder column" };
+  }
+}
+
+/** A board-level refusal, worded for a column: "Board not found" would confirm nothing new. */
+function hiddenAs(error: BoardAccessError, notFound: string): string {
+  return error.message === "Board not found" ? notFound : error.message;
+}
+
+/**
+ * Deletes a column. Its issues move to `moveToColumnId` (another column of the same board),
+ * appended in their order, each with a MOVED entry. A board keeps at least one column and
+ * one Done column. Page Tracker issues may only move to a column that counts the same, as
+ * the tracker reads the category.
+ */
+export async function deleteColumn(input: { columnId: string; moveToColumnId?: string }): Promise<Result<{ moved: number }>> {
+  try {
+    const session = await auth();
+    if (!session?.user?.id) return { success: false, error: "Unauthorized" };
+    const parsed = deleteColumnSchema.safeParse(input);
+    if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
+    const { columnId, moveToColumnId } = parsed.data;
+
+    const found = await prisma.column.findUnique({ where: { id: columnId }, select: { boardId: true } });
+    if (!found) return { success: false, error: "Column not found" };
+    const boardId = found.boardId;
+    await assertCanManageBoard(viewerOf(session.user), boardId);
+
+    const outcome = await prisma.$transaction(
+      async (tx): Promise<{ error: string } | { moved: number }> => {
+        // Lock the board's columns (as reorderColumn) so nothing reorders or deletes alongside.
+        await tx.column.updateMany({ where: { boardId }, data: { order: { increment: 0 } } });
+        const columns = await tx.column.findMany({ where: { boardId }, select: { id: true, name: true, order: true, category: true } });
+        const column = columns.find((c) => c.id === columnId);
+        if (!column) return { error: "Column not found" };
+        if (columns.length <= 1) return { error: "A board needs at least one column" };
+        if (column.category === "DONE" && !columns.some((c) => c.id !== columnId && c.category === "DONE")) {
+          return { error: "Each board needs at least one column that counts as Done" };
+        }
+
+        const tickets = await tx.ticket.findMany({
+          where: { boardId, columnId },
+          orderBy: [{ order: "asc" }, { id: "asc" }],
+          select: { id: true, workItem: { select: { id: true } } },
+        });
+        let moved = 0;
+        if (tickets.length > 0) {
+          const target = columns.find((c) => c.id === moveToColumnId && c.id !== columnId);
+          if (!target) return { error: "Pick a column of this board to move its issues to" };
+          if (tickets.some((t) => t.workItem) && target.category !== column.category) {
+            return { error: "This column holds Page Tracker issues. Move them to a column that counts the same way." };
+          }
+          const now = new Date();
+          const max = await tx.ticket.aggregate({ where: { columnId: target.id }, _max: { order: true } });
+          let order = (max._max.order ?? -1) + 1;
+          for (const t of tickets) {
+            await tx.ticket.update({
+              where: { id: t.id },
+              data: {
+                columnId: target.id,
+                order: order++,
+                lastActivityAt: now,
+                // Reports read completedAt: keep it in step with what the new column means.
+                ...(target.category === "DONE" && column.category !== "DONE" ? { completedAt: now } : {}),
+                ...(target.category !== "DONE" ? { completedAt: null } : {}),
+              },
+            });
+          }
+          await tx.activityLog.createMany({
+            data: tickets.map((t) => ({
+              ticketId: t.id,
+              userId: session.user.id,
+              action: "MOVED" as const,
+              fromValue: column.name,
+              toValue: `${target.name} (column "${column.name}" was deleted)`,
+            })),
+          });
+          moved = tickets.length;
+        }
+
+        await tx.column.delete({ where: { id: columnId } });
+        await tx.column.updateMany({ where: { boardId, order: { gt: column.order } }, data: { order: { decrement: 1 } } });
+        return { moved };
+      },
+      { timeout: 20_000 },
+    );
+    if ("error" in outcome) return { success: false, error: outcome.error };
+    return { success: true, data: outcome };
+  } catch (error) {
+    if (error instanceof BoardAccessError) return { success: false, error: hiddenAs(error, "Column not found") };
+    log.error("column.delete_failed", { error, columnId: logId(input?.columnId) });
+    return { success: false, error: "Failed to delete column" };
   }
 }
 
@@ -288,8 +453,9 @@ export async function getBoardFingerprint(boardId: string): Promise<Result<strin
  * date has passed (in the company's time zone) to its Backlog-category column.
  * Page Tracker tickets are skipped (the tracker workflow owns their column).
  * Every move is logged as a MOVED activity by the person who triggered it.
- * The board page calls it once on open; safe to call repeatedly or from two
- * browsers at once (a ticket that already moved is not moved or logged again).
+ * The board page calls it on open, but it does the work at most once per company day per
+ * board (`Board.lastSweptAt`, M1); safe to call repeatedly or from two browsers at once
+ * (only one claims the day, and a ticket that already moved is not moved or logged again).
  */
 export async function sweepOverdueTickets(input: { boardId: string }): Promise<{ success: true; moved: number } | { success: false; error: string }> {
   try {
@@ -307,15 +473,21 @@ export async function sweepOverdueTickets(input: { boardId: string }): Promise<{
     if (!to) return { success: true, moved: 0 };
 
     const now = new Date();
-    const [org, candidates] = await Promise.all([
+    const [org, board] = await Promise.all([
       prisma.organization.findFirst({ select: { timezone: true } }),
-      // Coarse pre-filter (due before tomorrow in UTC); the exact day test runs in selectOverdueTickets.
-      prisma.ticket.findMany({
-        where: { boardId, columnId: { in: fromIds }, dueDate: { not: null, lt: new Date(now.getTime() + 24 * 60 * 60 * 1000) } },
-        select: { id: true, columnId: true, dueDate: true, workItem: { select: { id: true } } },
-      }),
+      prisma.board.findUnique({ where: { id: boardId }, select: { lastSweptAt: true } }),
     ]);
     const timeZone = org?.timezone || DEFAULT_SWEEP_TIME_ZONE;
+    if (!board || sweptToday(board.lastSweptAt, now, timeZone)) return { success: true, moved: 0 };
+    // Claim today's sweep: only the request that changes lastSweptAt from the value read goes on.
+    const claimed = await prisma.board.updateMany({ where: { id: boardId, lastSweptAt: board.lastSweptAt }, data: { lastSweptAt: now } });
+    if (claimed.count === 0) return { success: true, moved: 0 };
+
+    // Coarse pre-filter (due before tomorrow in UTC); the exact day test runs in selectOverdueTickets.
+    const candidates = await prisma.ticket.findMany({
+      where: { boardId, columnId: { in: fromIds }, dueDate: { not: null, lt: new Date(now.getTime() + 24 * 60 * 60 * 1000) } },
+      select: { id: true, columnId: true, dueDate: true, workItem: { select: { id: true } } },
+    });
     const ids = selectOverdueTickets(
       candidates.map((t) => ({ id: t.id, columnId: t.columnId, dueDate: t.dueDate, trackerManaged: !!t.workItem })),
       fromIds,
@@ -323,6 +495,10 @@ export async function sweepOverdueTickets(input: { boardId: string }): Promise<{
       timeZone,
     );
     if (ids.length === 0) return { success: true, moved: 0 };
+    if (ids.length >= SWEEP_LIMIT) {
+      // A full batch may leave more behind: give the day back so the next open carries on.
+      await prisma.board.updateMany({ where: { id: boardId, lastSweptAt: now }, data: { lastSweptAt: board.lastSweptAt } });
+    }
 
     const nameOf = new Map(columns.map((c) => [c.id, c.name]));
     const fromColumn = new Map(candidates.map((t) => [t.id, t.columnId]));

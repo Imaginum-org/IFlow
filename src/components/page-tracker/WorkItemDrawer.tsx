@@ -564,13 +564,13 @@ export function WorkItemView({
                     <span className="truncate">
                       {item.ticket.board && item.ticket.column
                         ? `${item.ticket.board.name} · ${item.ticket.column.name}`
-                        : "Open linked ticket"}
+                        : "Open linked issue"}
                     </span>
                   </Link>
                 ) : (
-                  <span className="inline-flex items-center gap-1.5 text-sm text-muted-foreground min-w-0" title="This item is linked to a ticket you can't open.">
+                  <span className="inline-flex items-center gap-1.5 text-sm text-muted-foreground min-w-0" title="This item is linked to an issue you can't open.">
                     <Lock size={13} className="shrink-0" />
-                    <span className="truncate">Linked ticket (no access)</span>
+                    <span className="truncate">Linked issue (no access)</span>
                   </span>
                 )}
               </Prop>

@@ -1,11 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { Check, ChevronsUpDown, Folder, Plus, Trash2 } from "lucide-react";
+import { Check, ChevronsUpDown, Folder, Pencil, Plus, Trash2 } from "lucide-react";
 import type { Project } from "@prisma/client";
 import { setProjectCookie } from "@/app/(app)/actions";
 import { useRouter } from "next/navigation";
-import { createProject } from "@/server/actions/project.actions";
+import { createProject, updateProject } from "@/server/actions/project.actions";
 import { deleteProject } from "@/server/actions/project";
 import { toast } from "sonner";
 import { Button, Dialog, Field, Input, Menu, MenuItem, MenuLabel, Textarea } from "@/components/ui";
@@ -24,6 +24,7 @@ export function ProjectSwitcher({
 }) {
   const [isCreating, setIsCreating] = useState(false);
   const [isDeleting, setIsDeleting] = useState<string | null>(null);
+  const [editing, setEditing] = useState<Project | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const router = useRouter();
 
@@ -98,6 +99,15 @@ export function ProjectSwitcher({
                   <span className="truncate">{p.name}</span>
                   {p.id === activeProject.id && <Check size={13} className="shrink-0" aria-hidden="true" />}
                 </MenuItem>
+                {isAdmin && (
+                  <MenuItem
+                    onSelect={() => setEditing(p)}
+                    aria-label={`Edit project ${p.name}`}
+                    className="!w-8 shrink-0 justify-center px-0 text-muted-foreground opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus:opacity-100"
+                  >
+                    <Pencil size={13} aria-hidden="true" />
+                  </MenuItem>
+                )}
                 {/* The last project can't be deleted: every page needs one. */}
                 {isAdmin && projects.length > 1 && (
                   <MenuItem
@@ -126,7 +136,7 @@ export function ProjectSwitcher({
         <Dialog
           size="sm"
           title="Delete project?"
-          description="This can’t be undone. All boards and tickets in it will be lost."
+          description="This can’t be undone. All boards and issues in it will be lost."
           onClose={() => setIsDeleting(null)}
           footer={
             <>
@@ -150,8 +160,50 @@ export function ProjectSwitcher({
         </Dialog>
       )}
 
+      {editing && (
+        <Dialog title="Edit project" description="Boards, their keys and everything in the project stay as they are." onClose={() => !isSubmitting && setEditing(null)}>
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              const formData = new FormData(e.currentTarget);
+              setIsSubmitting(true);
+              const result = await updateProject({
+                projectId: editing.id,
+                name: String(formData.get("name") ?? ""),
+                description: String(formData.get("description") ?? ""),
+              }).catch(() => ({ success: false as const, error: "Couldn't reach IFlow. Check your connection." }));
+              setIsSubmitting(false);
+              if (!result.success) return void toast.error(result.error);
+              toast.success("Project saved");
+              setEditing(null);
+              router.refresh();
+            }}
+            className="space-y-4"
+          >
+            <Field label="Name">
+              <Input name="name" required maxLength={80} autoFocus defaultValue={editing.name} />
+            </Field>
+            <Field label="Description" hint="Optional">
+              <Textarea name="description" rows={3} maxLength={500} defaultValue={editing.description ?? ""} />
+            </Field>
+            <div className="flex justify-end gap-2 pt-1">
+              <Button type="button" onClick={() => setEditing(null)} disabled={isSubmitting}>
+                Cancel
+              </Button>
+              <Button type="submit" variant="primary" loading={isSubmitting}>
+                Save project
+              </Button>
+            </div>
+          </form>
+        </Dialog>
+      )}
+
       {isCreating && (
-        <Dialog title="Create project" description="Projects group boards, wiki notebooks and the Page Tracker." onClose={() => setIsCreating(false)}>
+        <Dialog
+          title="Create project"
+          description="Projects group boards, wiki notebooks and the Page Tracker. A new project starts with one board, named after it, with the standard columns."
+          onClose={() => setIsCreating(false)}
+        >
           <form
             id="create-project-form"
             onSubmit={async (e) => {

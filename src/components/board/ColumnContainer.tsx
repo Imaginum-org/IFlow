@@ -8,7 +8,6 @@ import type { Board, Column, Ticket, User, Label } from "@prisma/client";
 import { TicketCard } from "./TicketCard";
 import { QuickAddInput } from "./QuickAddInput";
 import { Plus, AlertTriangle, Settings2, Loader2 } from "lucide-react";
-import { ColumnSettingsDialog } from "./ColumnSettingsDialog";
 import { StageIcon, stageOf } from "@/components/shared/StatusGlyphs";
 import { useUIStore } from "@/stores/ui.store";
 import { matchesBoardFilters } from "./board-dnd";
@@ -40,7 +39,7 @@ interface ColumnContainerProps {
 
 export const ColumnContainer = memo(function ColumnContainer({ column, board, currentUserId, canEditColumns, onLoadMore, loadingMore = false }: ColumnContainerProps) {
   const [showQuickAdd, setShowQuickAdd] = useState(false);
-  const [showSettings, setShowSettings] = useState(false);
+  const setBoardSettings = useUIStore((s) => s.setBoardSettings);
   const { setNodeRef, isOver } = useDroppable({ id: column.id });
   const query = useUIStore((s) => s.boardQuery);
   const assigneeId = useUIStore((s) => s.filterAssigneeId);
@@ -82,7 +81,7 @@ export const ColumnContainer = memo(function ColumnContainer({ column, board, cu
         <div className="flex items-center">
           {canEditColumns && (
             <button
-              onClick={() => setShowSettings(true)}
+              onClick={() => setBoardSettings({ columnId: column.id })}
               className="h-6 w-6 flex items-center justify-center rounded-md text-muted-foreground hover:text-foreground hover:bg-surface-hover transition-colors"
               aria-label={`Column settings for ${column.name}`}
               title="Column settings"
@@ -93,14 +92,13 @@ export const ColumnContainer = memo(function ColumnContainer({ column, board, cu
           <button
             onClick={() => setShowQuickAdd(true)}
             className="h-6 w-6 flex items-center justify-center rounded-md text-muted-foreground hover:text-foreground hover:bg-surface-hover transition-colors"
-            aria-label={`Add ticket to ${column.name}`}
-            title="Add ticket"
+            aria-label={`Add an issue to ${column.name}`}
+            title="Add issue"
           >
             <Plus size={15} />
           </button>
         </div>
       </div>
-      {showSettings && <ColumnSettingsDialog column={column} onClose={() => setShowSettings(false)} />}
 
       {/* Tickets lane */}
       <div
@@ -111,7 +109,7 @@ export const ColumnContainer = memo(function ColumnContainer({ column, board, cu
       >
         <SortableContext items={ticketIds} strategy={verticalListSortingStrategy}>
           {visibleTickets.map((ticket) => (
-            <TicketCard key={ticket.id} ticket={ticket} />
+            <TicketCard key={ticket.id} ticket={ticket} boardKey={board.key} />
           ))}
         </SortableContext>
 

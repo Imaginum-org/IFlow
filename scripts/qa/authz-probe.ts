@@ -132,7 +132,7 @@ async function main() {
 
   const jAdmin = await login("admin"), jKamal = await login("kamal"), jAditya = await login("aditya"), jAcme = await login("acme.dev");
   // compile the pages that import the actions so their ids are in the manifest
-  for (const p of [`/board/${dev.id}`, "/environments", `/environments/${envA.id}`, "/wiki", "/people", "/admin", "/meetings", "/overview"]) await get(jAdmin, p);
+  for (const p of [`/board/${dev.id}`, "/my-tasks", "/environments", `/environments/${envA.id}`, "/wiki", "/people", "/admin", "/meetings", "/overview"]) await get(jAdmin, p);
   IDS = actionIds();
 
   // ── BE-01 / QA-01 board access ──
@@ -270,6 +270,125 @@ async function main() {
     } else {
       check("STEP0: Dev Board has a Done-category column (fixture)", false);
     }
+  }
+
+  // ── Work flow W1: issue keys and /browse, the wider Create, board and column settings ──
+  {
+    const keyOf = async (id: string) => {
+      const t = await db.ticket.findUniqueOrThrow({ where: { id }, select: { number: true, board: { select: { key: true } } } });
+      return `${t.board.key}-${t.number}`;
+    };
+    const [k1, k2] = await Promise.all([keyOf(t1.id), keyOf(t2.id)]);
+    const redirectsTo = (r: { status: number; body: string; location: string | null }, path: string) =>
+      (r.location ?? "").includes(path) || r.body.includes(`NEXT_REDIRECT;replace;${path}`) || r.body.includes(`NEXT_REDIRECT;push;${path}`);
+
+    check(`W1: kamal /browse/${k2} (Design, not assigned) is not-found`, isNotFoundPage(await get(jKamal, `/browse/${k2}`)));
+    check(`W1: kamal /browse/${k1.toLowerCase()} (assigned) opens it in My Tasks`, redirectsTo(await get(jKamal, `/browse/${k1.toLowerCase()}`), `/my-tasks?ticket=${t1.id}`));
+    check(`W1: admin /browse/${k2} opens it on its board`, redirectsTo(await get(jAdmin, `/browse/${k2}`), `/board/${design.id}?ticket=${t2.id}`));
+    check("W1: /browse of a key that doesn't exist is not-found", isNotFoundPage(await get(jAdmin, "/browse/ZZZ-999999")));
+    check("W1: /browse of garbage is not-found", isNotFoundPage(await get(jAdmin, "/browse/not-a-key")));
+    check(`W1: acme.dev /browse/${k1} (another company) is not-found`, isNotFoundPage(await get(jAcme, `/browse/${k1}`)));
+
+    const s2 = await act(jKamal, "searchEverything", { q: k2 });
+    check(`W1: kamal searching ${k2} finds nothing`, s2.ok && (s2.value?.data?.tickets ?? []).length === 0, show(s2));
+    const s1 = await act(jKamal, "searchEverything", { q: k1 });
+    check(`W1: kamal searching ${k1} finds it first`, s1.ok && s1.value?.data?.tickets?.[0]?.id === t1.id, show(s1));
+
+    const opt = await act(jKamal, "getCreateIssueOptions", { boardId: design.id });
+    check("W1: kamal can't load Create options for Design", denied(opt), show(opt));
+    const tt = await act(jKamal, "setTicketType", { ticketId: t2.id, type: "BUG" });
+    check("W1: kamal can't change the type of a Design issue", denied(tt), show(tt));
+
+    // Assignees must be able to open the board: sarthak loses Dev access for this check.
+    const sarthakDev = await db.board.count({ where: { id: dev.id, members: { some: { id: sarthak.id } } } });
+    await db.user.update({ where: { id: sarthak.id }, data: { accessibleBoards: { disconnect: { id: dev.id } } } });
+    try {
+      const cNo = await act(jKamal, "createTicket", { boardId: dev.id, title: "QA-PROBE assignee without access", assigneeIds: [sarthak.id] });
+      check("W1: createTicket with an assignee who can't open the board is refused", denied(cNo), show(cNo));
+    } finally {
+      if (sarthakDev) await db.user.update({ where: { id: sarthak.id }, data: { accessibleBoards: { connect: { id: dev.id } } } });
+    }
+    const cX = await act(jKamal, "createTicket", { boardId: dev.id, title: "QA-PROBE assignee from another company", assigneeIds: [acme.id] });
+    check("W1: createTicket with an assignee from another company is refused", denied(cX), show(cX));
+    const acmeLabel = await db.label.findFirst({ where: { organizationId: acme.organizationId } });
+    if (acmeLabel) {
+      const cL = await act(jKamal, "createTicket", { boardId: dev.id, title: "QA-PROBE label from another company", labelIds: [acmeLabel.id] });
+      check("W1: createTicket with another company's label is refused", denied(cL), show(cL));
+    }
+    const sub = await act(jKamal, "createTicket", { boardId: dev.id, title: "QA-PROBE sub-task without parent", type: "SUBTASK" });
+    check("W1: createTicket as a Sub-task (needs a parent, W2) is refused", denied(sub), show(sub));
+    const full = await act(jKamal, "createTicket", {
+      boardId: dev.id, title: "QA-PROBE full create", type: "BUG", priority: "HIGH", description: "steps", assigneeIds: [kamal.id, admin.id], labelIds: [label.id], dueDate: new Date(Date.now() + 86400000).toISOString(),
+    });
+    const fullRow = full.value?.data?.id
+      ? await db.ticket.findUnique({ where: { id: full.value.data.id }, include: { labels: true, extraAssignees: true, board: { select: { key: true } } } })
+      : null;
+    check(
+      "W1: createTicket with type, priority, assignees, label and due date saves them all",
+      full.ok && fullRow?.type === "BUG" && fullRow.priority === "HIGH" && fullRow.assigneeId === kamal.id && fullRow.extraAssignees.length === 2 && fullRow.labels.length === 1 && !!fullRow.dueDate,
+      show(full),
+    );
+    check("W1: the new issue gets the next number and its key back", !!fullRow && full.value?.data?.key === `${fullRow.board.key}-${fullRow.number}`, show(full));
+    check("W1: the assigned Admin is notified (kamal, the creator, isn't)",
+      !!fullRow && (await db.notification.count({ where: { ticketId: fullRow.id, userId: admin.id, type: "TICKET_ASSIGNED" } })) === 1 &&
+      (await db.notification.count({ where: { ticketId: fullRow.id, userId: kamal.id } })) === 0);
+    const noCol = dev.columns.slice().sort((a, b) => a.order - b.order).find((c) => c.category === "TODO");
+    check("W1: without a column the issue lands in the first To-do column", !!fullRow && fullRow.columnId === noCol?.id);
+
+    // Board setup: Members never; Managers only on boards they can open; Admins anywhere.
+    const devCol = dev.columns[0];
+    const memberTries: [string, unknown[]][] = [
+      ["updateBoard", [{ boardId: dev.id, name: dev.name, key: "QAMEM" }]],
+      ["createColumn", [{ boardId: dev.id, name: "QA-PROBE column" }]],
+      ["reorderColumn", [{ columnId: devCol.id, toOrder: 1 }]],
+      ["deleteColumn", [{ columnId: devCol.id, moveToColumnId: dev.columns[1].id }]],
+      ["updateColumn", [{ columnId: devCol.id, name: "QA renamed", category: devCol.category, wipLimit: null }]],
+    ];
+    for (const [name, args] of memberTries) { const r = await act(jKamal, name, ...args); check(`W1: MEMBER kamal: ${name} on Dev is refused`, denied(r), show(r)); }
+    for (const [name, args] of [
+      ["updateBoard", [{ boardId: design.id, name: design.name, key: "QAMGR" }]],
+      ["createColumn", [{ boardId: design.id, name: "QA-PROBE column" }]],
+      ["deleteColumn", [{ columnId: design.columns[0].id, moveToColumnId: design.columns[1].id }]],
+      ["reorderColumn", [{ columnId: design.columns[0].id, toOrder: 1 }]],
+    ] as [string, unknown[]][]) {
+      const r = await act(jAditya, name, ...args);
+      check(`W1: MANAGER aditya: ${name} on Design (no access) is refused`, denied(r) && !/only admins/i.test(r.value?.error ?? ""), show(r));
+    }
+    const devBoardBefore = await db.board.findUniqueOrThrow({ where: { id: dev.id }, select: { name: true, key: true, previousKeys: true } });
+    const designKey = (await db.board.findUniqueOrThrow({ where: { id: design.id }, select: { key: true } })).key;
+    const clash = await act(jAditya, "updateBoard", { boardId: dev.id, name: dev.name, key: designKey });
+    check("W1: a key another board uses is refused", denied(clash), show(clash));
+    const added = await act(jAditya, "createColumn", { boardId: dev.id, name: "QA-PROBE column", category: "IN_REVIEW" });
+    check("W1: MANAGER aditya can add a column to Dev", added.ok && added.value?.data?.category === "IN_REVIEW", show(added));
+    if (added.value?.data?.id) {
+      const del = await act(jAditya, "deleteColumn", { columnId: added.value.data.id });
+      check("W1: MANAGER aditya can delete an empty column", del.ok && !(await db.column.findUnique({ where: { id: added.value.data.id } })), show(del));
+    }
+    const doneCols = dev.columns.filter((c) => c.category === "DONE");
+    if (doneCols.length === 1) {
+      const lastDone = await act(jAdmin, "deleteColumn", { columnId: doneCols[0].id, moveToColumnId: devCol.id });
+      check("W1: the board's only Done column can't be deleted", denied(lastDone) && !!(await db.column.findUnique({ where: { id: doneCols[0].id } })), show(lastDone));
+    }
+    const holding = await act(jAdmin, "deleteColumn", { columnId: noCol!.id });
+    check("W1: deleting a column with issues needs a column to move them to", denied(holding) && !!(await db.column.findUnique({ where: { id: noCol!.id } })), show(holding));
+
+    const renamed = await act(jAditya, "updateBoard", { boardId: dev.id, name: dev.name, key: "QAWEB" });
+    const rk = await db.board.findUniqueOrThrow({ where: { id: dev.id }, select: { key: true, previousKeys: true } });
+    check("W1: MANAGER aditya can change Dev's key; the old key is kept", renamed.ok && rk.key === "QAWEB" && rk.previousKeys.includes(devBoardBefore.key), show(renamed));
+    if (fullRow) {
+      const oldLink = await get(jKamal, `/browse/${devBoardBefore.key}-${fullRow.number}`);
+      check("W1: the old key still opens the issue", redirectsTo(oldLink, `/board/${dev.id}?ticket=${fullRow.id}`));
+      const newLink = await get(jKamal, `/browse/QAWEB-${fullRow.number}`);
+      check("W1: the new key opens it too", redirectsTo(newLink, `/board/${dev.id}?ticket=${fullRow.id}`));
+    }
+    const back = await act(jAdmin, "updateBoard", { boardId: dev.id, name: devBoardBefore.name, key: devBoardBefore.key });
+    check("W1: changing back to an old key works", back.ok, show(back));
+    await db.board.update({ where: { id: dev.id }, data: { key: devBoardBefore.key, previousKeys: devBoardBefore.previousKeys } });
+
+    const proj = await act(jAditya, "updateProject", { projectId: project.id, name: "QA renamed project" });
+    check("W1: MANAGER can't rename a project", denied(proj), show(proj));
+
+    await db.notification.deleteMany({ where: { ticket: { title: { startsWith: "QA-PROBE" } } } });
   }
 
   // ── QA-02 staff takeover ──

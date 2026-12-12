@@ -35,12 +35,12 @@ export function QuickAddInput({ boardId, columnId, onClose }: QuickAddInputProps
     });
 
     if (result.success) {
-      toast.success("Ticket created");
+      toast.success(`${result.data.key} created`);
       router.refresh();
       setOpenTicketId(result.data.id);
       onClose();
     } else {
-      toast.error("Failed to create ticket");
+      toast.error(result.error || "Couldn't create the issue");
       setIsSubmitting(false);
     }
   };
@@ -68,7 +68,7 @@ export function QuickAddInput({ boardId, columnId, onClose }: QuickAddInputProps
         placeholder="Issue title — Enter to create, Esc to cancel"
         className="w-full bg-transparent text-sm text-foreground placeholder:text-tertiary outline-none"
         disabled={isSubmitting}
-        aria-label="New ticket title"
+        aria-label="New issue title"
       />
       {isSubmitting && (
         <div className="flex justify-end mt-1">

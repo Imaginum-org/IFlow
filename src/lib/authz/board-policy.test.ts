@@ -4,6 +4,7 @@ import {
   BOARD_ACL_BYPASS_ROLES,
   boardAccessDecision,
   boardAccessWhere,
+  boardManageDecision,
   ticketAccessDecision,
   ticketAccessWhere,
   usersWithBoardAccessWhere,
@@ -32,6 +33,13 @@ test("managers follow the access list like members (decision 2026-12-09)", () =>
   assert.deepEqual(BOARD_ACL_BYPASS_ROLES, ["ADMIN"]);
   assert.equal(boardAccessDecision(manager, ["u2"]), false);
   assert.equal(boardAccessDecision(manager, ["m1"]), true);
+});
+
+test("board setup: admins always, managers on boards they can open, members never", () => {
+  assert.equal(boardManageDecision(admin, false), true);
+  assert.equal(boardManageDecision(manager, true), true);
+  assert.equal(boardManageDecision(manager, false), false);
+  assert.equal(boardManageDecision(member, true), false);
 });
 
 test("a ticket's assignees may work on it without board access", () => {

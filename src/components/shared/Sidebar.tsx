@@ -66,7 +66,7 @@ export function Sidebar({ isAdmin, isManager, projects, activeProject, boards, u
 
   const handleDeleteBoard = async (e: React.MouseEvent, boardId: string) => {
     e.preventDefault();
-    if (!(await ask({ title: "Delete this board?", description: "All of its columns and tickets will be permanently removed.", confirmLabel: "Delete board", danger: true }))) return;
+    if (!(await ask({ title: "Delete this board?", description: "All of its columns and issues will be permanently removed.", confirmLabel: "Delete board", danger: true }))) return;
     setIsDeleting(boardId);
     try {
       const res = await deleteBoard(boardId);

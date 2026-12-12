@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { isOverdue, pickSweepColumns, selectOverdueTickets, SWEEP_LIMIT, ymdInZone } from "./overdue";
+import { isOverdue, pickSweepColumns, selectOverdueTickets, sweptToday, SWEEP_LIMIT, ymdInZone } from "./overdue";
 
 const IST = "Asia/Kolkata";
 const NY = "America/New_York";
@@ -77,4 +77,14 @@ test("a sweep moves at most SWEEP_LIMIT tickets", () => {
     trackerManaged: false,
   }));
   assert.equal(selectOverdueTickets(many, ["todo"], now, IST).length, SWEEP_LIMIT);
+});
+
+test("the sweep runs once per company day", () => {
+  const now = new Date("2026-12-12T20:00:00Z"); // 13 Dec 01:30 in Kolkata
+  assert.equal(sweptToday(null, now, "UTC"), false);
+  assert.equal(sweptToday(new Date("2026-12-12T01:00:00Z"), now, "UTC"), true);
+  assert.equal(sweptToday(new Date("2026-12-11T23:59:00Z"), now, "UTC"), false);
+  // Swept at 12 Dec 23:00 Kolkata time; it's now the 13th there, so it runs again.
+  assert.equal(sweptToday(new Date("2026-12-12T17:30:00Z"), now, "Asia/Kolkata"), false);
+  assert.equal(sweptToday(new Date("2026-12-12T19:00:00Z"), now, "Asia/Kolkata"), true);
 });

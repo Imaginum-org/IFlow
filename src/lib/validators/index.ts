@@ -1,5 +1,7 @@
 import { z } from "zod";
 import { Priority, Department, Role } from "@prisma/client";
+import { BOARD_KEY_PATTERN, BOARD_KEY_RULES, normalizeBoardKey } from "@/lib/board/keys";
+import { STANDALONE_TICKET_TYPES } from "@/lib/board/issue-types";
 
 /**
  * A record id (Prisma cuid). Server actions accept any JSON from the browser, so every
@@ -66,10 +68,25 @@ export const deactivateUserSchema = z.object({
 
 // --- Ticket schemas ---
 
+/** Types an issue can be created as or changed to in W1 (sub-tasks need a parent, W2). */
+export { STANDALONE_TICKET_TYPES };
+
 export const createTicketSchema = z.object({
   boardId: z.string().cuid(),
-  columnId: z.string().cuid(),
-  title: ticketTitleSchema,
+  /** Left out: the board's default column (defaultCreateColumn in src/lib/columns.ts). */
+  columnId: z.string().cuid().optional(),
+  title: z.string().trim().pipe(ticketTitleSchema),
+  type: z.enum(STANDALONE_TICKET_TYPES).optional(),
+  description: ticketDescriptionSchema,
+  priority: z.nativeEnum(Priority).optional(),
+  assigneeIds: z.array(z.string().cuid()).max(10, "Max 10 assignees").optional(),
+  labelIds: z.array(z.string().cuid()).max(20, "Max 20 labels").optional(),
+  dueDate: z.string().datetime().optional().nullable(),
+});
+
+export const setTicketTypeSchema = z.object({
+  ticketId: z.string().cuid(),
+  type: z.enum(STANDALONE_TICKET_TYPES),
 });
 
 export const updateTicketSchema = z.object({
@@ -105,9 +122,17 @@ export const deleteTicketSchema = z.object({
 
 // --- Board schemas ---
 
+/** A board key as typed: spaces and symbols dropped, upper-cased, then checked. */
+export const boardKeySchema = z
+  .string()
+  .transform(normalizeBoardKey)
+  .pipe(z.string().regex(BOARD_KEY_PATTERN, `The key must be ${BOARD_KEY_RULES}`));
+
 export const createBoardSchema = z.object({
   projectId: z.string().cuid("Invalid project"),
-  name: z.string().min(1, "Name is required").max(50),
+  name: z.string().trim().min(1, "Name is required").max(50),
+  /** Left out or empty: the database picks one from the name. */
+  key: z.union([z.literal(""), boardKeySchema]).optional(),
   department: z.enum(["DEV", "DESIGN", "MARKETING", "GENERAL"]),
   description: z.string().max(500).optional(),
   memberIds: z.array(z.string().cuid()).max(50).optional(),
@@ -125,6 +150,25 @@ export const updateColumnSchema = z.object({
   name: z.string().trim().min(1, "Column name is required").max(50),
   category: z.enum(["BACKLOG", "TODO", "IN_PROGRESS", "IN_REVIEW", "DONE"]),
   wipLimit: z.number().int().min(1).max(999).nullable(),
+});
+
+export const updateBoardSchema = z.object({
+  boardId: z.string().cuid(),
+  name: z.string().trim().min(1, "Name is required").max(50),
+  key: boardKeySchema,
+  description: z.string().trim().max(500).optional(),
+});
+
+export const deleteColumnSchema = z.object({
+  columnId: z.string().cuid(),
+  /** Where the column's issues go. Needed only when it holds any. */
+  moveToColumnId: z.string().cuid().optional(),
+});
+
+export const updateProjectSchema = z.object({
+  projectId: z.string().cuid(),
+  name: z.string().trim().min(1, "Project name is required").max(80),
+  description: z.string().trim().max(500).optional(),
 });
 
 export const reorderColumnSchema = z.object({

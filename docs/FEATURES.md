@@ -1,7 +1,7 @@
 # IFlow features (v1)
 
-Roles: **Admin** (manages the workspace), **Manager** (leads work, reviews, renames columns and sets what they count
-as), **Member**. Everyone, Admins included, can be assigned board issues.
+Roles: **Admin** (manages the workspace), **Manager** (leads work, reviews, and sets up the boards they can open:
+name, key and columns), **Member**. Everyone, Admins included, can be assigned board issues.
 "Code" points at the main files for each feature.
 
 ## Workspace and people
@@ -32,12 +32,14 @@ as), **Member**. Everyone, Admins included, can be assigned board issues.
 
 | Feature | What it does | Code |
 | --- | --- | --- |
-| Projects | Group boards, tracked pages, wiki notebooks and meetings. | `src/server/actions/project.actions.ts` |
-| Kanban boards | Columns, drag and drop, quick add, priorities, due dates, labels, several assignees, comments with @mentions, activity history. A WIP limit shows a warning when a column is over it; it doesn't block moves. Columns can be renamed but not yet added, reordered or deleted from the app. (Image attachments exist only in Page Tracker, not on Kanban tickets or Meetings.) | `src/app/(app)/board`, `src/components/board` |
-| Column meaning | Admins and managers set what each column *counts as* (Backlog, To do, In progress, In review, Done) from the column's settings. Reports, My Tasks, completion dates and the Page Tracker mirror use this, so renaming "Done" to "Shipped" breaks nothing. | `src/components/board/ColumnSettingsDialog.tsx`, `src/lib/columns.ts` |
+| Projects | Group boards, tracked pages, wiki notebooks and meetings. Admins create, rename and delete them from the project switcher. A new project starts with one board, named after it, with the standard columns. | `src/server/actions/project.actions.ts`, `src/components/shared/ProjectSwitcher.tsx` |
+| Kanban boards | Columns, drag and drop, quick add, priorities, due dates, labels, several assignees, comments with @mentions, activity history. A WIP limit shows a warning when a column is over it; it doesn't block moves. (Image attachments exist only in Page Tracker, not on Kanban issues or Meetings.) | `src/app/(app)/board`, `src/components/board` |
+| Issue keys and types | Each board has a key (DEV), and its issues are numbered DEV-1, DEV-2… by the database, so numbers never repeat. Keys show on cards, in the issue panel, in My Tasks and in ⌘K, which also finds an issue by its exact key. `/browse/DEV-42` is the permanent link (the panel's copy-link button gives it); it opens the issue for anyone who can see it and is a plain 404 for anyone else. Changing a board's key keeps its old key working. Every issue is a Task, Bug, Story or Epic (Sub-tasks come with parents in W2). | `src/lib/board/keys.ts`, `src/app/(app)/browse/[key]`, `prisma/migrations/20261212120000_issue_keys_and_types` |
+| Create issue | The top bar's Create button, the `C` key or ⌘K → Create issue: board, type, title, description, status, priority, assignees, labels and due date in one dialog, with "Create another". Only people who can open the board can be assigned. Quick add on a column still creates with a title only. | `src/components/board/CreateIssueDialog.tsx`, `src/server/actions/ticket.actions.ts` |
+| Board settings | Admins, and Managers on boards they can open: rename the board, change its key, and add, rename, reorder and delete columns. Each column is a status: what it *counts as* (Backlog, To do, In progress, In review, Done) drives reports, My Tasks, completion dates and the Page Tracker mirror, so renaming "Done" to "Shipped" breaks nothing. Deleting a column moves its issues to a column you pick; a board keeps at least one Done column. | `src/components/board/BoardSettingsDialog.tsx`, `src/server/actions/board.actions.ts`, `src/lib/columns.ts` |
 | My Tasks | Everything assigned to you, grouped by status, board or due date. | `src/app/(app)/my-tasks` |
 | Overview | Workspace dashboard: open/in-progress/done trends, focus list, most-active podium. | `src/app/(app)/overview` |
-| Reports | Tickets completed per person over time, average time to complete, open work per person, and expense burn. | `src/app/(app)/reports` |
+| Reports | Issues completed per person over time, average time to complete, open work per person, and expense burn. | `src/app/(app)/reports` |
 | Notifications | In-app notifications (no email yet) when you're assigned a board issue or Page Tracker work, @mentioned, asked to review, and for bugs and meetings; toasts for new ones. The bell checks every 30 seconds. | `src/components/shared/NotificationBell.tsx`, `src/lib/notify.ts` |
 
 ## Page Tracker

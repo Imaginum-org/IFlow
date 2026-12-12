@@ -21,6 +21,10 @@ interface UIState {
   setFilter: (key: keyof Pick<UIState, "filterDepartment" | "filterAssigneeId" | "filterPriority" | "filterLabel">, value: string) => void;
   clearFilters: () => void;
 
+  /** Board settings dialog: open (optionally scrolled to one column) or null. */
+  boardSettings: { columnId?: string } | null;
+  setBoardSettings: (v: { columnId?: string } | null) => void;
+
   // Create board dialog
   createBoardOpen: boolean;
   setCreateBoardOpen: (open: boolean) => void;
@@ -53,6 +57,9 @@ export const useUIStore = create<UIState>((set) => ({
       filterLabel: "all",
       boardQuery: "",
     }),
+
+  boardSettings: null,
+  setBoardSettings: (v) => set({ boardSettings: v }),
 
   createBoardOpen: false,
   setCreateBoardOpen: (open) => set({ createBoardOpen: open }),

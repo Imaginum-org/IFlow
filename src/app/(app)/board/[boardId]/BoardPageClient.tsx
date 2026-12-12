@@ -10,7 +10,9 @@ import { useState, useEffect, useMemo, useRef } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import { pingPresence } from "@/server/actions/ping";
 import { setProjectCookie } from "@/app/(app)/actions";
-import { Search, X } from "lucide-react";
+import { Plus, Search, Settings2, X } from "lucide-react";
+import { BoardSettingsDialog } from "@/components/board/BoardSettingsDialog";
+import { CREATE_ISSUE_EVENT } from "@/components/board/CreateIssueDialog";
 import { stageOf } from "@/components/shared/StatusGlyphs";
 import { Badge, Button, Input, Progress, Select } from "@/components/ui";
 import { getBoardFingerprint, sweepOverdueTickets } from "@/server/actions/board.actions";
@@ -58,6 +60,13 @@ export function BoardPageClient({
 }: BoardPageClientProps) {
   const { openTicketId, setOpenTicketId, closeTicketPanel } = useUIStore();
   const boardQuery = useUIStore((st) => st.boardQuery);
+  const boardSettings = useUIStore((st) => st.boardSettings);
+  const setBoardSettings = useUIStore((st) => st.setBoardSettings);
+  // Same rule as the server (boardManageDecision): the page only renders for people who can
+  // open the board, so here a Manager always has access.
+  const canManage = currentUserRole === "ADMIN" || currentUserRole === "MANAGER";
+  // The settings dialog belongs to this board: close it when leaving.
+  useEffect(() => () => setBoardSettings(null), [board.id, setBoardSettings]);
   const setBoardQuery = useUIStore((st) => st.setBoardQuery);
   const filterAssigneeId = useUIStore((st) => st.filterAssigneeId);
   const filterPriority = useUIStore((st) => st.filterPriority);
@@ -214,7 +223,7 @@ export function BoardPageClient({
     setTicketError(null);
     fetch(`/api/tickets/${openTicketId}`)
       .then(async (r) => {
-        if (!r.ok) throw new Error(r.status === 404 ? "Ticket not found" : "Couldn't load ticket");
+        if (!r.ok) throw new Error(r.status === 404 ? "Issue not found" : "Couldn't load issue");
         return (await r.json()) as TicketFull;
       })
       .then((data: TicketFull) => {
@@ -225,7 +234,7 @@ export function BoardPageClient({
       .catch((err) => {
         if (requestIdRef.current !== requestId) return;
         setOpenTicketData(null);
-        setTicketError(err instanceof Error ? err.message : "Couldn't load ticket");
+        setTicketError(err instanceof Error ? err.message : "Couldn't load issue");
         setIsLoadingTicket(false);
       });
   }, [openTicketId]);
@@ -256,7 +265,23 @@ export function BoardPageClient({
         <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 min-w-0">
           <h2 className="page-title truncate">{board.name}</h2>
           <span className="text-sm text-muted-foreground tabular-nums">
+            <span className="font-medium text-foreground/80" title={`Issues on this board are numbered ${board.key}-1, ${board.key}-2…`}>
+              {board.key}
+            </span>
+            <span aria-hidden="true"> / </span>
             {totalTickets} issue{totalTickets === 1 ? "" : "s"}
+          </span>
+          <span className="ml-auto flex items-center gap-1.5 self-center">
+            {canManage && (
+              <Button size="sm" onClick={() => setBoardSettings({})}>
+                <Settings2 size={14} />
+                Board settings
+              </Button>
+            )}
+            <Button size="sm" variant="primary" onClick={() => window.dispatchEvent(new CustomEvent(CREATE_ISSUE_EVENT, { detail: { boardId: board.id } }))} className="sm:hidden">
+              <Plus size={14} />
+              Create
+            </Button>
           </span>
           {board.description && <p className="basis-full text-sm text-muted-foreground truncate max-w-[560px]">{board.description}</p>}
         </div>
@@ -351,9 +376,25 @@ export function BoardPageClient({
           board={board}
           columns={columns}
           currentUserId={currentUserId}
-          canEditColumns={currentUserRole === "ADMIN" || currentUserRole === "MANAGER"}
+          canEditColumns={canManage}
         />
       </div>
+
+      {canManage && boardSettings && (
+        <BoardSettingsDialog
+          board={{ id: board.id, name: board.name, key: board.key, description: board.description }}
+          columns={columns.map((c) => ({
+            id: c.id,
+            name: c.name,
+            category: c.category,
+            wipLimit: c.wipLimit,
+            order: c.order,
+            count: (c as ColumnWithTickets & { ticketCount?: number }).ticketCount ?? c.tickets.length,
+          }))}
+          focusColumnId={boardSettings.columnId}
+          onClose={() => setBoardSettings(null)}
+        />
+      )}
 
       {/* Ticket panel slide-over */}
       <AnimatePresence>
@@ -378,7 +419,7 @@ export function BoardPageClient({
           <div className="fixed inset-y-0 right-0 w-full sm:w-[min(880px,100vw)] bg-surface-elevated border-l border-surface-border flex items-center justify-center z-40">
             <div className="flex flex-col items-center gap-3 text-muted-foreground">
               <div className="w-5 h-5 border-2 border-muted-foreground/25 border-t-muted-foreground rounded-full animate-spin" />
-              <p className="text-sm">Loading ticket…</p>
+              <p className="text-sm">Loading issue…</p>
             </div>
           </div>
         )}

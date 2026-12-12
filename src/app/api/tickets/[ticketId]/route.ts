@@ -86,7 +86,7 @@ export async function GET(
       createdBy: { select: { id: true, displayName: true, avatarColor: true } },
       labels: { select: { id: true, name: true, color: true } },
       column: { select: { id: true, name: true, category: true } },
-      board: { select: { id: true, name: true } },
+      board: { select: { id: true, name: true, key: true } },
       // Newest first so `take` keeps the latest; reversed below to read oldest-first (BE-13).
       comments: {
         include: { author: authorSelect },

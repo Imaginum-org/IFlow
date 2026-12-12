@@ -170,6 +170,26 @@ async function main() {
     assert.deepEqual(await a.ticket.findMany({ where: { board: { organizationId: B } } }), []);
   });
 
+  await check("board keys are per company: another company may use the same key", async () => {
+    const [boardA, projectB] = await Promise.all([
+      basePrisma.board.findFirstOrThrow({ where: { organizationId: A }, select: { key: true } }),
+      basePrisma.project.findFirstOrThrow({ where: { organizationId: B }, select: { id: true } }),
+    ]);
+    const clash = await basePrisma.board.findFirst({ where: { organizationId: B, OR: [{ key: boardA.key }, { previousKeys: { has: boardA.key } }] } });
+    const made = clash
+      ? null
+      : await basePrisma.board.create({
+          data: { organizationId: B, projectId: projectB.id, name: "Verify same key", slug: `verify-key-${Date.now().toString(36)}`, department: "GENERAL", key: boardA.key },
+        });
+    try {
+      assert.ok(clash || made?.key === boardA.key, "the same key in another company was refused");
+      // The scoped client of company A never sees B's board with that key.
+      assert.equal(await a.board.count({ where: { key: boardA.key } }), 1);
+    } finally {
+      if (made) await basePrisma.board.delete({ where: { id: made.id } });
+    }
+  });
+
   await check("a new workspace gets its starter content, and deleting it removes everything", async () => {
     const org = await basePrisma.organization.create({ data: { name: "Verify Co", slug: `verify-${Date.now().toString(36)}` } });
     try {
@@ -182,6 +202,12 @@ async function main() {
       assert.equal(await v.column.count({ where: { category: "DONE" } }), 1);
       assert.equal(await v.ticket.count(), 3);
       assert.equal(await v.label.count(), 3);
+      // M1: the first board's key comes from the company name; its starters are VC-1..3.
+      const board = await v.board.findFirstOrThrow({ select: { key: true, ticketCounter: true } });
+      assert.equal(board.key, "VC");
+      assert.equal(board.ticketCounter, 3);
+      const numbers = (await v.ticket.findMany({ select: { number: true }, orderBy: { number: "asc" } })).map((t) => t.number);
+      assert.deepEqual(numbers, [1, 2, 3]);
     } finally {
       await basePrisma.organization.delete({ where: { id: org.id } });
     }

@@ -6,7 +6,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "test": "tsx --test src/lib/page-tracker/*.test.ts src/lib/meetings/*.test.ts src/lib/db/*.test.ts src/lib/authz/*.test.ts src/lib/environments/*.test.ts src/lib/encryption.test.ts src/lib/safe-redirect.test.ts src/lib/validators/*.test.ts src/lib/rate-limit.test.ts src/lib/login-limit.test.ts src/lib/log.test.ts src/lib/email/*.test.ts src/lib/health.test.ts src/lib/app-url.test.ts src/lib/search.test.ts src/lib/github.test.ts src/lib/dashboard/*.test.ts src/lib/board/*.test.ts src/components/board/*.test.ts",
+    "test": "tsx --test src/lib/page-tracker/*.test.ts src/lib/meetings/*.test.ts src/lib/db/*.test.ts src/lib/authz/*.test.ts src/lib/environments/*.test.ts src/lib/encryption.test.ts src/lib/columns.test.ts src/lib/safe-redirect.test.ts src/lib/validators/*.test.ts src/lib/rate-limit.test.ts src/lib/login-limit.test.ts src/lib/log.test.ts src/lib/email/*.test.ts src/lib/health.test.ts src/lib/app-url.test.ts src/lib/search.test.ts src/lib/github.test.ts src/lib/dashboard/*.test.ts src/lib/board/*.test.ts src/components/board/*.test.ts",
     "postinstall": "prisma generate",
     "db:push": "prisma db push",
     "db:migrate": "prisma migrate dev",
