@@ -8,7 +8,7 @@ import type { ColumnCategory } from "@prisma/client";
 import { createColumn, deleteColumn, reorderColumn, updateBoard, updateColumn } from "@/server/actions/board.actions";
 import { COLUMN_CATEGORIES, guessColumnCategory } from "@/lib/columns";
 import { BOARD_KEY_RULES, isValidBoardKey, issueKey, normalizeBoardKey } from "@/lib/board/keys";
-import { Button, Dialog, Field, IconButton, Input, Select } from "@/components/ui";
+import { Button, Dialog, Field, IconButton, Input, Segmented, Select } from "@/components/ui";
 import { StageIcon, stageOf } from "@/components/shared/StatusGlyphs";
 import { cn } from "@/lib/utils";
 
@@ -19,13 +19,15 @@ export type SettingsColumn = { id: string; name: string; category: ColumnCategor
  * and its columns: add, rename, set what each counts as and its WIP limit, reorder, delete.
  * Every change saves on its own and refreshes the board behind the dialog.
  */
+type SettingsBoard = { id: string; name: string; key: string; description: string | null; type?: string; sprintLengthDays?: number };
+
 export function BoardSettingsDialog({
   board,
   columns,
   focusColumnId,
   onClose,
 }: {
-  board: { id: string; name: string; key: string; description: string | null };
+  board: SettingsBoard;
   columns: SettingsColumn[];
   focusColumnId?: string;
   onClose: () => void;
@@ -36,9 +38,10 @@ export function BoardSettingsDialog({
   const sorted = [...columns].sort((a, b) => a.order - b.order);
 
   return (
-    <Dialog size="lg" title="Board settings" description={`The name, key and columns of ${board.name}.`} onClose={onClose} footer={<Button onClick={onClose}>Done</Button>}>
+    <Dialog size="lg" title="Board settings" description={`The name, key, way of working and columns of ${board.name}.`} onClose={onClose} footer={<Button onClick={onClose}>Done</Button>}>
       <div className="space-y-8">
         <BoardSection board={board} onSaved={refresh} />
+        <WorkflowSection board={board} onSaved={refresh} />
         <section aria-labelledby="board-settings-columns">
           <div className="flex items-baseline justify-between gap-3 mb-1">
             <h3 id="board-settings-columns" className="text-sm font-semibold text-foreground">
@@ -70,7 +73,7 @@ export function BoardSettingsDialog({
   );
 }
 
-function BoardSection({ board, onSaved }: { board: { id: string; name: string; key: string; description: string | null }; onSaved: () => void }) {
+function BoardSection({ board, onSaved }: { board: SettingsBoard; onSaved: () => void }) {
   const [name, setName] = useState(board.name);
   const [key, setKey] = useState(board.key);
   const [busy, setBusy] = useState(false);
@@ -151,6 +154,85 @@ function BoardSection({ board, onSaved }: { board: { id: string; name: string; k
           </p>
         )}
       </form>
+    </section>
+  );
+}
+
+/** Kanban or Scrum, and the default sprint length (W4). Each change saves on its own. */
+function WorkflowSection({ board, onSaved }: { board: SettingsBoard; onSaved: () => void }) {
+  const [type, setType] = useState<"KANBAN" | "SCRUM">(board.type === "SCRUM" ? "SCRUM" : "KANBAN");
+  const [length, setLength] = useState(String(board.sprintLengthDays ?? 14));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const save = async (patch: { type?: "KANBAN" | "SCRUM"; sprintLengthDays?: number }) => {
+    setError(null);
+    setBusy(true);
+    const res = await updateBoard({ boardId: board.id, name: board.name, key: board.key, ...patch }).catch(() => ({
+      success: false as const,
+      error: "Couldn't reach IFlow. Check your connection.",
+    }));
+    setBusy(false);
+    if (!res.success) {
+      setError(res.error);
+      return false;
+    }
+    onSaved();
+    return true;
+  };
+
+  return (
+    <section aria-labelledby="board-settings-workflow">
+      <h3 id="board-settings-workflow" className="text-sm font-semibold text-foreground mb-1">
+        Way of working
+      </h3>
+      <p className="text-xs text-muted-foreground mb-3 leading-relaxed">
+        {type === "SCRUM"
+          ? "Scrum: the team plans work into sprints in the backlog, and the board shows the running sprint. Reports show burndown and velocity."
+          : "Kanban: the board shows every issue as it flows through the columns. Switch to Scrum to plan in sprints."}
+      </p>
+      <div className="flex flex-wrap items-end gap-4">
+        <Segmented
+          aria-label="Board type"
+          value={type}
+          onChange={async (v) => {
+            if (v === type || busy) return;
+            const prev = type;
+            setType(v);
+            if (await save({ type: v })) toast.success(v === "SCRUM" ? "Now a Scrum board. Plan a sprint in the Backlog tab." : "Now a Kanban board");
+            else setType(prev);
+          }}
+          options={[
+            { value: "KANBAN", label: "Kanban" },
+            { value: "SCRUM", label: "Scrum" },
+          ]}
+        />
+        {type === "SCRUM" && (
+          <form
+            className="flex items-end gap-2"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              const n = Number(length);
+              if (!Number.isInteger(n) || n < 1 || n > 60) return setError("Sprint length is 1 to 60 days");
+              if (await save({ sprintLengthDays: n })) toast.success(`New sprints run ${n} day${n === 1 ? "" : "s"}`);
+            }}
+          >
+            <Field label="Sprint length (days)" className="w-40">
+              <Input type="number" min={1} max={60} step={1} value={length} onChange={(e) => setLength(e.target.value)} />
+            </Field>
+            {Number(length) !== (board.sprintLengthDays ?? 14) && (
+              <Button type="submit" size="sm" variant="primary" loading={busy}>
+                Save
+              </Button>
+            )}
+          </form>
+        )}
+      </div>
+      {error && (
+        <p className="mt-2 text-sm text-danger" role="alert">
+          {error}
+        </p>
+      )}
     </section>
   );
 }

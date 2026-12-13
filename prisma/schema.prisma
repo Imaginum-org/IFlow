@@ -58,6 +58,9 @@ model Organization {
   channelMembers       ChannelMember[]
   messages             Message[]
   messageReactions     MessageReaction[]
+  sprints              Sprint[]
+  sprintEvents         SprintEvent[]
+  savedFilters         SavedFilter[]
   users                User[]
   invitations          Invitation[]
   auditLogs            AuditLog[]
@@ -217,6 +220,9 @@ model User {
   createdChannels        Channel[]            @relation("ChannelCreator")
   messages               Message[]            @relation("MessageAuthor")
   messageReactions       MessageReaction[]
+  createdSprints         Sprint[]             @relation("SprintCreator")
+  sprintEvents           SprintEvent[]        @relation("SprintEventActor")
+  savedFilters           SavedFilter[]        @relation("SavedFilterOwner")
   notifications          Notification[] @relation("NotificationRecipient")
   triggeredNotifications Notification[] @relation("NotificationActor")
   ownedTrackerPages      TrackerPage[]        @relation("PageOwner")
@@ -281,13 +287,24 @@ model Board {
   lastSweptAt    DateTime?
   organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   project        Project      @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  /// Kanban shows every issue; Scrum shows the active sprint's issues and plans the rest in sprints (W4).
+  type             BoardType     @default(KANBAN)
+  /// Length of a new sprint in days (1-60); each sprint can still set its own dates.
+  sprintLengthDays Int           @default(14)
   columns        Column[]
   tickets        Ticket[]
   members        User[]       @relation("BoardAccess")
+  sprints        Sprint[]
+  savedFilters   SavedFilter[]
 
   @@unique([organizationId, slug])
   @@unique([organizationId, key])
   @@index([projectId])
+}
+
+enum BoardType {
+  KANBAN
+  SCRUM
 }
 
 /// What a column means, independent of its name ("Shipped", "Done", "Live"...).
@@ -346,10 +363,19 @@ model Ticket {
   /// Epic of a Story/Task/Bug, or the Story/Task/Bug of a Sub-task; always on the same board
   /// (rules in src/lib/board/hierarchy.ts). Deleting a parent deletes its sub-tasks (deleteTicket).
   parentId       String?
+  /// The sprint it is planned in (Scrum boards); null = the backlog. Always a sprint of the same board
+  /// (trigger ticket_sprint_board). Sub-tasks follow their parent.
+  sprintId       String?
+  /// Story points (0-1000); null = not estimated.
+  storyPoints    Int?
+  /// Backlog position, lower = higher up. 0 on insert means "last": the database picks it (trigger ticket_rank).
+  rank           Int           @default(0)
   createdAt      DateTime      @default(now())
   updatedAt      DateTime      @updatedAt
   lastActivityAt DateTime      @default(now())
   organization   Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  sprint         Sprint?       @relation(fields: [sprintId], references: [id], onDelete: SetNull)
+  sprintEvents   SprintEvent[]
   parent         Ticket?       @relation("TicketParent", fields: [parentId], references: [id], onDelete: SetNull)
   children       Ticket[]      @relation("TicketParent")
   linksFrom      TicketLink[]  @relation("TicketLinkFrom")
@@ -372,6 +398,95 @@ model Ticket {
   @@index([boardId, columnId])
   @@index([assigneeId])
   @@index([organizationId, updatedAt])
+  @@index([sprintId])
+  @@index([boardId, rank])
+  @@index([columnId, order, id])
+}
+
+enum SprintState {
+  FUTURE
+  ACTIVE
+  CLOSED
+}
+
+/// A Scrum board's time-boxed plan. At most one ACTIVE sprint per board (trigger sprint_one_active).
+model Sprint {
+  id              String        @id @default(cuid())
+  organizationId  String        @default(dbgenerated("current_setting('app.org_id'::text)"))
+  boardId         String
+  name            String
+  goal            String?
+  state           SprintState   @default(FUTURE)
+  startDate       DateTime?
+  endDate         DateTime?
+  completedAt     DateTime?
+  /// Snapshot at start: issues and story points not yet done (the burndown starts here).
+  committedIssues Int?
+  committedPoints Int?
+  /// Snapshot at completion: issues and story points finished in the sprint (velocity).
+  completedIssues Int?
+  completedPoints Int?
+  createdById     String?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+  organization    Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  board           Board         @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  createdBy       User?         @relation("SprintCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  tickets         Ticket[]
+  events          SprintEvent[]
+
+  @@index([boardId, state])
+}
+
+enum SprintEventKind {
+  STARTED
+  ADDED
+  REMOVED
+  ESTIMATED
+  DONE
+  REOPENED
+  COMPLETED
+}
+
+/// Append-only history of an active sprint's remaining work, for the burndown (src/lib/sprints).
+/// `points` and `issues` are the change in what is left to do (negative = less left).
+model SprintEvent {
+  id             String          @id @default(cuid())
+  organizationId String          @default(dbgenerated("current_setting('app.org_id'::text)"))
+  sprintId       String
+  ticketId       String?
+  actorId        String?
+  kind           SprintEventKind
+  points         Int             @default(0)
+  issues         Int             @default(0)
+  at             DateTime        @default(now())
+  organization   Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  sprint         Sprint          @relation(fields: [sprintId], references: [id], onDelete: Cascade)
+  ticket         Ticket?         @relation(fields: [ticketId], references: [id], onDelete: SetNull)
+  actor          User?           @relation("SprintEventActor", fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([sprintId, at])
+  @@index([ticketId])
+}
+
+/// A named issue filter (the list view's URL query). Shared ones are visible to everyone who can
+/// open its board (or the whole company when it has no board).
+model SavedFilter {
+  id             String       @id @default(cuid())
+  organizationId String       @default(dbgenerated("current_setting('app.org_id'::text)"))
+  ownerId        String
+  boardId        String?
+  name           String
+  query          String
+  shared         Boolean      @default(false)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  owner          User         @relation("SavedFilterOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  board          Board?       @relation(fields: [boardId], references: [id], onDelete: Cascade)
+
+  @@index([ownerId])
+  @@index([boardId])
 }
 
 /// How two issues relate. One row per pair and type: "A blocks B" is stored once, and B shows

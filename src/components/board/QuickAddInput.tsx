@@ -32,6 +32,8 @@ export function QuickAddInput({ boardId, columnId, onClose }: QuickAddInputProps
       boardId,
       columnId,
       title: title.trim(),
+      // On a Scrum board the running sprint (it is what the board shows); ignored elsewhere.
+      sprintId: "active",
     });
 
     if (result.success) {

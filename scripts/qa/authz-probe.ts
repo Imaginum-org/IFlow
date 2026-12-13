@@ -153,7 +153,7 @@ async function main() {
 
   const jAdmin = await login("admin"), jKamal = await login("kamal"), jAditya = await login("aditya"), jAcme = await login("acme.dev");
   // compile the pages that import the actions so their ids are in the manifest
-  for (const p of [`/board/${dev.id}`, "/my-tasks", "/environments", `/environments/${envA.id}`, "/wiki", "/people", "/admin", "/meetings", "/overview", "/chat"]) await get(jAdmin, p);
+  for (const p of [`/board/${dev.id}`, "/my-tasks", "/environments", `/environments/${envA.id}`, "/wiki", "/people", "/admin", "/meetings", "/overview", "/chat", `/board/${dev.id}/list`, `/board/${dev.id}/backlog`, "/issues"]) await get(jAdmin, p);
   IDS = actionIds();
 
   // ── BE-01 / QA-01 board access ──
@@ -675,6 +675,124 @@ async function main() {
     await db.ticket.deleteMany({ where: { title: { startsWith: "QA-PROBE chat" } } });
     await db.message.deleteMany({ where: { id: { in: [UNF].filter(Boolean) } } });
     await db.channel.deleteMany({ where: { id: { in: [PRIV, PROJ, DM].filter(Boolean) } } });
+  }
+
+  // ── Work flow W3/W4: lists, filters, bulk edit, CSV, saved filters, sprints ──
+  {
+    const devTickets = await db.ticket.findMany({ where: { boardId: dev.id, type: { notIn: ["EPIC", "SUBTASK"] } }, orderBy: { createdAt: "asc" }, take: 3, include: { board: { select: { key: true } } } });
+    const [d1, d2, d3] = devTickets;
+    const keyOf = (t: { number: number; board: { key: string } }) => `${t.board.key}-${t.number}`;
+    const t1Key = `${design.key}-${t1.number}`, t2Key = `${design.key}-${t2.number}`;
+
+    // Lists and exports show only issues the person can open.
+    for (const view of ["list", "backlog", "reports"]) check(`W3: MEMBER kamal: /board/<Design>/${view} is not-found`, isNotFoundPage(await get(jKamal, `/board/${design.id}/${view}`)));
+    const all = await get(jKamal, "/issues");
+    check("W3: /issues shows kamal's assigned Design issue but not a hidden one", all.status === 200 && all.body.includes(t1Key) && !all.body.includes(t2Key), `status ${all.status}`);
+    const csv = await get(jKamal, "/api/issues/export");
+    check("W3: CSV export has the assigned Design issue, not the hidden one", csv.status === 200 && csv.body.includes(t1Key) && !csv.body.includes(t2Key), `status ${csv.status}`);
+    check("W3: CSV export of the Design board is refused for kamal", (await get(jKamal, `/api/issues/export?boardId=${design.id}`)).status === 404);
+    check("W3: CSV export signed out = 401", (await get(null, "/api/issues/export")).status === 401);
+    const formula = await db.ticket.update({ where: { id: d3.id }, data: { title: "=HYPERLINK(\"http://evil.example\")" } });
+    const csvDev = await get(jAdmin, `/api/issues/export?boardId=${dev.id}&q=HYPERLINK`);
+    check("W3: CSV export neutralises spreadsheet formulas", csvDev.body.includes(`"'=HYPERLINK(""http://evil.example"")"`), csvDev.body.slice(0, 160));
+    await db.ticket.update({ where: { id: d3.id }, data: { title: d3.title } });
+    void formula;
+    const crossCsv = await get(jAcme, `/api/issues/export?boardId=${dev.id}`);
+    check("CROSS-TENANT acme.dev: CSV export of an Imaginum board = 404", crossCsv.status === 404, String(crossCsv.status));
+    const page = await act(jKamal, "loadIssuePage", { boardId: design.id, query: "", offset: 0 });
+    check("W3: loadIssuePage for a board kamal can't open is refused", denied(page), show(page));
+
+    // Bulk edit: all or nothing on access, and the same rules as single edits.
+    const before3 = await db.ticket.findMany({ where: { id: { in: [d1.id, t2.id] } }, select: { id: true, priority: true } });
+    const mixed = await act(jKamal, "bulkEditIssues", { ticketIds: [d1.id, t2.id], change: { field: "priority", priority: "URGENT" } });
+    const after3 = await db.ticket.findMany({ where: { id: { in: [d1.id, t2.id] } }, select: { id: true, priority: true } });
+    check("W3: bulk edit with one hidden issue is refused and changes nothing", denied(mixed) && JSON.stringify(before3) === JSON.stringify(after3), show(mixed));
+    const okBulk = await act(jKamal, "bulkEditIssues", { ticketIds: [d1.id, d2.id], change: { field: "priority", priority: "HIGH" } });
+    check("W3: bulk edit on issues kamal can open works", okBulk.ok && (await db.ticket.count({ where: { id: { in: [d1.id, d2.id] }, priority: "HIGH" } })) === 2, show(okBulk));
+    check("W3: bulk edit logs activity per issue", (await db.activityLog.count({ where: { ticketId: { in: [d1.id, d2.id] }, action: "PRIORITY_CHANGED", userId: kamal.id, createdAt: { gte: new Date(Date.now() - 60_000) } } })) >= 1);
+    const noAccessAssignee = await act(jAdmin, "bulkEditIssues", { ticketIds: [t2.id], change: { field: "assignee", userId: kamal.id } });
+    check("W3: bulk assign to someone who can't open the board is refused", denied(noAccessAssignee), show(noAccessAssignee));
+    const tooMany = await act(jAdmin, "bulkEditIssues", { ticketIds: Array.from({ length: 101 }, (_, i) => `cqaprobe${String(i).padStart(17, "0")}`), change: { field: "priority", priority: "LOW" } });
+    check("W3: bulk edit of more than 100 issues is refused", denied(tooMany), show(tooMany));
+    const xtBulk = await act(jAcme, "bulkEditIssues", { ticketIds: [d1.id], change: { field: "priority", priority: "LOW" } });
+    check("CROSS-TENANT acme.dev: bulk edit of an Imaginum issue refused", denied(xtBulk) && (await db.ticket.findUniqueOrThrow({ where: { id: d1.id } })).priority === "HIGH", show(xtBulk));
+
+    // Saved filters: private by default, shared ones to people who can open the board.
+    const mine = await act(jKamal, "saveFilter", { boardId: dev.id, name: "QA-PROBE private", query: "assignee=me", shared: false });
+    const team = await act(jKamal, "saveFilter", { boardId: dev.id, name: "QA-PROBE shared", query: "priority=high&bogus=1", shared: true });
+    check("W3: kamal saves a private and a shared filter on Dev", mine.ok && team.ok, `${show(mine)} ${show(team)}`);
+    check("W3: saved filter queries are cleaned (unknown keys dropped)", team.value?.data?.query === "priority=HIGH", JSON.stringify(team.value?.data?.query));
+    const seen = await act(jAditya, "listSavedFilters", { boardId: dev.id });
+    const names = (seen.value?.data ?? []).map((f: { name: string }) => f.name);
+    check("W3: a teammate sees the shared filter but not the private one", seen.ok && names.includes("QA-PROBE shared") && !names.includes("QA-PROBE private"), JSON.stringify(names));
+    const onDesign = await act(jKamal, "saveFilter", { boardId: design.id, name: "QA-PROBE nope", query: "", shared: true });
+    check("W3: saving a filter on a board kamal can't open is refused", denied(onDesign), show(onDesign));
+    const listDesign = await act(jKamal, "listSavedFilters", { boardId: design.id });
+    check("W3: listing filters of a board kamal can't open is refused", denied(listDesign), show(listDesign));
+    const delOther = await act(jAditya, "deleteSavedFilter", { filterId: team.value?.data?.id });
+    check("W3: a non-owner MANAGER can't delete someone's filter", denied(delOther) && !!(await db.savedFilter.findUnique({ where: { id: team.value?.data?.id ?? "x" } })), show(delOther));
+    const xtFilter = await act(jAcme, "listSavedFilters", { boardId: dev.id });
+    check("CROSS-TENANT acme.dev: listing an Imaginum board's filters refused", denied(xtFilter), show(xtFilter));
+
+    // Sprints: managers run them, everyone on the board plans.
+    await db.board.update({ where: { id: dev.id }, data: { type: "SCRUM" } });
+    try {
+      const memberSprint = await act(jKamal, "createSprint", { boardId: dev.id });
+      check("W4: MEMBER can't create a sprint", denied(memberSprint), show(memberSprint));
+      const designSprint = await act(jAditya, "createSprint", { boardId: design.id });
+      check("W4: MANAGER without access to Design can't create a sprint there", denied(designSprint), show(designSprint));
+      const sp = await act(jAditya, "createSprint", { boardId: dev.id, goal: "QA-PROBE goal" });
+      check("W4: MANAGER creates a sprint on Dev", sp.ok, show(sp));
+      const sprintId = sp.value?.data?.id as string;
+      const plan = await act(jKamal, "setTicketSprint", { ticketId: d1.id, sprintId });
+      check("W4: MEMBER plans an issue into the sprint", plan.ok && (await db.ticket.findUniqueOrThrow({ where: { id: d1.id } })).sprintId === sprintId, show(plan));
+      const pts = await act(jKamal, "setStoryPoints", { ticketId: d1.id, points: 5 });
+      check("W4: MEMBER estimates an issue", pts.ok, show(pts));
+      const hiddenPts = await act(jKamal, "setStoryPoints", { ticketId: t2.id, points: 3 });
+      check("W4: estimating a hidden issue is refused", denied(hiddenPts), show(hiddenPts));
+      const hiddenRank = await act(jKamal, "rankIssue", { ticketId: t2.id, sprintId: null, prevId: null, nextId: null });
+      check("W4: ranking a hidden issue is refused", denied(hiddenRank), show(hiddenRank));
+      const assignedRank = await act(jKamal, "setTicketSprint", { ticketId: t1.id, sprintId: null });
+      check("W4: planning needs board access, not just being assigned", denied(assignedRank), show(assignedRank));
+      const crossSprint = await act(jAdmin, "setTicketSprint", { ticketId: t1.id, sprintId });
+      check("W4: an issue can't join another board's sprint", denied(crossSprint), show(crossSprint));
+      const memberStart = await act(jKamal, "startSprint", { sprintId });
+      check("W4: MEMBER can't start a sprint", denied(memberStart), show(memberStart));
+      const xtStart = await act(jAcme, "startSprint", { sprintId });
+      check("CROSS-TENANT acme.dev: starting an Imaginum sprint refused", denied(xtStart), show(xtStart));
+      const start = await act(jAditya, "startSprint", { sprintId });
+      const started = await db.sprint.findUniqueOrThrow({ where: { id: sprintId } });
+      check("W4: MANAGER starts the sprint; it snapshots its commitment", start.ok && started.state === "ACTIVE" && started.committedIssues === 1 && started.committedPoints === 5, show(start));
+      const second = await act(jAditya, "createSprint", { boardId: dev.id });
+      const secondStart = await act(jAditya, "startSprint", { sprintId: second.value?.data?.id });
+      check("W4: a second sprint can't start while one is active", denied(secondStart), show(secondStart));
+      const boardPage = await get(jAdmin, `/board/${dev.id}`);
+      check("W4: the Scrum board shows the sprint's issue and not the backlog's", boardPage.body.includes(d1.title) && !boardPage.body.includes(d2.title));
+      const doneCol = dev.columns.find((c) => c.category === "DONE")!;
+      const mv = await act(jKamal, "moveTicket", { ticketId: d1.id, toColumnId: doneCol.id, toOrder: 0 });
+      const ev = await db.sprintEvent.findFirst({ where: { sprintId, ticketId: d1.id, kind: "DONE" } });
+      check("W4: finishing a sprint issue is recorded for the burndown", mv.ok && ev?.points === -5 && ev.issues === -1, `${show(mv)} ${JSON.stringify(ev)}`);
+      const reports = await get(jAdmin, `/board/${dev.id}/reports`);
+      check("W4: the Reports tab renders the burndown", reports.status === 200 && reports.body.includes("Burndown"), String(reports.status));
+      const memberComplete = await act(jKamal, "completeSprint", { sprintId, moveTo: "backlog" });
+      check("W4: MEMBER can't complete a sprint", denied(memberComplete), show(memberComplete));
+      await db.ticket.update({ where: { id: d2.id }, data: { sprintId } });
+      const complete = await act(jAditya, "completeSprint", { sprintId, moveTo: "backlog" });
+      const closed = await db.sprint.findUniqueOrThrow({ where: { id: sprintId } });
+      const d2After = await db.ticket.findUniqueOrThrow({ where: { id: d2.id } });
+      const d1After = await db.ticket.findUniqueOrThrow({ where: { id: d1.id } });
+      check("W4: completing keeps done work in the sprint and moves the rest", complete.ok && closed.state === "CLOSED" && closed.completedPoints === 5 && d1After.sprintId === sprintId && d2After.sprintId === null, show(complete));
+      const toKanban = await act(jAditya, "updateBoard", { boardId: dev.id, name: dev.name, key: dev.key, type: "KANBAN" });
+      check("W4: a manager can switch the board back to Kanban when no sprint runs", toKanban.ok, show(toKanban));
+      void keyOf;
+    } finally {
+      await db.ticket.updateMany({ where: { boardId: dev.id }, data: { sprintId: null } });
+      await db.ticket.updateMany({ where: { id: { in: devTickets.map((t) => t.id) } }, data: { storyPoints: null } });
+      for (const t of devTickets) await db.ticket.update({ where: { id: t.id }, data: { columnId: t.columnId, order: t.order, priority: t.priority, completedAt: t.completedAt } });
+      await db.sprint.deleteMany({ where: { boardId: dev.id } });
+      await db.board.update({ where: { id: dev.id }, data: { type: "KANBAN" } });
+      await db.savedFilter.deleteMany({ where: { name: { startsWith: "QA-PROBE" } } });
+    }
   }
 
   // ── QA-02 staff takeover ──

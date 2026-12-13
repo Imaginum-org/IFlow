@@ -86,6 +86,8 @@ export const createTicketSchema = z
     assigneeIds: z.array(z.string().cuid()).max(10, "Max 10 assignees").optional(),
     labelIds: z.array(z.string().cuid()).max(20, "Max 20 labels").optional(),
     dueDate: z.string().datetime().optional().nullable(),
+    /** A sprint id, "active" (the board's running sprint, if any) or null for the backlog. */
+    sprintId: z.union([z.literal("active"), z.string().cuid()]).optional().nullable(),
   })
   .refine((v) => v.type !== "SUBTASK" || !!v.parentId, { message: "A sub-task needs a parent issue", path: ["parentId"] });
 
@@ -185,6 +187,9 @@ export const updateBoardSchema = z.object({
   name: z.string().trim().min(1, "Name is required").max(50),
   key: boardKeySchema,
   description: z.string().trim().max(500).optional(),
+  /** Kanban or Scrum (W4) and the default sprint length; left out = unchanged. */
+  type: z.enum(["KANBAN", "SCRUM"]).optional(),
+  sprintLengthDays: z.number().int().min(1).max(60).optional(),
 });
 
 export const deleteColumnSchema = z.object({

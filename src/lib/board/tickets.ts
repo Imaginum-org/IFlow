@@ -22,6 +22,14 @@ export const BOARD_TICKET_INCLUDE = {
 
 const BOARD_ORDER = [{ order: "asc" as const }, { id: "asc" as const }];
 
+/**
+ * Which of a board's issues its board view shows (W4): all of them on a Kanban board, only the
+ * active sprint's on a Scrum board (none while no sprint is running; the backlog plans the rest).
+ */
+export function boardTicketScope(board: { type: string }): Prisma.TicketWhereInput {
+  return board.type === "SCRUM" ? { sprint: { state: "ACTIVE" } } : {};
+}
+
 type RawTicket = Awaited<ReturnType<typeof fetchRaw>>[number];
 
 function fetchRaw(where: Prisma.TicketWhereInput, take?: number) {
@@ -42,8 +50,14 @@ export async function decorateTickets(tickets: RawTicket[]) {
 export type BoardTicket = Awaited<ReturnType<typeof decorateTickets>>[number];
 
 /** One page of a column's tickets after `cursor` (null = from the start). */
-export async function columnTicketPage(boardId: string, columnId: string, cursor: TicketCursor | null, size = DONE_PAGE_SIZE) {
-  const rows = await fetchRaw({ boardId, columnId, ...(cursor ? afterCursorWhere(cursor) : {}) }, size + 1);
+export async function columnTicketPage(
+  boardId: string,
+  columnId: string,
+  cursor: TicketCursor | null,
+  size = DONE_PAGE_SIZE,
+  scope: Prisma.TicketWhereInput = {},
+) {
+  const rows = await fetchRaw({ AND: [{ boardId, columnId, ...(cursor ? afterCursorWhere(cursor) : {}) }, scope] }, size + 1);
   const { items, nextCursor } = pageOf(rows, size);
   return { tickets: await decorateTickets(items), nextCursor };
 }
@@ -53,13 +67,17 @@ export async function columnTicketPage(boardId: string, columnId: string, cursor
  * columns, the first page for Done columns. Returns per-column tickets plus
  * the column's total and next cursor.
  */
-export async function loadBoardColumnTickets(boardId: string, columns: { id: string; category: string }[]) {
+export async function loadBoardColumnTickets(
+  boardId: string,
+  columns: { id: string; category: string }[],
+  scope: Prisma.TicketWhereInput = {},
+) {
   const open = columns.filter((c) => c.category !== "DONE").map((c) => c.id);
   const done = columns.filter((c) => c.category === "DONE").map((c) => c.id);
   const [openRows, ...donePages] = await Promise.all([
-    open.length ? fetchRaw({ boardId, columnId: { in: open } }) : Promise.resolve([] as RawTicket[]),
+    open.length ? fetchRaw({ AND: [{ boardId, columnId: { in: open } }, scope] }) : Promise.resolve([] as RawTicket[]),
     ...done.map(async (columnId) => {
-      const rows = await fetchRaw({ boardId, columnId }, DONE_PAGE_SIZE + 1);
+      const rows = await fetchRaw({ AND: [{ boardId, columnId }, scope] }, DONE_PAGE_SIZE + 1);
       return { columnId, ...pageOf(rows, DONE_PAGE_SIZE) };
     }),
   ]);

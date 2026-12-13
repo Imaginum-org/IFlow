@@ -1,13 +1,13 @@
 "use client";
 
-import { AnimatePresence, MotionConfig } from "framer-motion";
+import { MotionConfig } from "framer-motion";
 import { useUIStore } from "@/stores/ui.store";
 import { BoardCanvas, type BoardCanvasHandle } from "@/components/board/BoardCanvas";
-import type { TicketFull } from "@/components/board/TicketPanel";
-import dynamic from "next/dynamic";
-import { PanelSkeleton } from "@/components/shared/Skeletons";
-import { useState, useEffect, useMemo, useRef } from "react";
-import { useSearchParams, useRouter } from "next/navigation";
+import { IssuePanelHost } from "@/components/board/IssuePanelHost";
+import { BoardTabs } from "@/components/board/BoardTabs";
+import { SprintStrip, type ActiveSprint } from "@/components/sprints/SprintStrip";
+import { useEffect, useMemo, useRef } from "react";
+import { useRouter } from "next/navigation";
 import { pingPresence } from "@/server/actions/ping";
 import { setProjectCookie } from "@/app/(app)/actions";
 import { Plus, Search, Settings2, X } from "lucide-react";
@@ -20,12 +20,6 @@ import { toast } from "sonner";
 import type { Board, Column, Ticket, User, Label } from "@prisma/client";
 import { avatarTextColor } from "@/components/shared/avatar-text";
 import { useClock } from "@/components/shared/clock";
-
-// Ticket panel (tiptap-free but form-heavy) loads on first open, not with the board
-const TicketPanel = dynamic(
-  () => import("@/components/board/TicketPanel").then((m) => m.TicketPanel),
-  { ssr: false, loading: () => <PanelSkeleton /> }
-);
 
 type TicketWithRelations = Ticket & {
   assignee: Pick<User, "id" | "displayName" | "avatarColor"> | null;
@@ -47,6 +41,8 @@ interface BoardPageClientProps {
   currentUserRole: "ADMIN" | "MANAGER" | "MEMBER";
   /** The board belongs to a project other than the one the sidebar shows (opened from My Tasks, a notification, a link). */
   inOtherProject?: boolean;
+  /** Scrum boards: the running sprint, if any (W4). */
+  activeSprint?: ActiveSprint | null;
 }
 
 export function BoardPageClient({
@@ -57,8 +53,9 @@ export function BoardPageClient({
   currentUserId,
   currentUserRole,
   inOtherProject = false,
+  activeSprint = null,
 }: BoardPageClientProps) {
-  const { openTicketId, setOpenTicketId, closeTicketPanel } = useUIStore();
+  const scrum = board.type === "SCRUM";
   const boardQuery = useUIStore((st) => st.boardQuery);
   const boardSettings = useUIStore((st) => st.boardSettings);
   const setBoardSettings = useUIStore((st) => st.setBoardSettings);
@@ -73,11 +70,6 @@ export function BoardPageClient({
   const setFilter = useUIStore((st) => st.setFilter);
   const clearFilters = useUIStore((st) => st.clearFilters);
   const filtersActive = boardQuery !== "" || filterAssigneeId !== "all" || filterPriority !== "all";
-  const [openTicketData, setOpenTicketData] = useState<TicketFull | null>(null);
-  const [isLoadingTicket, setIsLoadingTicket] = useState(false);
-  const [ticketError, setTicketError] = useState<string | null>(null);
-  const requestIdRef = useRef(0);
-  const searchParams = useSearchParams();
   const router = useRouter();
   const clock = useClock();
   // The panel reports comment changes here so the card's count updates at once.
@@ -176,69 +168,6 @@ export function BoardPageClient({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [board.id]);
 
-  // A ticket id left open on another board must never leak into this one.
-  useEffect(() => {
-    closeTicketPanel();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [board.id]);
-
-  // Deep link support: /board/[id]?ticket=xxx (calendar, my-tasks, notifications, shared links)
-  useEffect(() => {
-    const ticketParam = searchParams.get("ticket");
-    if (ticketParam && ticketParam !== useUIStore.getState().openTicketId) {
-      setOpenTicketId(ticketParam);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchParams]);
-
-  // Keep ?ticket= in the address bar while a ticket is open, so the link can be copied
-  // and a refresh reopens it. history.replaceState updates useSearchParams without a
-  // server round-trip (no board re-render).
-  const prevOpenRef = useRef<string | null>(null);
-  useEffect(() => {
-    const prev = prevOpenRef.current;
-    prevOpenRef.current = openTicketId;
-    const url = new URL(window.location.href);
-    const current = url.searchParams.get("ticket");
-    if (openTicketId) {
-      if (current === openTicketId) return;
-      url.searchParams.set("ticket", openTicketId);
-    } else {
-      if (!prev || !current) return;
-      url.searchParams.delete("ticket");
-    }
-    window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
-  }, [openTicketId]);
-
-  // Fetch full ticket data when panel opens (race-safe: only the latest
-  // request may write state, and error payloads never reach the panel).
-  useEffect(() => {
-    if (!openTicketId) {
-      setOpenTicketData(null);
-      setTicketError(null);
-      return;
-    }
-    const requestId = ++requestIdRef.current;
-    setIsLoadingTicket(true);
-    setTicketError(null);
-    fetch(`/api/tickets/${openTicketId}`)
-      .then(async (r) => {
-        if (!r.ok) throw new Error(r.status === 404 ? "Issue not found" : "Couldn't load issue");
-        return (await r.json()) as TicketFull;
-      })
-      .then((data: TicketFull) => {
-        if (requestIdRef.current !== requestId) return;
-        setOpenTicketData(data);
-        setIsLoadingTicket(false);
-      })
-      .catch((err) => {
-        if (requestIdRef.current !== requestId) return;
-        setOpenTicketData(null);
-        setTicketError(err instanceof Error ? err.message : "Couldn't load issue");
-        setIsLoadingTicket(false);
-      });
-  }, [openTicketId]);
-
   const allColumns = columns.map((c) => ({ id: c.id, name: c.name, order: c.order }));
 
   // Online = last seen within 5 minutes. Measured against useClock(), not
@@ -285,6 +214,13 @@ export function BoardPageClient({
           </span>
           {board.description && <p className="basis-full text-sm text-muted-foreground truncate max-w-[560px]">{board.description}</p>}
         </div>
+
+        <BoardTabs boardId={board.id} scrum={scrum} />
+      </header>
+
+      {scrum && <SprintStrip boardId={board.id} sprint={activeSprint} canManage={canManage} />}
+
+      <div className="flex-shrink-0 border-b border-surface-border px-4 sm:px-6 py-3">
 
         {/* Filters: hide cards that don't match — drag & drop is unaffected */}
         <div className="flex flex-wrap items-center gap-2">
@@ -367,7 +303,7 @@ export function BoardPageClient({
             )}
           </div>
         </div>
-      </header>
+      </div>
 
       {/* Kanban canvas */}
       <div className="flex-1 overflow-hidden relative">
@@ -382,7 +318,7 @@ export function BoardPageClient({
 
       {canManage && boardSettings && (
         <BoardSettingsDialog
-          board={{ id: board.id, name: board.name, key: board.key, description: board.description }}
+          board={{ id: board.id, name: board.name, key: board.key, description: board.description, type: board.type, sprintLengthDays: board.sprintLengthDays }}
           columns={columns.map((c) => ({
             id: c.id,
             name: c.name,
@@ -396,49 +332,16 @@ export function BoardPageClient({
         />
       )}
 
-      {/* Ticket panel slide-over */}
-      <AnimatePresence>
-        {openTicketId && openTicketData && !isLoadingTicket && (
-          <TicketPanel
-            key={openTicketData.id}
-            ticket={openTicketData}
-            allUsers={allUsers}
-            allLabels={allLabels}
-            allColumns={allColumns}
-            currentUserId={currentUserId}
-            currentUserRole={currentUserRole}
-            boardMemberIds={boardMemberIds}
-            onCommentCountChange={(ticketId, delta) => canvasRef.current?.adjustCommentCount(ticketId, delta)}
-          />
-        )}
-      </AnimatePresence>
-
-      {/* Loading indicator while ticket data is being fetched */}
-      <AnimatePresence>
-        {openTicketId && isLoadingTicket && (
-          <div className="fixed inset-y-0 right-0 w-full sm:w-[min(880px,100vw)] bg-surface-elevated border-l border-surface-border flex items-center justify-center z-40">
-            <div className="flex flex-col items-center gap-3 text-muted-foreground">
-              <div className="w-5 h-5 border-2 border-muted-foreground/25 border-t-muted-foreground rounded-full animate-spin" />
-              <p className="text-sm">Loading issue…</p>
-            </div>
-          </div>
-        )}
-      </AnimatePresence>
-
-      {/* Load error (e.g. deleted ticket) — never render an error payload as a ticket */}
-      <AnimatePresence>
-        {openTicketId && ticketError && !isLoadingTicket && (
-          <div className="fixed inset-y-0 right-0 w-full sm:w-[min(880px,100vw)] bg-surface-elevated border-l border-surface-border flex items-center justify-center z-40 p-6">
-            <div className="flex flex-col items-center gap-3 text-center">
-              <p className="text-sm font-semibold text-foreground">{ticketError}</p>
-              <p className="text-xs text-muted-foreground">It may have been deleted or you may not have access.</p>
-              <Button onClick={closeTicketPanel} className="mt-1">
-                Close
-              </Button>
-            </div>
-          </div>
-        )}
-      </AnimatePresence>
+      <IssuePanelHost
+        scopeKey={board.id}
+        allUsers={allUsers}
+        allLabels={allLabels}
+        allColumns={allColumns}
+        currentUserId={currentUserId}
+        currentUserRole={currentUserRole}
+        boardMemberIds={boardMemberIds}
+        onCommentCountChange={(ticketId, delta) => canvasRef.current?.adjustCommentCount(ticketId, delta)}
+      />
     </div>
     </MotionConfig>
   );

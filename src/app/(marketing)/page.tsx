@@ -25,7 +25,7 @@ export const metadata: Metadata = {
 };
 
 const SWAP: { was: string; now: string; icon: LucideIcon }[] = [
-  { was: "Instead of a separate ticket tracker for tasks", now: "Boards, My Tasks and Reports", icon: SquareKanban },
+  { was: "Instead of a separate ticket tracker for tasks and sprints", now: "Boards, sprints, My Tasks and Reports", icon: SquareKanban },
   { was: "Instead of a chat app to ask who’s doing what", now: "Comments, mentions and notifications", icon: MessageCircle },
   { was: "Instead of a docs tool for specs and how-tos", now: "A live team wiki", icon: BookOpen },
   { was: "Instead of a spreadsheet to track pages and QA", now: "Page Tracker, with reviews and test cases", icon: Layers },

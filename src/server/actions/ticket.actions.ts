@@ -37,6 +37,7 @@ import { afterWhere, planInsert, type OrderedRef } from "@/lib/board/ordering";
 import { log, logId } from "@/lib/log";
 import { addWatchers, notifyTicket, notifyTicketAssigned } from "@/lib/notify";
 import { postIssueEvent } from "@/lib/chat/notify";
+import { recordSprintChanges, sprintSide } from "@/lib/sprints/record";
 
 type Result<T> = { success: true; data: T } | { success: false; error: string };
 
@@ -67,6 +68,8 @@ export async function createTicket(input: {
   assigneeIds?: string[];
   labelIds?: string[];
   dueDate?: string | null;
+  /** A sprint of this board (Scrum), "active" for its running sprint, or null/absent for the backlog. */
+  sprintId?: string | null;
 }): Promise<Result<Ticket & { key: string }>> {
   try {
     const session = await getSession();
@@ -104,15 +107,28 @@ export async function createTicket(input: {
       const found = await prisma.label.count({ where: { id: { in: labelIds } } });
       if (found !== labelIds.length) return { success: false, error: "One or more labels no longer exist" };
     }
+    // Sprint (Scrum boards): an open sprint of this board. Sub-tasks always follow their parent.
+    let sprintId: string | null = null;
+    if (parsed.data.sprintId) {
+      const sprint = await prisma.sprint.findFirst({
+        where: parsed.data.sprintId === "active" ? { boardId, state: "ACTIVE" } : { boardId, id: parsed.data.sprintId, state: { not: "CLOSED" } },
+        select: { id: true },
+      });
+      if (!sprint && parsed.data.sprintId !== "active") return { success: false, error: "That sprint isn't open on this board" };
+      sprintId = sprint?.id ?? null;
+    }
     if (parentId) {
       // The parent is on the same board (parentProblem), which the creator can open.
-      const parent = await prisma.ticket.findUnique({ where: { id: parentId }, select: { id: true, type: true, boardId: true } });
+      const parent = await prisma.ticket.findUnique({ where: { id: parentId }, select: { id: true, type: true, boardId: true, sprintId: true } });
       if (!parent) return { success: false, error: "The parent issue no longer exists" };
       const problem = parentProblem({ id: "", type, boardId }, parent);
       if (problem) return { success: false, error: problem };
+      if (type === "SUBTASK") sprintId = parent.sprintId;
     } else if (type === "SUBTASK") {
       return { success: false, error: "A sub-task needs a parent issue" };
     }
+    // Epics span sprints: they are never planned into one.
+    if (type === "EPIC") sprintId = null;
 
     const maxOrder = await prisma.ticket.aggregate({ where: { columnId: targetColumn.id }, _max: { order: true } });
     const order = (maxOrder._max.order ?? -1) + 1;
@@ -125,6 +141,7 @@ export async function createTicket(input: {
           title,
           type,
           parentId,
+          sprintId,
           description,
           priority: priority ?? "MEDIUM",
           department: board.department,
@@ -148,6 +165,8 @@ export async function createTicket(input: {
           action: "CREATED",
         },
       });
+      // Created straight into the running sprint: the burndown hears about it.
+      await recordSprintChanges(tx, [{ ticketId: t.id, before: null, after: sprintSide(t, targetColumn.category) }], session.user.id);
 
       return t;
     });
@@ -181,6 +200,9 @@ export async function setTicketType(input: { ticketId: string; type: (typeof STA
       where: { id: ticketId },
       select: {
         type: true,
+        sprintId: true,
+        storyPoints: true,
+        column: { select: { category: true } },
         parent: { select: { type: true, number: true, board: { select: { key: true } } } },
         children: { select: { type: true } },
       },
@@ -189,7 +211,16 @@ export async function setTicketType(input: { ticketId: string; type: (typeof STA
     const change = typeChange(current.type, type, { parentType: current.parent?.type ?? null, childTypes: current.children.map((c) => c.type) });
     if ("problem" in change) return { success: false, error: change.problem };
     const ticket = await prisma.$transaction(async (tx) => {
-      const updated = await tx.ticket.update({ where: { id: ticketId }, data: { type, ...(change.clearParent && { parentId: null }) } });
+      // Epics span sprints (W4): an issue that becomes one leaves its sprint.
+      const updated = await tx.ticket.update({
+        where: { id: ticketId },
+        data: { type, ...(change.clearParent && { parentId: null }), ...(type === "EPIC" && { sprintId: null }) },
+      });
+      await recordSprintChanges(
+        tx,
+        [{ ticketId, before: sprintSide(current, current.column.category), after: sprintSide(updated, current.column.category) }],
+        session.user.id,
+      );
       if (current.type !== type) {
         await logActivity(tx, { ticketId, userId: session.user.id, action: "TYPE_CHANGED", fromValue: current.type, toValue: type });
       }
@@ -234,14 +265,15 @@ export async function setTicketParent(input: { ticketId: string; parentId: strin
     if (child.parentId === parentId) return { success: true, data: { parentId } };
 
     const parent = parentId
-      ? await prisma.ticket.findUnique({ where: { id: parentId }, select: { id: true, type: true, boardId: true, number: true, board: { select: { key: true } } } })
+      ? await prisma.ticket.findUnique({ where: { id: parentId }, select: { id: true, type: true, boardId: true, number: true, sprintId: true, board: { select: { key: true } } } })
       : null;
     if (parentId && !parent) return { success: false, error: "The parent issue no longer exists" };
     const problem = parentProblem(child, parent);
     if (problem) return { success: false, error: problem };
 
     await prisma.$transaction(async (tx) => {
-      await tx.ticket.update({ where: { id: ticketId }, data: { parentId } });
+      // A sub-task is in its parent's sprint (W4); sub-tasks don't count toward the burndown.
+      await tx.ticket.update({ where: { id: ticketId }, data: { parentId, ...(child.type === "SUBTASK" && parent ? { sprintId: parent.sprintId } : {}) } });
       await logActivity(tx, {
         ticketId,
         userId: session.user.id,
@@ -439,6 +471,13 @@ export async function moveTicket(input: {
           ...(!isDone && wasInDone && { completedAt: null }),
         },
       });
+      if (isDone !== wasInDone) {
+        await recordSprintChanges(
+          tx,
+          [{ ticketId, before: sprintSide(existingTicket, existingTicket.column.category), after: sprintSide(updated, toColumn.category) }],
+          session.user.id,
+        );
+      }
 
       if (wasInDone && !isDone) {
         await logActivity(tx, {
@@ -651,7 +690,7 @@ export async function deleteTicket(input: {
 
     const ticket = await prisma.ticket.findUnique({
       where: { id: ticketId },
-      select: { createdById: true },
+      select: { createdById: true, sprintId: true, storyPoints: true, type: true, column: { select: { category: true } } },
     });
     if (!ticket) return { success: false, error: "Ticket not found" };
 
@@ -664,10 +703,12 @@ export async function deleteTicket(input: {
 
     // Sub-tasks go with their parent (as in Jira); issues under a deleted epic just lose the epic.
     // Sub-tasks are never Page Tracker mirrors (those are created as tasks), but skip any that is.
-    await prisma.$transaction([
-      prisma.ticket.deleteMany({ where: { parentId: ticketId, type: "SUBTASK", workItem: { is: null } } }),
-      prisma.ticket.delete({ where: { id: ticketId } }),
-    ]);
+    await prisma.$transaction(async (tx) => {
+      // Deleted from the running sprint: its remaining work leaves the burndown.
+      await recordSprintChanges(tx, [{ ticketId: null, before: sprintSide(ticket, ticket.column.category), after: null }], session.user.id);
+      await tx.ticket.deleteMany({ where: { parentId: ticketId, type: "SUBTASK", workItem: { is: null } } });
+      await tx.ticket.delete({ where: { id: ticketId } });
+    });
 
     return { success: true, data: undefined };
   } catch (error) {

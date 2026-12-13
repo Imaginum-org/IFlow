@@ -47,6 +47,7 @@ export default async function BoardPage({ params }: BoardPageProps) {
         currentUserId={session.user.id}
         currentUserRole={session.user.role}
         inOtherProject={!!activeProject && activeProject.id !== board.projectId}
+        activeSprint={board.activeSprint}
       />
     </Suspense>
   );

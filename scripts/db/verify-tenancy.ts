@@ -209,6 +209,53 @@ async function main() {
     }
   });
 
+  await check("sprints, sprint history and saved filters stay in their company (W3/W4)", async () => {
+    const tag = `verify-${Date.now().toString(36)}`;
+    const [boardB, userA] = await Promise.all([
+      basePrisma.board.findFirstOrThrow({ where: { organizationId: B }, select: { id: true } }),
+      basePrisma.user.findFirstOrThrow({ where: { organizationId: A }, select: { id: true } }),
+    ]);
+    const sprintB = await b.sprint.create({ data: { boardId: boardB.id, name: `B ${tag}` } });
+    const sprintA = await a.sprint.create({ data: { boardId: ticketA.boardId, name: `A ${tag}` } });
+    const filterB = await b.savedFilter.create({ data: { ownerId: userB.id, name: "B only", query: "assignee=me", shared: true } });
+    try {
+      assert.equal(await a.sprint.findUnique({ where: { id: sprintB.id } }), null);
+      assert.equal(await a.savedFilter.findUnique({ where: { id: filterB.id } }), null);
+      assert.equal(await a.savedFilter.count({ where: { shared: true, name: "B only" } }), 0);
+      // The database refuses links to another company's board, sprint, issue or person.
+      await rejects(a.sprint.create({ data: { boardId: boardB.id, name: "x" } }), isGuard, "sprint on B's board");
+      await rejects(a.ticket.update({ where: { id: ticketA.id }, data: { sprintId: sprintB.id } }), (e) => isGuard(e) || (e instanceof Error && /sprint of its own board/.test(e.message)), "issue into B's sprint");
+      await rejects(a.sprintEvent.create({ data: { sprintId: sprintB.id, kind: "ADDED" } }), isGuard, "history on B's sprint");
+      await rejects(a.sprintEvent.create({ data: { sprintId: sprintA.id, ticketId: ticketB.id, kind: "ADDED" } }), isGuard, "history naming B's issue");
+      await rejects(a.savedFilter.create({ data: { ownerId: userB.id, name: "x", query: "" } }), isGuard, "filter owned by B's person");
+      await rejects(a.savedFilter.create({ data: { ownerId: userA.id, boardId: boardB.id, name: "x", query: "" } }), isGuard, "filter on B's board");
+      // Rules the database keeps by itself.
+      const otherBoardA = await basePrisma.board.findFirst({ where: { organizationId: A, id: { not: ticketA.boardId } }, select: { id: true } });
+      if (otherBoardA) {
+        const sprintOther = await a.sprint.create({ data: { boardId: otherBoardA.id, name: `O ${tag}` } });
+        await rejects(a.ticket.update({ where: { id: ticketA.id }, data: { sprintId: sprintOther.id } }), (e) => e instanceof Error && /sprint of its own board/.test(e.message), "sprint of another board");
+      }
+      const now = new Date();
+      const later = new Date(now.getTime() + 86_400_000);
+      await a.sprint.update({ where: { id: sprintA.id }, data: { state: "ACTIVE", startDate: now, endDate: later } });
+      const second = await a.sprint.create({ data: { boardId: ticketA.boardId, name: `A2 ${tag}` } });
+      await rejects(a.sprint.update({ where: { id: second.id }, data: { state: "ACTIVE", startDate: now, endDate: later } }), (e) => e instanceof Error && /already has an active sprint/.test(e.message), "two active sprints");
+      await rejects(a.sprint.update({ where: { id: second.id }, data: { state: "ACTIVE" } }), (e) => e instanceof Error && /Sprint_active_has_dates|active sprint/.test(e.message), "an active sprint without dates");
+      await rejects(a.ticket.update({ where: { id: ticketA.id }, data: { storyPoints: 5000 } }), (e) => e instanceof Error && /Ticket_storyPoints_range/.test(e.message), "5000 story points");
+      // New issues go to the bottom of the backlog (trigger ticket_rank).
+      const max = await a.ticket.aggregate({ where: { boardId: ticketA.boardId }, _max: { rank: true } });
+      const t = await a.ticket.create({ data: { boardId: ticketA.boardId, columnId: ticketA.columnId, title: tag, department: ticketA.department, order: 999, createdById: ticketA.createdById } });
+      try {
+        assert.equal(t.rank, (max._max.rank ?? 0) + 1);
+      } finally {
+        await basePrisma.ticket.delete({ where: { id: t.id } });
+      }
+    } finally {
+      await basePrisma.sprint.deleteMany({ where: { name: { endsWith: tag } } });
+      await basePrisma.savedFilter.delete({ where: { id: filterB.id } });
+    }
+  });
+
   await check("company logos: each company reads and replaces only its own", async () => {
     const png = Buffer.from("89504e470d0a1a0a0000000d49484452", "hex");
     const before = await basePrisma.organizationLogo.findUnique({ where: { organizationId: B } });

@@ -22,6 +22,7 @@ import { addComment } from "@/server/actions/comment.actions";
 import { Avatar, RelativeTime } from "@/components/shared";
 import { MentionInput, MentionBody } from "./MentionInput";
 import { ChildIssues, LinkedIssues, ParentField, WatchButton } from "./IssueRelations";
+import { PlanningFields, type PanelSprint } from "./PlanningFields";
 import { ImageTextarea, RichText } from "@/components/shared/ImageAttachments";
 import type { IssueRelations } from "@/lib/board/relations";
 import {
@@ -64,7 +65,11 @@ export type TicketFull = Ticket & {
   /** Cursors for the next older page (GET /api/tickets/[id]?commentsBefore= / ?activityBefore=); null at the start. */
   commentsNextCursor?: string | null;
   activityNextCursor?: string | null;
-  board?: { id: string; name: string; key?: string };
+  board?: { id: string; name: string; key?: string; type?: string };
+  /** The issue's sprint, its board's columns and open sprints (W4); empty without board access. */
+  sprint?: PanelSprint | null;
+  boardColumns?: Pick<Column, "id" | "name" | "order">[];
+  boardSprints?: PanelSprint[];
   /** Where links to this ticket go for the viewer (its board, or My Tasks without board access). */
   href?: string;
 } & Partial<IssueRelations>;
@@ -854,6 +859,16 @@ export function TicketPanel({ ticket: initialTicket, allUsers, allLabels, allCol
                   <ChevronDown size={13} className="absolute right-2 pointer-events-none text-muted-foreground" />
                 </span>
               </PropRow>
+
+              <PlanningFields
+                ticketId={ticket.id}
+                type={ticket.type}
+                points={ticket.storyPoints ?? null}
+                sprint={ticket.sprint ?? null}
+                scrum={ticket.board?.type === "SCRUM"}
+                sprints={ticket.boardSprints ?? []}
+                canPlan={boardAccess}
+              />
 
               <div className="h-px bg-surface-border" />
 

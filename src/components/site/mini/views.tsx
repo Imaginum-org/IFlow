@@ -52,7 +52,7 @@ export function BoardView() {
     <div className="site-frame-body site-board">
       <div className="site-board-head">
         <b>Engineering</b>
-        <span>Kanban board</span>
+        <span>Sprint 14</span>
       </div>
       <div className="site-cols">
         <div className="site-col">

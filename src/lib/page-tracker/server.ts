@@ -18,6 +18,7 @@ import {
   validateOwnerTransition,
 } from "./policy";
 import type { Role, Workstream, WorkItemStatus } from "./constants";
+import { recordSprintChanges, sprintSide } from "@/lib/sprints/record";
 
 export type Result<T> = { success: true; data: T } | { success: false; error: string };
 
@@ -260,7 +261,10 @@ export async function syncMirrorTicket(
   if (Object.keys(data).length === 0) return;
   // Bump activity so other open boards pick the change up via the live fingerprint.
   data.lastActivityAt = new Date();
-  await tx.ticket.update({ where: { id: ticketId }, data });
+  const after = await tx.ticket.update({ where: { id: ticketId }, data, include: { column: { select: { category: true } } } });
+  if (moved) {
+    await recordSprintChanges(tx, [{ ticketId, before: sprintSide(ticket, ticket.column.category), after: sprintSide(after, after.column.category) }], actorId);
+  }
   if (moved) {
     await logActivity(tx, {
       ticketId,

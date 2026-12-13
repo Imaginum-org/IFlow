@@ -16,7 +16,7 @@ These are deliberate choices for the first 2-3 customers. Each has a planned fix
 | Without the realtime service, two people editing one notebook means the last save wins | Only when `NEXT_PUBLIC_REALTIME_URL` is empty | Deploy the service |
 | No error tracking | Problems are found through logs and user reports | 1.1 Sentry |
 | Deleting a workspace is SQL-only | Staff run one SQL statement | 1.2 Delete in `/platform`, after a waiting period |
-| Kanban only: no backlog, list or sprints | Teams coming from Jira miss them | Next: work tracking like Jira (W3-W4) |
+| Issues stay on the board they were created on | Moving work between teams means recreating it | Next: W5 |
 
 ## Next: work tracking like Jira (about 5-6 weeks, before 1.1)
 
@@ -24,15 +24,18 @@ Decided 2026-12-12. A board works like a Jira space: it has a key, and its issue
 Board access stays the permission boundary; a project stays the folder for boards, Page Tracker, wiki and meetings.
 Each board is Kanban or Scrum. Setup stays simple: good defaults, no schemes or screens.
 
-- **W1 (built on branch `work-flow`, 2026-12-12; its migration M1 waits for approval before production):** board
+- **W1 (live since 2026-12-13):** board
   keys and issue numbers (old links keep working), issue types (Epic, Story, Task, Bug, Sub-task),
   a global Create dialog (`C` shortcut), board and column settings (add, reorder, rename, delete columns; rename
   boards and projects), and the overdue tidy-up runs at most once a day per board.
-- **W2 (built on branch `work-flow`, 2026-12-13; its migration M2 waits for approval before production):** epics and
+- **W2 (live since 2026-12-13):** epics and
   sub-tasks, links (blocks, relates to, duplicates) across boards, watchers and their notifications, screenshots in
   issue descriptions and comments.
-- **W3:** list and backlog views, filters kept in the URL, saved filters, bulk edit, CSV export.
-- **W4:** Scrum boards: sprints, story points, burndown and velocity.
+- **W3 (built on branch `work-flow`, 2026-12-13; its migration waits for approval before production):** list and
+  backlog views, `/issues` across boards, filters kept in the URL, saved and shared filters, bulk edit of up to 100
+  issues, CSV export.
+- **W4 (built with W3, same migration):** Kanban or Scrum per board; sprints planned from a ranked backlog, started
+  and completed by board managers; story points; burndown and velocity reports.
 - **W5:** move an issue to another board; its old key keeps working.
 
 ## 1.1: before customer 4 (about 4-6 weeks)

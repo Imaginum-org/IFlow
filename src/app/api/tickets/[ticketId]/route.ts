@@ -87,7 +87,8 @@ export async function GET(
       createdBy: { select: { id: true, displayName: true, avatarColor: true } },
       labels: { select: { id: true, name: true, color: true } },
       column: { select: { id: true, name: true, category: true } },
-      board: { select: { id: true, name: true, key: true } },
+      board: { select: { id: true, name: true, key: true, type: true } },
+      sprint: { select: { id: true, name: true, state: true } },
       // Newest first so `take` keeps the latest; reversed below to read oldest-first (BE-13).
       comments: {
         include: { author: authorSelect },
@@ -112,6 +113,20 @@ export async function GET(
   ]);
   // Parent, children, links and watchers (W2); related issues the viewer can't open show only their key.
   const relations = await issueRelations(ticket, viewer, boardIds);
+  const boardAccess = boardIds === "all" || boardIds.has(ticket.boardId);
+  // The board's columns (status picker from any list) and open sprints (W4), for people who can open it.
+  const [boardColumns, boardSprints] = boardAccess
+    ? await Promise.all([
+        prisma.column.findMany({ where: { boardId: ticket.boardId }, orderBy: { order: "asc" }, select: { id: true, name: true, order: true, category: true } }),
+        ticket.board.type === "SCRUM"
+          ? prisma.sprint.findMany({
+              where: { boardId: ticket.boardId, state: { not: "CLOSED" } },
+              orderBy: [{ state: "asc" }, { createdAt: "asc" }],
+              select: { id: true, name: true, state: true },
+            })
+          : Promise.resolve([]),
+      ])
+    : [[], []];
 
   const { _count, comments, activityLogs, ...rest } = ticket;
   // Cursor for the next older page: the oldest row shown, when there are more (rows are newest-first here).
@@ -132,6 +147,8 @@ export async function GET(
     extraAssignees: (extrasMap.get(ticket.id) ?? []).map((user) => ({ user })),
     ...relations,
     // Whether the viewer can open the board (picking a parent needs it).
-    boardAccess: boardIds === "all" || boardIds.has(ticket.boardId),
+    boardAccess,
+    boardColumns,
+    boardSprints,
   });
 }

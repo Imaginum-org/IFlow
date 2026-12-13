@@ -47,10 +47,12 @@ const SPREADS: Spread[] = [
     id: "boards",
     module: "Boards",
     icon: SquareKanban,
-    title: "Kanban boards that match your workflow.",
-    body: "Create boards per team or project. Name the columns how you like and tell IFlow what each one means, so reports and ‘my open tasks’ stay correct.",
+    title: "Kanban and Scrum boards that match your workflow.",
+    body: "Create boards per team or project. Name the columns how you like and tell IFlow what each one means, so reports and ‘my open tasks’ stay correct. Run a board as Kanban, or as Scrum with sprints.",
     points: [
       "Priorities, due dates, labels and several assignees per ticket",
+      "Sprints planned from a ranked backlog, with story points, burndown and velocity",
+      "A list view across boards, with shareable filters, saved filters, bulk edit and CSV export",
       "Epics, sub-tasks and linked issues, with watchers who hear about changes",
       "WIP limits that flag overloaded columns",
       "Drag and drop, quick add and keyboard-friendly panels",
@@ -241,7 +243,7 @@ export default function FeaturesPage() {
             ))}
           </ul>
           <p className="site-roadmap">
-            <b>On the roadmap:</b> team chat channels and direct messages, Slack-style huddles, SSO, and imports from Jira
+            <b>On the roadmap:</b> Slack-style huddles, SSO, and imports from Jira
             and Trello.
           </p>
         </div>

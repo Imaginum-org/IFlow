@@ -224,6 +224,14 @@ export const TicketCard = memo(function TicketCard({ ticket, boardKey, isDraggin
           {extraLabelCount > 0 && <span className="text-2xs text-muted-foreground">+{extraLabelCount}</span>}
 
           <div className="flex items-center gap-2 flex-shrink-0 ml-auto pl-1">
+            {typeof ticket.storyPoints === "number" && (
+              <span
+                className="min-w-[20px] h-[18px] px-1.5 rounded-full bg-surface-hover text-2xs font-semibold text-foreground tabular-nums flex items-center justify-center"
+                title={`${ticket.storyPoints} story point${ticket.storyPoints === 1 ? "" : "s"}`}
+              >
+                {ticket.storyPoints}
+              </span>
+            )}
             {(ticket._count.children ?? 0) > 0 && (
               <span
                 className="flex items-center gap-1 text-xs text-muted-foreground tabular-nums"

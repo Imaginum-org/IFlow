@@ -18,8 +18,9 @@ import { DEFAULT_COLUMNS, guessColumnCategory } from "@/lib/columns";
 import { assertBoardAccess, assertCanManageBoard, BoardAccessError, viewerOf } from "@/lib/authz/boards";
 import { DEFAULT_SWEEP_TIME_ZONE, pickSweepColumns, selectOverdueTickets, SWEEP_LIMIT, sweptToday } from "@/lib/board/overdue";
 import { decodeCursor } from "@/lib/board/cursor";
-import { columnTicketPage, type BoardTicket } from "@/lib/board/tickets";
+import { boardTicketScope, columnTicketPage, type BoardTicket } from "@/lib/board/tickets";
 import { log, logId } from "@/lib/log";
+import { recordSprintChanges, sprintSide } from "@/lib/sprints/record";
 
 type Result<T> = { success: true; data: T } | { success: false; error: string };
 
@@ -131,17 +132,23 @@ export async function updateBoard(input: {
   name: string;
   key: string;
   description?: string;
+  type?: "KANBAN" | "SCRUM";
+  sprintLengthDays?: number;
 }): Promise<Result<Board>> {
   try {
     const session = await auth();
     if (!session?.user?.id) return { success: false, error: "Unauthorized" };
     const parsed = updateBoardSchema.safeParse(input);
     if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
-    const { boardId, name, key, description } = parsed.data;
+    const { boardId, name, key, description, type, sprintLengthDays } = parsed.data;
     await assertCanManageBoard(viewerOf(session.user), boardId);
 
-    const current = await prisma.board.findUnique({ where: { id: boardId }, select: { key: true, previousKeys: true } });
+    const current = await prisma.board.findUnique({ where: { id: boardId }, select: { key: true, previousKeys: true, type: true } });
     if (!current) return { success: false, error: "Board not found" };
+    // A running sprint would vanish from view on a Kanban board: finish it first (as Jira asks).
+    if (type === "KANBAN" && current.type === "SCRUM" && (await prisma.sprint.count({ where: { boardId, state: "ACTIVE" } })) > 0) {
+      return { success: false, error: "Complete the active sprint before switching this board to Kanban" };
+    }
     let previousKeys = current.previousKeys;
     if (key !== current.key) {
       const clash = await keyInUse(key, boardId);
@@ -152,7 +159,14 @@ export async function updateBoard(input: {
 
     const board = await prisma.board.update({
       where: { id: boardId },
-      data: { name, key, previousKeys, ...(description !== undefined ? { description: description || null } : {}) },
+      data: {
+        name,
+        key,
+        previousKeys,
+        ...(description !== undefined ? { description: description || null } : {}),
+        ...(type !== undefined ? { type } : {}),
+        ...(sprintLengthDays !== undefined ? { sprintLengthDays } : {}),
+      },
     });
     await revalidateBoardsCache();
     return { success: true, data: board };
@@ -228,6 +242,18 @@ export async function updateColumn(input: {
     }
     const column = await prisma.$transaction(async (tx) => {
       const updated = await tx.column.update({ where: { id: columnId }, data: { name, category, wipLimit } });
+      // Issues of a running sprint here became done (or not done): the burndown hears about it.
+      if ((category === "DONE") !== (existing.category === "DONE")) {
+        const inSprint = await tx.ticket.findMany({
+          where: { columnId, sprint: { state: "ACTIVE" } },
+          select: { id: true, sprintId: true, storyPoints: true, type: true },
+        });
+        await recordSprintChanges(
+          tx,
+          inSprint.map((t) => ({ ticketId: t.id, before: sprintSide(t, existing.category), after: sprintSide(t, category) })),
+          session.user.id,
+        );
+      }
       // Keep completion dates (used by reports) in step with what the column now means.
       if (category === "DONE" && existing.category !== "DONE") {
         await tx.ticket.updateMany({ where: { columnId, completedAt: null }, data: { completedAt: new Date() } });
@@ -338,7 +364,7 @@ export async function deleteColumn(input: { columnId: string; moveToColumnId?: s
         const tickets = await tx.ticket.findMany({
           where: { boardId, columnId },
           orderBy: [{ order: "asc" }, { id: "asc" }],
-          select: { id: true, workItem: { select: { id: true } } },
+          select: { id: true, workItem: { select: { id: true } }, sprintId: true, storyPoints: true, type: true },
         });
         let moved = 0;
         if (tickets.length > 0) {
@@ -363,6 +389,11 @@ export async function deleteColumn(input: { columnId: string; moveToColumnId?: s
               },
             });
           }
+          await recordSprintChanges(
+            tx,
+            tickets.map((t) => ({ ticketId: t.id, before: sprintSide(t, column.category), after: sprintSide(t, target.category) })),
+            session.user.id,
+          );
           await tx.activityLog.createMany({
             data: tickets.map((t) => ({
               ticketId: t.id,
@@ -427,9 +458,12 @@ export async function getBoardFingerprint(boardId: string): Promise<Result<strin
     await assertBoardAccess(viewerOf(session.user), boardId);
 
     // Two aggregate queries (was four): count + latest change + latest activity in one pass (QA-10).
-    const [ticketAgg, columnAgg] = await Promise.all([
+    const [ticketAgg, columnAgg, sprintAgg, board] = await Promise.all([
       prisma.ticket.aggregate({ where: { boardId }, _count: { id: true }, _max: { updatedAt: true, lastActivityAt: true } }),
       prisma.column.aggregate({ where: { boardId }, _count: { id: true }, _max: { order: true } }),
+      // Starting or completing a sprint changes what a Scrum board shows (W4).
+      prisma.sprint.aggregate({ where: { boardId }, _count: { id: true }, _max: { updatedAt: true } }),
+      prisma.board.findUnique({ where: { id: boardId }, select: { type: true, sprintLengthDays: true } }),
     ]);
 
     const fingerprint = [
@@ -438,6 +472,10 @@ export async function getBoardFingerprint(boardId: string): Promise<Result<strin
       ticketAgg._max.lastActivityAt?.toISOString() ?? "none",
       columnAgg._count.id,
       columnAgg._max.order ?? -1,
+      sprintAgg._count.id,
+      sprintAgg._max.updatedAt?.toISOString() ?? "none",
+      board?.type ?? "",
+      board?.sprintLengthDays ?? "",
     ].join("|");
 
     return { success: true, data: fingerprint };
@@ -561,11 +599,11 @@ export async function loadMoreColumnTickets(input: {
     const cursor = decodeCursor(input?.cursor);
     if (!cursor) return { success: false, error: "Invalid cursor" };
 
-    const column = await prisma.column.findUnique({ where: { id: input.columnId }, select: { boardId: true } });
+    const column = await prisma.column.findUnique({ where: { id: input.columnId }, select: { boardId: true, board: { select: { type: true } } } });
     if (!column) return { success: false, error: "Column not found" };
     await assertBoardAccess(viewerOf(session.user), column.boardId);
 
-    const page = await columnTicketPage(column.boardId, input.columnId, cursor);
+    const page = await columnTicketPage(column.boardId, input.columnId, cursor, undefined, boardTicketScope(column.board));
     return { success: true, data: page };
   } catch (error) {
     if (error instanceof BoardAccessError) return { success: false, error: "Column not found" };
