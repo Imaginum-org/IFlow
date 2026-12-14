@@ -12,7 +12,7 @@
 import { log, logId } from "../log";
 
 /** Which template a message came from; logged instead of the message itself. */
-export type EmailKind = "verify_email" | "reset_password" | "invite" | "sales_lead";
+export type EmailKind = "verify_email" | "reset_password" | "invite" | "sales_lead" | "workspace_deletion";
 
 export type EmailMessage = {
   kind?: EmailKind;

@@ -35,25 +35,47 @@ enum OrgStatus {
   CLOSED
 }
 
+/// Which boards a new person can open when they join (People → Default board access).
+enum BoardAccessDefault {
+  /// Every board.
+  ALL
+  /// Boards of their own department, plus General boards.
+  DEPARTMENT
+  /// None: an admin gives access in People.
+  NONE
+}
+
 model Organization {
-  id          String    @id @default(cuid())
-  name        String
+  id                   String             @id @default(cuid())
+  name                 String
   /// URL-safe handle, also the subdomain (acme → acme.iflow.app).
-  slug        String    @unique
-  plan        OrgPlan   @default(TEAM)
-  status      OrgStatus @default(ACTIVE)
+  slug                 String             @unique
+  plan                 OrgPlan            @default(TEAM)
+  status               OrgStatus          @default(ACTIVE)
   /// Null = no limit.
-  seatLimit   Int?
-  trialEndsAt DateTime?
-  timezone    String    @default("Asia/Kolkata")
+  seatLimit            Int?
+  trialEndsAt          DateTime?
+  timezone             String             @default("Asia/Kolkata")
   /// Company branding: a short hash of the uploaded logo (null = no logo). The image is in OrganizationLogo.
-  logoVersion String?
+  logoVersion          String?
   /// Company colour (#RRGGBB) for the initials tile when there is no logo.
-  brandColor  String?
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
+  brandColor           String?
+  /// Boards a new Member / Manager can open when they join. Also who a new board opens to when its
+  /// creator picks nobody. Admins always see every board.
+  memberBoardAccess    BoardAccessDefault @default(ALL)
+  managerBoardAccess   BoardAccessDefault @default(ALL)
+  /// Set when IFlow staff schedule the workspace for deletion (status becomes CLOSED). From this time
+  /// on it may be deleted for good; until then staff can cancel and restore `statusBeforeDeletion`.
+  deletionScheduledAt  DateTime?
+  statusBeforeDeletion OrgStatus?
+  createdAt            DateTime           @default(now())
+  updatedAt            DateTime           @updatedAt
 
   logo                 OrganizationLogo?
+  ticketKeyAliases     TicketKeyAlias[]
+  githubInstallations  GithubInstallation[]
+  githubItems          GithubItem[]
+  githubItemIssues     GithubItemIssue[]
   channels             Channel[]
   channelMembers       ChannelMember[]
   messages             Message[]
@@ -160,6 +182,23 @@ model AuthToken {
   @@index([userId, purpose])
 }
 
+/// A workspace IFlow staff deleted (platform-level). The company's data is gone; this row is the record.
+model DeletedWorkspace {
+  /// The id the Organization had.
+  id            String   @id
+  name          String
+  slug          String
+  /// Staff user ids (they are in IFlow's own workspace). deletedById null = the daily clean-up.
+  scheduledById String?
+  deletedById   String?
+  scheduledAt   DateTime
+  deletedAt     DateTime @default(now())
+  /// Members, projects, boards, issues at the time of deletion.
+  counts        Json?
+
+  @@index([deletedAt])
+}
+
 /// "Talk to sales" requests from the public website (platform-level).
 model SalesLead {
   id        String   @id @default(cuid())
@@ -178,42 +217,42 @@ model SalesLead {
 // ─────────────────────────────────────────────────────────────────────────────
 
 model User {
-  id                     String         @id @default(cuid())
-  organizationId         String         @default(dbgenerated("current_setting('app.org_id'::text)"))
+  id                     String               @id @default(cuid())
+  organizationId         String               @default(dbgenerated("current_setting('app.org_id'::text)"))
   /// Global sign-in handle (kept for accounts created before email sign-in).
-  username               String         @unique
+  username               String               @unique
   /// Global sign-in identity, stored lowercase.
-  email                  String?        @unique
+  email                  String?              @unique
   emailVerifiedAt        DateTime?
   passwordHash           String
   displayName            String
   /// Role inside this user's organization.
-  role                   Role           @default(MEMBER)
-  department             Department     @default(GENERAL)
-  avatarColor            String         @default("#5B5FEF")
-  isActive               Boolean        @default(true)
-  mustChangePassword     Boolean        @default(true)
+  role                   Role                 @default(MEMBER)
+  department             Department           @default(GENERAL)
+  avatarColor            String               @default("#5B5FEF")
+  isActive               Boolean              @default(true)
+  mustChangePassword     Boolean              @default(true)
   /// IFlow staff: can open the platform console. Never set from the app.
-  isPlatformAdmin        Boolean        @default(false)
+  isPlatformAdmin        Boolean              @default(false)
   /// Bumped on password change/reset; sessions minted with an older value are signed out.
-  sessionVersion         Int            @default(0)
-  createdAt              DateTime       @default(now())
+  sessionVersion         Int                  @default(0)
+  createdAt              DateTime             @default(now())
   lastSeenAt             DateTime?
-  organization           Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organization           Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   authTokens             AuthToken[]
-  sentInvitations        Invitation[]   @relation("InvitationSender")
-  auditLogs              AuditLog[]     @relation("AuditActor")
+  sentInvitations        Invitation[]         @relation("InvitationSender")
+  auditLogs              AuditLog[]           @relation("AuditActor")
   activityLogs           ActivityLog[]
   comments               Comment[]
-  createdEnvironments    Environment[]  @relation("EnvironmentCreator")
-  paidExpenses           Expense[]      @relation("ExpensePayer")
-  expenseSplits          ExpenseSplit[] @relation("UserExpenseSplit")
-  createdNotebooks       Notebook[]     @relation("NotebookCreator")
-  ticketsAssigned        Ticket[]       @relation("AssignedTo")
-  ticketsCreated         Ticket[]       @relation("CreatedBy")
-  accessibleBoards       Board[]        @relation("BoardAccess")
-  accessibleEnvironments Environment[]  @relation("EnvironmentAccess")
-  writableEnvironments   Environment[]  @relation("EnvironmentWriteAccess")
+  createdEnvironments    Environment[]        @relation("EnvironmentCreator")
+  paidExpenses           Expense[]            @relation("ExpensePayer")
+  expenseSplits          ExpenseSplit[]       @relation("UserExpenseSplit")
+  createdNotebooks       Notebook[]           @relation("NotebookCreator")
+  ticketsAssigned        Ticket[]             @relation("AssignedTo")
+  ticketsCreated         Ticket[]             @relation("CreatedBy")
+  accessibleBoards       Board[]              @relation("BoardAccess")
+  accessibleEnvironments Environment[]        @relation("EnvironmentAccess")
+  writableEnvironments   Environment[]        @relation("EnvironmentWriteAccess")
   ticketAssignments      TicketAssignee[]
   watching               TicketWatcher[]
   channelMemberships     ChannelMember[]
@@ -223,8 +262,8 @@ model User {
   createdSprints         Sprint[]             @relation("SprintCreator")
   sprintEvents           SprintEvent[]        @relation("SprintEventActor")
   savedFilters           SavedFilter[]        @relation("SavedFilterOwner")
-  notifications          Notification[] @relation("NotificationRecipient")
-  triggeredNotifications Notification[] @relation("NotificationActor")
+  notifications          Notification[]       @relation("NotificationRecipient")
+  triggeredNotifications Notification[]       @relation("NotificationActor")
   ownedTrackerPages      TrackerPage[]        @relation("PageOwner")
   createdTrackerPages    TrackerPage[]        @relation("PageCreator")
   assignedWorkItems      WorkItem[]           @relation("WorkItemAssignee")
@@ -237,6 +276,7 @@ model User {
   reportedBugs           TrackerBug[]         @relation("BugReporter")
   trackerAudits          TrackerAudit[]       @relation("TrackerAuditActor")
   googleConnections      GoogleConnection[]   @relation("GoogleConnector")
+  githubInstallations    GithubInstallation[] @relation("GithubConnector")
   createdMeetings        Meeting[]            @relation("MeetingCreator")
   meetingAttendances     MeetingAttendee[]    @relation("MeetingAttendeeUser")
 
@@ -268,34 +308,37 @@ model Project {
 }
 
 model Board {
-  id             String       @id @default(cuid())
-  organizationId String       @default(dbgenerated("current_setting('app.org_id'::text)"))
-  name           String
-  slug           String
-  department     Department
-  description    String?
-  projectId      String
-  createdAt      DateTime     @default(now())
+  id                String           @id @default(cuid())
+  organizationId    String           @default(dbgenerated("current_setting('app.org_id'::text)"))
+  name              String
+  slug              String
+  department        Department
+  description       String?
+  projectId         String
+  createdAt         DateTime         @default(now())
   /// Short code for this board's issues: DEV → DEV-1, DEV-2… Unique in the company. Left
   /// empty on insert, the database picks one from the name (trigger board_key, M1 migration).
-  key            String       @default("")
+  key               String           @default("")
   /// Keys this board had before, so old links such as OLD-12 still open the issue.
-  previousKeys   String[]     @default([])
+  previousKeys      String[]         @default([])
   /// The last issue number handed out on this board. Only the database changes it.
-  ticketCounter  Int          @default(0)
+  ticketCounter     Int              @default(0)
   /// When the overdue sweep last ran; it runs at most once per company day.
-  lastSweptAt    DateTime?
-  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  project        Project      @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  lastSweptAt       DateTime?
+  organization      Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  project           Project          @relation(fields: [projectId], references: [id], onDelete: Cascade)
   /// Kanban shows every issue; Scrum shows the active sprint's issues and plans the rest in sprints (W4).
-  type             BoardType     @default(KANBAN)
+  type              BoardType        @default(KANBAN)
   /// Length of a new sprint in days (1-60); each sprint can still set its own dates.
-  sprintLengthDays Int           @default(14)
-  columns        Column[]
-  tickets        Ticket[]
-  members        User[]       @relation("BoardAccess")
-  sprints        Sprint[]
-  savedFilters   SavedFilter[]
+  sprintLengthDays  Int              @default(14)
+  /// Move an issue to Done when a GitHub pull request that mentions it is merged.
+  githubMoveOnMerge Boolean          @default(true)
+  columns           Column[]
+  tickets           Ticket[]
+  keyAliases        TicketKeyAlias[]
+  members           User[]           @relation("BoardAccess")
+  sprints           Sprint[]
+  savedFilters      SavedFilter[]
 
   @@unique([organizationId, slug])
   @@unique([organizationId, key])
@@ -343,17 +386,17 @@ enum TicketType {
 }
 
 model Ticket {
-  id             String        @id @default(cuid())
-  organizationId String        @default(dbgenerated("current_setting('app.org_id'::text)"))
+  id             String            @id @default(cuid())
+  organizationId String            @default(dbgenerated("current_setting('app.org_id'::text)"))
   boardId        String
   columnId       String
   /// Per-board number (DEV-42 → 42). The database assigns it on insert (trigger
   /// ticket_number, M1 migration); the key shown to people is board.key + "-" + number.
-  number         Int           @default(0)
-  type           TicketType    @default(TASK)
+  number         Int               @default(0)
+  type           TicketType        @default(TASK)
   title          String
   description    String?
-  priority       Priority      @default(MEDIUM)
+  priority       Priority          @default(MEDIUM)
   department     Department
   order          Int
   assigneeId     String?
@@ -369,31 +412,37 @@ model Ticket {
   /// Story points (0-1000); null = not estimated.
   storyPoints    Int?
   /// Backlog position, lower = higher up. 0 on insert means "last": the database picks it (trigger ticket_rank).
-  rank           Int           @default(0)
-  createdAt      DateTime      @default(now())
-  updatedAt      DateTime      @updatedAt
-  lastActivityAt DateTime      @default(now())
-  organization   Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  sprint         Sprint?       @relation(fields: [sprintId], references: [id], onDelete: SetNull)
+  rank           Int               @default(0)
+  /// Where an imported issue came from ("jira:PROJ-12", "trello:<card id>"). Importing the same file
+  /// again skips it (unique per company).
+  importedFrom   String?
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+  lastActivityAt DateTime          @default(now())
+  keyAliases     TicketKeyAlias[]
+  githubItems    GithubItemIssue[]
+  organization   Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  sprint         Sprint?           @relation(fields: [sprintId], references: [id], onDelete: SetNull)
   sprintEvents   SprintEvent[]
-  parent         Ticket?       @relation("TicketParent", fields: [parentId], references: [id], onDelete: SetNull)
-  children       Ticket[]      @relation("TicketParent")
-  linksFrom      TicketLink[]  @relation("TicketLinkFrom")
-  linksTo        TicketLink[]  @relation("TicketLinkTo")
+  parent         Ticket?           @relation("TicketParent", fields: [parentId], references: [id], onDelete: SetNull)
+  children       Ticket[]          @relation("TicketParent")
+  linksFrom      TicketLink[]      @relation("TicketLinkFrom")
+  linksTo        TicketLink[]      @relation("TicketLinkTo")
   watchers       TicketWatcher[]
   messages       Message[]
   activityLogs   ActivityLog[]
   comments       Comment[]
-  assignee       User?         @relation("AssignedTo", fields: [assigneeId], references: [id])
-  board          Board         @relation(fields: [boardId], references: [id])
-  column         Column        @relation(fields: [columnId], references: [id])
-  createdBy      User          @relation("CreatedBy", fields: [createdById], references: [id])
-  labels         Label[]       @relation("TicketLabels")
+  assignee       User?             @relation("AssignedTo", fields: [assigneeId], references: [id])
+  board          Board             @relation(fields: [boardId], references: [id])
+  column         Column            @relation(fields: [columnId], references: [id])
+  createdBy      User              @relation("CreatedBy", fields: [createdById], references: [id])
+  labels         Label[]           @relation("TicketLabels")
   extraAssignees TicketAssignee[]
   notifications  Notification[]
   workItem       WorkItem?
 
   @@unique([boardId, number])
+  @@unique([organizationId, importedFrom])
   @@index([parentId])
   @@index([boardId, columnId])
   @@index([assigneeId])
@@ -401,6 +450,23 @@ model Ticket {
   @@index([sprintId])
   @@index([boardId, rank])
   @@index([columnId, order, id])
+}
+
+/// A key an issue had on a board it left (W5): after DEV-12 moves to WEB as WEB-57, DEV-12 still
+/// opens it. The database writes these when Ticket.boardId changes (trigger ticket_board_move).
+model TicketKeyAlias {
+  id             String       @id @default(cuid())
+  organizationId String       @default(dbgenerated("current_setting('app.org_id'::text)"))
+  boardId        String
+  number         Int
+  ticketId       String
+  createdAt      DateTime     @default(now())
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  board          Board        @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  ticket         Ticket       @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+
+  @@unique([boardId, number])
+  @@index([ticketId])
 }
 
 enum SprintState {
@@ -601,14 +667,17 @@ model ActivityLog {
   id             String         @id @default(cuid())
   organizationId String         @default(dbgenerated("current_setting('app.org_id'::text)"))
   ticketId       String
-  userId         String
+  /// Who made the change; null when an integration did (see `via`).
+  userId         String?
+  /// "github" when GitHub made the change (a merged pull request). Null = a person.
+  via            String?
   action         ActivityAction
   fromValue      String?
   toValue        String?
   createdAt      DateTime       @default(now())
   organization   Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   ticket         Ticket         @relation(fields: [ticketId], references: [id], onDelete: Cascade)
-  user           User           @relation(fields: [userId], references: [id])
+  user           User?          @relation(fields: [userId], references: [id], onDelete: Restrict)
 
   @@index([ticketId])
   @@index([userId, createdAt])
@@ -1118,58 +1187,58 @@ model GoogleConnection {
 }
 
 model Meeting {
-  id                 String            @id @default(cuid())
-  organizationId     String            @default(dbgenerated("current_setting('app.org_id'::text)"))
-  projectId          String
-  title              String
-  description        String?
-  kind               MeetingKind       @default(ONE_TIME)
-  status             MeetingStatus     @default(ACTIVE)
+  id             String        @id @default(cuid())
+  organizationId String        @default(dbgenerated("current_setting('app.org_id'::text)"))
+  projectId      String
+  title          String
+  description    String?
+  kind           MeetingKind   @default(ONE_TIME)
+  status         MeetingStatus @default(ACTIVE)
 
   // When — wall-clock time in `timezone` (what the organizer typed) + derived UTC for ordering.
-  startLocal         String // "YYYY-MM-DDTHH:mm"
-  timezone           String // IANA, e.g. "Asia/Kolkata"
-  durationMin        Int
-  startUtc           DateTime
+  startLocal  String // "YYYY-MM-DDTHH:mm"
+  timezone    String // IANA, e.g. "Asia/Kolkata"
+  durationMin Int
+  startUtc    DateTime
 
   // Recurrence (RECURRING only). `rrule` is the exact string sent to Google.
-  freq               RecurrenceFreq?
-  interval           Int               @default(1)
-  byWeekday          String[]
-  monthlyMode        MonthlyMode?
-  endType            RecurrenceEnd     @default(NEVER)
-  untilDate          String? // "YYYY-MM-DD" in `timezone`
-  occurrenceCount    Int?
-  rrule              String?
+  freq            RecurrenceFreq?
+  interval        Int             @default(1)
+  byWeekday       String[]
+  monthlyMode     MonthlyMode?
+  endType         RecurrenceEnd   @default(NEVER)
+  untilDate       String? // "YYYY-MM-DD" in `timezone`
+  occurrenceCount Int?
+  rrule           String?
 
   // Options
-  addMeet            Boolean           @default(true)
-  sendInvites        Boolean           @default(true)
-  guestsCanModify    Boolean           @default(false)
-  guestsCanInvite    Boolean           @default(false)
-  guestsCanSeeOthers Boolean           @default(true)
+  addMeet            Boolean @default(true)
+  sendInvites        Boolean @default(true)
+  guestsCanModify    Boolean @default(false)
+  guestsCanInvite    Boolean @default(false)
+  guestsCanSeeOthers Boolean @default(true)
   reminderMinutes    Int?
 
   // Google sync state
-  googleEventId      String?
+  googleEventId String?
   // Calendar the event was created on — stays fixed even if the team calendar is switched later.
-  calendarId         String?
-  meetUrl            String?
-  htmlLink           String?
-  syncStatus         MeetingSync       @default(PENDING)
-  lastError          String?
-  lastSyncedAt       DateTime?
+  calendarId    String?
+  meetUrl       String?
+  htmlLink      String?
+  syncStatus    MeetingSync @default(PENDING)
+  lastError     String?
+  lastSyncedAt  DateTime?
 
-  createdById        String
-  updatedById        String?
-  createdAt          DateTime          @default(now())
-  updatedAt          DateTime          @updatedAt
+  createdById String
+  updatedById String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 
-  organization       Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  project            Project           @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  createdBy          User              @relation("MeetingCreator", fields: [createdById], references: [id])
-  attendees          MeetingAttendee[]
-  exceptions         MeetingException[]
+  organization Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  project      Project            @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  createdBy    User               @relation("MeetingCreator", fields: [createdById], references: [id])
+  attendees    MeetingAttendee[]
+  exceptions   MeetingException[]
 
   @@index([projectId, status, startUtc])
   @@index([googleEventId])
@@ -1228,27 +1297,27 @@ enum MessageKind {
 }
 
 model Channel {
-  id             String        @id @default(cuid())
-  organizationId String        @default(dbgenerated("current_setting('app.org_id'::text)"))
-  kind           ChannelKind   @default(PUBLIC)
+  id             String          @id @default(cuid())
+  organizationId String          @default(dbgenerated("current_setting('app.org_id'::text)"))
+  kind           ChannelKind     @default(PUBLIC)
   /// Lowercase letters, digits, - and _; unique in the company. Null for direct messages.
   name           String?
   topic          String?
   /// Direct messages: the members' ids, sorted and joined with ":", so a group of people has one conversation.
   dmKey          String?
   /// The company's default channel (#general): everyone is a member and nobody can leave it.
-  isDefault      Boolean       @default(false)
+  isDefault      Boolean         @default(false)
   /// Issue updates from this project's boards are posted here.
   projectId      String?
   createdById    String?
   archivedAt     DateTime?
   /// Time of the newest top-level message (thread replies don't count), for unread badges and ordering.
-  lastMessageAt  DateTime      @default(now())
-  createdAt      DateTime      @default(now())
-  updatedAt      DateTime      @updatedAt
-  organization   Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  project        Project?      @relation(fields: [projectId], references: [id], onDelete: SetNull)
-  createdBy      User?         @relation("ChannelCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  lastMessageAt  DateTime        @default(now())
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+  organization   Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  project        Project?        @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  createdBy      User?           @relation("ChannelCreator", fields: [createdById], references: [id], onDelete: SetNull)
   members        ChannelMember[]
   messages       Message[]
 
@@ -1274,10 +1343,10 @@ model ChannelMember {
 }
 
 model Message {
-  id             String       @id @default(cuid())
-  organizationId String       @default(dbgenerated("current_setting('app.org_id'::text)"))
+  id             String            @id @default(cuid())
+  organizationId String            @default(dbgenerated("current_setting('app.org_id'::text)"))
   channelId      String
-  kind           MessageKind  @default(USER)
+  kind           MessageKind       @default(USER)
   /// Null once the author's account is deleted.
   authorId       String?
   /// The thread this message replies to (null = a top-level message).
@@ -1285,19 +1354,19 @@ model Message {
   body           String
   /// The issue an ISSUE_EVENT message is about.
   ticketId       String?
-  replyCount     Int          @default(0)
+  replyCount     Int               @default(0)
   lastReplyAt    DateTime?
   editedAt       DateTime?
   deletedAt      DateTime?
-  createdAt      DateTime     @default(now())
+  createdAt      DateTime          @default(now())
   /// Bumped by edits, deletes, reactions and replies, so open conversations can fetch what changed.
-  updatedAt      DateTime     @updatedAt
-  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  channel        Channel      @relation(fields: [channelId], references: [id], onDelete: Cascade)
-  author         User?        @relation("MessageAuthor", fields: [authorId], references: [id], onDelete: SetNull)
-  parent         Message?     @relation("MessageThread", fields: [parentId], references: [id], onDelete: Cascade)
-  replies        Message[]    @relation("MessageThread")
-  ticket         Ticket?      @relation(fields: [ticketId], references: [id], onDelete: SetNull)
+  updatedAt      DateTime          @updatedAt
+  organization   Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  channel        Channel           @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  author         User?             @relation("MessageAuthor", fields: [authorId], references: [id], onDelete: SetNull)
+  parent         Message?          @relation("MessageThread", fields: [parentId], references: [id], onDelete: Cascade)
+  replies        Message[]         @relation("MessageThread")
+  ticket         Ticket?           @relation(fields: [ticketId], references: [id], onDelete: SetNull)
   reactions      MessageReaction[]
 
   @@index([channelId, createdAt])
@@ -1318,4 +1387,90 @@ model MessageReaction {
 
   @@unique([messageId, userId, emoji])
   @@index([userId])
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// GitHub (the IFlow GitHub App). See docs/GITHUB.md.
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// The IFlow GitHub App installed on a GitHub organization or user, connected to this company.
+/// GitHub sends its webhooks with `installation.id`, which is how they find their company.
+model GithubInstallation {
+  id             String       @id @default(cuid())
+  organizationId String       @default(dbgenerated("current_setting('app.org_id'::text)"))
+  /// GitHub's installation id. One GitHub account's installation belongs to one IFlow company.
+  installationId String       @unique
+  accountLogin   String
+  /// "Organization" or "User".
+  accountType    String
+  connectedById  String?
+  suspendedAt    DateTime?
+  lastSyncedAt   DateTime?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  connectedBy    User?        @relation("GithubConnector", fields: [connectedById], references: [id], onDelete: SetNull)
+  items          GithubItem[]
+
+  @@index([organizationId])
+}
+
+enum GithubItemKind {
+  PULL_REQUEST
+  BRANCH
+  COMMIT
+}
+
+enum GithubPrState {
+  OPEN
+  DRAFT
+  MERGED
+  CLOSED
+}
+
+/// A pull request, branch or commit that mentions at least one issue key (DEV-42). Only what the
+/// issue panel shows is kept: never code or diffs.
+model GithubItem {
+  id             String             @id @default(cuid())
+  organizationId String             @default(dbgenerated("current_setting('app.org_id'::text)"))
+  installationId String
+  kind           GithubItemKind
+  /// owner/name
+  repo           String
+  /// PR number, branch name or commit SHA.
+  ref            String
+  /// PR title, branch name, or the commit message's first line.
+  title          String
+  url            String
+  /// Pull requests only.
+  state          GithubPrState?
+  /// GitHub login, or the commit author's name.
+  author         String?
+  /// A pull request's head branch.
+  branch         String?
+  /// Last change on GitHub (PR update or merge, commit time, branch push).
+  happenedAt     DateTime
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+  organization   Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  installation   GithubInstallation @relation(fields: [installationId], references: [id], onDelete: Cascade)
+  issues         GithubItemIssue[]
+
+  @@unique([organizationId, kind, repo, ref])
+  @@index([installationId])
+}
+
+/// Which issues a GitHub item mentions.
+model GithubItemIssue {
+  id             String       @id @default(cuid())
+  organizationId String       @default(dbgenerated("current_setting('app.org_id'::text)"))
+  itemId         String
+  ticketId       String
+  createdAt      DateTime     @default(now())
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  item           GithubItem   @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  ticket         Ticket       @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+
+  @@unique([itemId, ticketId])
+  @@index([ticketId])
 }

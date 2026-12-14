@@ -86,6 +86,8 @@ export default async function OverviewPage(props: { searchParams: Promise<{ rang
     prisma.activityLog.groupBy({
       by: ["userId"],
       where: {
+        // People only: GitHub's changes (userId null) don't make it a top contributor.
+        userId: { not: null },
         createdAt: { gte: rangeStart },
         ticket: ticketScope,
       },

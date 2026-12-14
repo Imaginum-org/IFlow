@@ -679,7 +679,8 @@ async function main() {
 
   // ── Work flow W3/W4: lists, filters, bulk edit, CSV, saved filters, sprints ──
   {
-    const devTickets = await db.ticket.findMany({ where: { boardId: dev.id, type: { notIn: ["EPIC", "SUBTASK"] } }, orderBy: { createdAt: "asc" }, take: 3, include: { board: { select: { key: true } } } });
+    // Seeded issues share one createdAt: the number breaks the tie, so d2 is always a not-done issue (DEV-2).
+    const devTickets = await db.ticket.findMany({ where: { boardId: dev.id, type: { notIn: ["EPIC", "SUBTASK"] } }, orderBy: [{ createdAt: "asc" }, { number: "asc" }], take: 3, include: { board: { select: { key: true } } } });
     const [d1, d2, d3] = devTickets;
     const keyOf = (t: { number: number; board: { key: string } }) => `${t.board.key}-${t.number}`;
     const t1Key = `${design.key}-${t1.number}`, t2Key = `${design.key}-${t2.number}`;
@@ -792,6 +793,101 @@ async function main() {
       await db.sprint.deleteMany({ where: { boardId: dev.id } });
       await db.board.update({ where: { id: dev.id }, data: { type: "KANBAN" } });
       await db.savedFilter.deleteMany({ where: { name: { startsWith: "QA-PROBE" } } });
+    }
+  }
+
+  // ── W5 moves, imports, default access, audit log, GitHub, workspace deletion ──
+  {
+    for (const p of ["/import", "/admin/audit"]) await get(jAdmin, p);
+    // The staff console's actions compile with its page, which only IFlow staff can open.
+    await db.user.update({ where: { id: sarthak.id }, data: { isPlatformAdmin: true, mustChangePassword: false } });
+    await get(await login("sarthak"), `/platform/orgs/${acme.organizationId}`);
+    await db.user.update({ where: { id: sarthak.id }, data: { isPlatformAdmin: false } });
+    IDS = actionIds();
+    const need = ["importIssuesBatch", "getImportOptions", "finishImport", "moveIssueToBoard", "getMoveTargets", "updateDefaultBoardAccess", "disconnectGithub", "syncGithub", "scheduleWorkspaceDeletion", "deleteWorkspaceNow", "cancelWorkspaceDeletion"];
+    const missing = need.filter((n) => !IDS[n]);
+    check("W5: the new actions are in the manifest", missing.length === 0, missing.join(", "));
+    const acmeAdmin = await db.user.findUniqueOrThrow({ where: { username: "acme.admin" } });
+    await db.user.update({ where: { id: acmeAdmin.id }, data: { mustChangePassword: false, isActive: true } });
+    const jAcmeAdmin = await login("acme.admin");
+    const devCol = dev.columns.find((c) => c.category === "TODO") ?? dev.columns[0]!;
+    const row = (ref: string, extra: Record<string, unknown> = {}) => ({
+      ref, title: `QA-PROBE import ${ref}`, description: null, type: "TASK", priority: "MEDIUM", columnId: devCol.id, assigneeId: null,
+      labels: [], dueDate: null, storyPoints: null, parentRef: null, comments: [], createdAt: null, resolvedAt: null, ...extra,
+    });
+    const imported = (ref: string) => db.ticket.findFirst({ where: { importedFrom: `jira:${ref}` } });
+    const installation = await db.githubInstallation.create({ data: { organizationId: org, installationId: `8${Date.now()}`.slice(0, 12), accountLogin: "qa-probe", accountType: "Organization" } });
+    const orgBefore = await db.organization.findUniqueOrThrow({ where: { id: org }, select: { memberBoardAccess: true, managerBoardAccess: true } });
+    const acmeOrg = await db.organization.findUniqueOrThrow({ where: { id: acme.organizationId } });
+    try {
+      if (missing.length === 0) {
+        // Import: admins and managers of the board only; columns and assignees from this company only.
+        const m1 = await act(jKamal, "importIssuesBatch", { boardId: dev.id, source: "jira", issues: [row("QAPROBE-1")] });
+        check("W5 import: MEMBER can't import", denied(m1) && !(await imported("QAPROBE-1")), show(m1));
+        const m2 = await act(jAditya, "importIssuesBatch", { boardId: design.id, source: "jira", issues: [row("QAPROBE-2", { columnId: design.columns[0]!.id })] });
+        check("W5 import: MANAGER can't import into a board they can't open", denied(m2) && !(await imported("QAPROBE-2")), show(m2));
+        const m3 = await act(jAditya, "importIssuesBatch", { boardId: dev.id, source: "jira", issues: [row("QAPROBE-3", { columnId: design.columns[0]!.id })] });
+        check("W5 import: a column from another board is refused", denied(m3) && !(await imported("QAPROBE-3")), show(m3));
+        const m4 = await act(jAcmeAdmin, "importIssuesBatch", { boardId: dev.id, source: "jira", issues: [row("QAPROBE-4")] });
+        check("CROSS-TENANT acme.admin: importing into an Imaginum board refused", denied(m4) && !(await imported("QAPROBE-4")), show(m4));
+        const m5 = await act(jAditya, "importIssuesBatch", { boardId: dev.id, source: "jira", issues: [row("QAPROBE-5", { assigneeId: acmeAdmin.id })] });
+        const t5 = await imported("QAPROBE-5");
+        check("W5 import: MANAGER imports; an assignee from another company is dropped", m5.ok && !!t5 && t5.assigneeId === null && t5.organizationId === org, show(m5));
+        const again = await act(jAditya, "importIssuesBatch", { boardId: dev.id, source: "jira", issues: [row("QAPROBE-5")] });
+        check("W5 import: the same issue again is skipped", again.ok && again.value?.data?.skipped === 1 && (await db.ticket.count({ where: { importedFrom: "jira:QAPROBE-5" } })) === 1, show(again));
+        const opts = await act(jKamal, "getImportOptions");
+        check("W5 import: MEMBER gets no import options", denied(opts), show(opts));
+        const fin = await act(jKamal, "finishImport", { boardId: dev.id, source: "jira", created: 1, skipped: 0 });
+        check("W5 import: MEMBER can't write the import audit entry", denied(fin), show(fin));
+
+        // Move: needs both boards.
+        const mv1 = await act(jKamal, "moveIssueToBoard", { ticketId: t5!.id, toBoardId: design.id });
+        check("W5 move: MEMBER can't move an issue to a board they can't open", denied(mv1) && (await db.ticket.findUniqueOrThrow({ where: { id: t5!.id } })).boardId === dev.id, show(mv1));
+        const mv2 = await act(jKamal, "moveIssueToBoard", { ticketId: t1.id, toBoardId: dev.id });
+        check("W5 move: being assigned isn't enough to move it off a board you can't open", denied(mv2) && (await db.ticket.findUniqueOrThrow({ where: { id: t1.id } })).boardId === design.id, show(mv2));
+        const mv3 = await act(jAcmeAdmin, "moveIssueToBoard", { ticketId: t5!.id, toBoardId: dev.id });
+        check("CROSS-TENANT acme.admin: moving an Imaginum issue refused", denied(mv3), show(mv3));
+        const targets = await act(jKamal, "getMoveTargets", { ticketId: t5!.id });
+        check("W5 move: move targets list only boards the person can open", targets.ok && !(targets.value?.data ?? []).some((b: { id: string }) => b.id === design.id), show(targets));
+
+        // Default access: admins only.
+        const da = await act(jAditya, "updateDefaultBoardAccess", { member: "NONE", manager: "NONE" });
+        const daAfter = await db.organization.findUniqueOrThrow({ where: { id: org }, select: { memberBoardAccess: true } });
+        check("W5 defaults: MANAGER can't change default board access", denied(da) && daAfter.memberBoardAccess === orgBefore.memberBoardAccess, show(da));
+
+        // GitHub: admins of the company only.
+        const gd = await act(jAditya, "disconnectGithub", { id: installation.id });
+        check("W5 GitHub: MANAGER can't disconnect GitHub", denied(gd) && (await db.githubInstallation.count({ where: { id: installation.id } })) === 1, show(gd));
+        const gx = await act(jAcmeAdmin, "disconnectGithub", { id: installation.id });
+        check("CROSS-TENANT acme.admin: disconnecting Imaginum's GitHub refused", denied(gx) && (await db.githubInstallation.count({ where: { id: installation.id } })) === 1, show(gx));
+        const gs = await act(jKamal, "syncGithub", { id: installation.id });
+        check("W5 GitHub: MEMBER can't sync GitHub", denied(gs), show(gs));
+
+        // Workspace deletion: IFlow staff only.
+        const sd = await act(jAdmin, "scheduleWorkspaceDeletion", { orgId: acmeOrg.id, confirm: acmeOrg.slug });
+        const acmeAfter = await db.organization.findUniqueOrThrow({ where: { id: acmeOrg.id } });
+        check("W5 deletion: a company admin can't schedule a workspace deletion", denied(sd) && acmeAfter.status === acmeOrg.status && !acmeAfter.deletionScheduledAt, show(sd));
+        const own = await act(jAcmeAdmin, "scheduleWorkspaceDeletion", { orgId: acmeOrg.id, confirm: acmeOrg.slug });
+        check("W5 deletion: not even for their own workspace", denied(own) && !(await db.organization.findUniqueOrThrow({ where: { id: acmeOrg.id } })).deletionScheduledAt, show(own));
+        const dn = await act(jAdmin, "deleteWorkspaceNow", { orgId: acmeOrg.id, confirm: acmeOrg.slug });
+        check("W5 deletion: a company admin can't delete a workspace", denied(dn) && (await db.organization.count({ where: { id: acmeOrg.id } })) === 1, show(dn));
+      }
+
+      // Audit log: admins of the company, their own company's entries only.
+      const csvKamal = await get(jKamal, "/api/admin/audit");
+      check("W5 audit: MEMBER can't download the audit log", csvKamal.status === 404, String(csvKamal.status));
+      const csvAcme = await get(jAcmeAdmin, "/api/admin/audit");
+      check("CROSS-TENANT acme.admin: the audit CSV has no Imaginum entries", csvAcme.status === 200 && !csvAcme.body.includes("QA-PROBE") && !csvAcme.body.includes("Imaginum Admin"), String(csvAcme.status));
+      const pageKamal = await get(jKamal, "/admin/audit");
+      const sentAway = (r: { status: number; body: string }) => (r.status >= 300 && r.status < 400) || r.body.includes("NEXT_REDIRECT;replace;/overview");
+      check("W5 audit: MEMBER is sent away from the audit page", sentAway(pageKamal), String(pageKamal.status));
+      const importKamal = await get(jKamal, "/import");
+      check("W5 import: MEMBER is sent away from the import page", sentAway(importKamal), String(importKamal.status));
+    } finally {
+      await db.ticket.deleteMany({ where: { importedFrom: { startsWith: "jira:QAPROBE-" } } });
+      await db.githubInstallation.deleteMany({ where: { id: installation.id } });
+      await db.organization.update({ where: { id: org }, data: orgBefore });
+      await db.organization.update({ where: { id: acmeOrg.id }, data: { status: acmeOrg.status, deletionScheduledAt: null, statusBeforeDeletion: null } });
     }
   }
 

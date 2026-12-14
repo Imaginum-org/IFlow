@@ -18,6 +18,11 @@ const ALLOWED = [
   /^src\/server\/platform\//,
   /^src\/server\/public\//,
   /^src\/app\/api\/health\//,
+  // GitHub: which company an installation belongs to, before a company is known (signed webhook;
+  // setup refuses an installation another company already connected). Work then runs in withOrg.
+  /^src\/app\/api\/github\/(webhook|setup)\/route\.ts$/,
+  // Daily platform jobs across all companies (CRON_SECRET): deleting workspaces past their grace.
+  /^src\/app\/api\/cron\//,
   /^scripts\//,
   /^prisma\/seed\.ts$/,
 ];

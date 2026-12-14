@@ -18,7 +18,9 @@ const PUBLIC_EXACT = new Set([
   "/robots.txt",
   "/sitemap.xml",
 ]);
-const PUBLIC_PREFIXES = ["/invite/", "/api/public/", "/api/health"];
+// GitHub's webhook is signed (checked in the route); the GitHub setup redirect and the daily
+// clean-up check who is calling themselves (session / CRON_SECRET).
+const PUBLIC_PREFIXES = ["/invite/", "/api/public/", "/api/health", "/api/github/webhook", "/api/github/setup", "/api/cron/"];
 
 /**
  * Auth pages are public. They redirect an already signed-in user themselves,

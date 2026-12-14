@@ -21,6 +21,8 @@ import { decodeCursor } from "@/lib/board/cursor";
 import { boardTicketScope, columnTicketPage, type BoardTicket } from "@/lib/board/tickets";
 import { log, logId } from "@/lib/log";
 import { recordSprintChanges, sprintSide } from "@/lib/sprints/record";
+import { audit } from "@/lib/audit";
+import { peopleForNewBoard } from "@/lib/default-access-db";
 
 type Result<T> = { success: true; data: T } | { success: false; error: string };
 
@@ -66,7 +68,8 @@ export async function createBoard(input: {
 
     // Who can open the new board (board access is enforced on the server):
     //  - people picked in the dialog, plus the creator (so a Manager never locks themselves out);
-    //  - nobody picked = every active member, the same default new members get when they join.
+    //  - nobody picked = the company's default board access (Admin → Default board access), the
+    //    same rule new members get when they join, plus the creator.
     // Admins always see every board. Stale ids are ignored.
     const validMembers =
       memberIds.length > 0
@@ -74,7 +77,10 @@ export async function createBoard(input: {
             where: { id: { in: Array.from(new Set([...memberIds, session.user.id])) } },
             select: { id: true },
           })
-        : await prisma.user.findMany({ where: { isActive: true }, select: { id: true } });
+        : [
+            ...(await peopleForNewBoard(prisma, session.user.orgId, department)).filter((u) => u.id !== session.user.id),
+            { id: session.user.id },
+          ];
 
     const board = await prisma.board.create({
       data: {
@@ -94,6 +100,7 @@ export async function createBoard(input: {
       },
     });
 
+    await audit({ actorId: session.user.id, action: "board.created", targetType: "Board", targetId: board.id, meta: { name: board.name, key: board.key } });
     await revalidateBoardsCache();
     return { success: true, data: board };
   } catch (error) {
@@ -134,16 +141,17 @@ export async function updateBoard(input: {
   description?: string;
   type?: "KANBAN" | "SCRUM";
   sprintLengthDays?: number;
+  githubMoveOnMerge?: boolean;
 }): Promise<Result<Board>> {
   try {
     const session = await auth();
     if (!session?.user?.id) return { success: false, error: "Unauthorized" };
     const parsed = updateBoardSchema.safeParse(input);
     if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
-    const { boardId, name, key, description, type, sprintLengthDays } = parsed.data;
+    const { boardId, name, key, description, type, sprintLengthDays, githubMoveOnMerge } = parsed.data;
     await assertCanManageBoard(viewerOf(session.user), boardId);
 
-    const current = await prisma.board.findUnique({ where: { id: boardId }, select: { key: true, previousKeys: true, type: true } });
+    const current = await prisma.board.findUnique({ where: { id: boardId }, select: { name: true, key: true, previousKeys: true, type: true } });
     if (!current) return { success: false, error: "Board not found" };
     // A running sprint would vanish from view on a Kanban board: finish it first (as Jira asks).
     if (type === "KANBAN" && current.type === "SCRUM" && (await prisma.sprint.count({ where: { boardId, state: "ACTIVE" } })) > 0) {
@@ -166,8 +174,23 @@ export async function updateBoard(input: {
         ...(description !== undefined ? { description: description || null } : {}),
         ...(type !== undefined ? { type } : {}),
         ...(sprintLengthDays !== undefined ? { sprintLengthDays } : {}),
+        ...(githubMoveOnMerge !== undefined ? { githubMoveOnMerge } : {}),
       },
     });
+    if (current.name !== name || current.key !== key || (type !== undefined && current.type !== type)) {
+      await audit({
+        actorId: session.user.id,
+        action: "board.settings_changed",
+        targetType: "Board",
+        targetId: boardId,
+        meta: {
+          name,
+          ...(current.name !== name ? { nameFrom: current.name } : {}),
+          ...(current.key !== key ? { keyFrom: current.key, keyTo: key } : {}),
+          ...(type !== undefined && current.type !== type ? { typeTo: type } : {}),
+        },
+      });
+    }
     await revalidateBoardsCache();
     return { success: true, data: board };
   } catch (error) {
@@ -429,6 +452,8 @@ export async function deleteBoard(boardId: string): Promise<Result<void>> {
       return { success: false, error: "Admin only" };
     }
     if (!isId(boardId)) return { success: false, error: "Board not found" };
+    const gone = await prisma.board.findUnique({ where: { id: boardId }, select: { name: true, key: true, _count: { select: { tickets: true } } } });
+    if (!gone) return { success: false, error: "Board not found" };
 
     await prisma.$transaction([
       // Ticket.board / Ticket.column have no DB-level cascade
@@ -436,6 +461,7 @@ export async function deleteBoard(boardId: string): Promise<Result<void>> {
       prisma.board.delete({ where: { id: boardId } }),
     ]);
 
+    await audit({ actorId: session.user.id, action: "board.deleted", targetType: "Board", targetId: boardId, meta: { name: gone.name, key: gone.key, issues: gone._count.tickets } });
     await revalidateBoardsCache();
     return { success: true, data: undefined };
   } catch (error) {

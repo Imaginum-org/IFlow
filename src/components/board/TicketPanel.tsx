@@ -23,11 +23,16 @@ import { Avatar, RelativeTime } from "@/components/shared";
 import { MentionInput, MentionBody } from "./MentionInput";
 import { ChildIssues, LinkedIssues, ParentField, WatchButton } from "./IssueRelations";
 import { PlanningFields, type PanelSprint } from "./PlanningFields";
+import { MoveIssueDialog } from "./MoveIssueDialog";
+import { DevelopmentPanel } from "./DevelopmentPanel";
+import type { IssueDevelopment } from "@/lib/github-app/development";
 import { ImageTextarea, RichText } from "@/components/shared/ImageAttachments";
 import type { IssueRelations } from "@/lib/board/relations";
 import {
   X,
   Trash2,
+  MoreHorizontal,
+  ArrowRightLeft,
   MessageSquare,
   Clock,
   Tag,
@@ -56,7 +61,7 @@ export type TicketFull = Ticket & {
   createdBy: AssigneeLite;
   labels: Pick<Label, "id" | "name" | "color">[];
   comments: (Comment & { author: AssigneeLite })[];
-  activityLogs: (ActivityLog & { user: Pick<User, "id" | "displayName"> })[];
+  activityLogs: (ActivityLog & { user: Pick<User, "id" | "displayName"> | null })[];
   /** The API sends only these fields of the column. */
   column: Pick<Column, "id" | "name"> & Partial<Pick<Column, "category">>;
   /** Totals: the API sends only the newest 100 comments and 50 activity rows (BE-13). */
@@ -72,6 +77,8 @@ export type TicketFull = Ticket & {
   boardSprints?: PanelSprint[];
   /** Where links to this ticket go for the viewer (its board, or My Tasks without board access). */
   href?: string;
+  /** GitHub pull requests, branches and commits that mention it. */
+  development?: IssueDevelopment;
 } & Partial<IssueRelations>;
 
 const NO_RELATIONS: IssueRelations = { parent: null, children: [], childProgress: { done: 0, total: 0, pct: 0 }, links: [], watchers: [], watching: false };
@@ -103,12 +110,21 @@ interface TicketPanelProps {
   onCommentCountChange?: (ticketId: string, delta: number) => void;
 }
 
+/** "jira:PROJ-12" → "Jira PROJ-12"; "trello:…" → "Trello". */
+function importSourceLabel(v: string): string {
+  const [source, ref] = [v.slice(0, v.indexOf(":")), v.slice(v.indexOf(":") + 1)];
+  if (source === "jira") return `Jira ${ref}`;
+  if (source === "trello") return "Trello";
+  return source || "another tool";
+}
+
 function typeName(v: string | null): string {
   return v && v in TYPE_LABEL ? TYPE_LABEL[v as Ticket["type"]] : "?";
 }
 
-function activityToSentence(log: ActivityLog & { user: Pick<User, "id" | "displayName"> }): string {
-  const name = log.user.displayName;
+function activityToSentence(log: ActivityLog & { user: Pick<User, "id" | "displayName"> | null }): string {
+  // No person: an integration made the change (a merged GitHub pull request).
+  const name = log.user?.displayName ?? (log.via === "github" ? "GitHub" : "Someone");
   switch (log.action) {
     case "CREATED": return `${name} created this issue`;
     case "MOVED": return `${name} moved this from ${log.fromValue ?? "?"} to ${log.toValue ?? "?"}`;
@@ -128,6 +144,7 @@ function activityToSentence(log: ActivityLog & { user: Pick<User, "id" | "displa
       return log.toValue ? `${name} put this under ${log.toValue}` : `${name} took this out of ${log.fromValue ?? "its parent"}`;
     case "LINK_ADDED": return `${name} linked: this issue ${log.toValue ?? "relates to another"}`;
     case "LINK_REMOVED": return `${name} removed the link: ${log.fromValue ?? "?"}`;
+    case "BOARD_CHANGED": return `${name} moved this from ${log.fromValue ?? "another board"} to ${log.toValue ?? "this board"}`;
     default: return `${name} updated this issue`;
   }
 }
@@ -173,6 +190,7 @@ export function TicketPanel({ ticket: initialTicket, allUsers, allLabels, allCol
   const [newLabelColor, setNewLabelColor] = useState(LABEL_COLORS[0]);
   const [creatingLabel, setCreatingLabel] = useState(false);
   const [labels, setLabels] = useState(allLabels);
+  const [moving, setMoving] = useState(false);
 
   // Long-lived tickets accumulate hundreds of rows — render a window and
   // let the user expand. Keeps the panel fast no matter how old a ticket gets.
@@ -481,6 +499,24 @@ export function TicketPanel({ ticket: initialTicket, allUsers, allLabels, allCol
   return (
     <>
       {confirmDialog}
+      {moving && (
+        <MoveIssueDialog
+          ticketId={ticket.id}
+          issueKey={issueKey}
+          boardName={ticket.board?.name ?? "this board"}
+          type={ticket.type}
+          columnCategory={ticket.column.category}
+          parentKey={relations.parent?.key ?? null}
+          childCount={relations.childProgress.total}
+          sprintName={ticket.sprint && ticket.sprint.state !== "CLOSED" ? ticket.sprint.name : null}
+          onClose={() => setMoving(false)}
+          onMoved={(r) => {
+            setMoving(false);
+            toast.success(`Moved ${r.oldKey}: it's now ${r.key}`, { action: { label: "Open", onClick: () => router.push(r.href) } });
+            handleClose();
+          }}
+        />
+      )}
       <Sheet label={`Issue: ${ticket.title}`} onClose={handleClose} className="bg-surface-elevated">
         {/* Top bar: breadcrumb + actions */}
         <div className="h-12 shrink-0 px-5 flex items-center justify-between gap-2 border-b border-surface-border">
@@ -522,6 +558,25 @@ export function TicketPanel({ ticket: initialTicket, allUsers, allLabels, allCol
             <button onClick={handleCopyLink} className="h-8 w-8 flex items-center justify-center rounded-lg text-muted-foreground hover:text-foreground hover:bg-surface-hover transition-colors" aria-label="Copy link to this issue" title="Copy link">
               <Link2 size={15} />
             </button>
+            {boardAccess && ticket.board?.key && (
+              <Menu
+                label="More actions"
+                className="w-60"
+                trigger={(props) => (
+                  <button {...props} className="h-8 w-8 flex items-center justify-center rounded-lg text-muted-foreground hover:text-foreground hover:bg-surface-hover transition-colors" aria-label="More actions" title="More actions">
+                    <MoreHorizontal size={16} />
+                  </button>
+                )}
+              >
+                <MenuItem
+                  icon={<ArrowRightLeft size={14} />}
+                  disabled={ticket.type === "SUBTASK"}
+                  onSelect={() => setMoving(true)}
+                >
+                  {ticket.type === "SUBTASK" ? "Move: moves with its parent" : "Move to another board"}
+                </MenuItem>
+              </Menu>
+            )}
             {canDelete && (
               <button onClick={handleDelete} className="h-8 w-8 flex items-center justify-center rounded-lg text-muted-foreground hover:text-red-500 hover:bg-red-500/10 transition-colors" aria-label="Delete issue" title="Delete issue">
                 <Trash2 size={15} />
@@ -1065,7 +1120,12 @@ export function TicketPanel({ ticket: initialTicket, allUsers, allLabels, allCol
                 <p className="text-xs text-muted-foreground mt-2">
                   Created {clock ? formatDistance(new Date(ticket.createdAt), clock.now, { addSuffix: true }) : ""}
                 </p>
+                {ticket.importedFrom && (
+                  <p className="text-xs text-muted-foreground mt-1">Imported from {importSourceLabel(ticket.importedFrom)}</p>
+                )}
               </div>
+
+              <DevelopmentPanel development={ticket.development} issueKey={issueKey} title={ticket.title} />
             </aside>
           </div>
         </div>

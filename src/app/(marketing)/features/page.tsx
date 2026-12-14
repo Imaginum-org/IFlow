@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { BarChart3, BookOpen, Github, KeyRound, Layers, ListTodo, Receipt, SquareKanban, Users, UsersRound, Video, type LucideIcon } from "lucide-react";
+import { ArrowRightLeft, BarChart3, BookOpen, Github, KeyRound, Layers, ListTodo, Receipt, ScrollText, SquareKanban, Upload, Users, UsersRound, Video, type LucideIcon } from "lucide-react";
 import { CtaSlab } from "@/components/site/CtaSlab";
 import { SectionNav } from "@/components/site/ScrollSpy";
 import { Slab } from "@/components/site/Slab";
@@ -17,8 +17,11 @@ const MORE = [
   { icon: BarChart3, title: "Reports", body: "Throughput, on-time delivery and workload by person and board." },
   { icon: KeyRound, title: "Environments", body: "Project environment variables, encrypted at rest, with separate read and write access." },
   { icon: Receipt, title: "Project Expenses", body: "Log shared team costs and split them between people." },
-  { icon: Github, title: "GitHub Tracker", body: "Recent commits, contributors and activity for each project’s repository." },
-  { icon: UsersRound, title: "Roles", body: "Admins, managers and members, with per-board access for each person." },
+  { icon: Github, title: "GitHub", body: "Pull requests, branches and commits show on the issues they mention. A merged pull request moves its issue to Done." },
+  { icon: UsersRound, title: "Roles", body: "Admins, managers and members, with per-board access for each person and defaults for new people." },
+  { icon: Upload, title: "Import from Jira and Trello", body: "Bring issues over with their statuses, people, labels, comments, epics and sub-tasks." },
+  { icon: ArrowRightLeft, title: "Move issues between boards", body: "An issue keeps its comments and history, and its old key keeps working in links." },
+  { icon: ScrollText, title: "Audit log", body: "Who invited whom, changed roles and access, or connected an integration, with a CSV export." },
 ];
 
 /**
@@ -243,8 +246,7 @@ export default function FeaturesPage() {
             ))}
           </ul>
           <p className="site-roadmap">
-            <b>On the roadmap:</b> Slack-style huddles, SSO, and imports from Jira
-            and Trello.
+            <b>On the roadmap:</b> Slack-style huddles and SSO.
           </p>
         </div>
       </section>

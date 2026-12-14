@@ -31,6 +31,7 @@ export const issueRowSelect = {
   sprint: { select: { id: true, name: true, state: true } },
   parent: { select: { number: true } },
   workItem: { select: { id: true } },
+  _count: { select: { githubItems: { where: { item: { kind: "PULL_REQUEST" } } } } },
 } satisfies Prisma.TicketSelect;
 
 type Raw = Prisma.TicketGetPayload<{ select: typeof issueRowSelect }>;
@@ -55,6 +56,8 @@ export type IssueRow = {
   updatedAt: string;
   /** Mirrored from Page Tracker: edited there, so bulk edit skips it. */
   tracker: boolean;
+  /** GitHub pull requests that mention it. */
+  pullRequests: number;
 };
 
 export function toIssueRow(t: Raw): IssueRow {
@@ -76,6 +79,7 @@ export function toIssueRow(t: Raw): IssueRow {
     createdAt: t.createdAt.toISOString(),
     updatedAt: t.updatedAt.toISOString(),
     tracker: !!t.workItem,
+    pullRequests: t._count.githubItems,
   };
 }
 

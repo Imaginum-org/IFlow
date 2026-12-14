@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { ArrowDown, ArrowUp, Trash2 } from "lucide-react";
+import Link from "next/link";
+import { ArrowDown, ArrowUp, Trash2, Upload } from "lucide-react";
 import type { ColumnCategory } from "@prisma/client";
 import { createColumn, deleteColumn, reorderColumn, updateBoard, updateColumn } from "@/server/actions/board.actions";
 import { COLUMN_CATEGORIES, guessColumnCategory } from "@/lib/columns";
@@ -19,7 +20,7 @@ export type SettingsColumn = { id: string; name: string; category: ColumnCategor
  * and its columns: add, rename, set what each counts as and its WIP limit, reorder, delete.
  * Every change saves on its own and refreshes the board behind the dialog.
  */
-type SettingsBoard = { id: string; name: string; key: string; description: string | null; type?: string; sprintLengthDays?: number };
+type SettingsBoard = { id: string; name: string; key: string; description: string | null; type?: string; sprintLengthDays?: number; githubMoveOnMerge?: boolean };
 
 export function BoardSettingsDialog({
   board,
@@ -162,10 +163,11 @@ function BoardSection({ board, onSaved }: { board: SettingsBoard; onSaved: () =>
 function WorkflowSection({ board, onSaved }: { board: SettingsBoard; onSaved: () => void }) {
   const [type, setType] = useState<"KANBAN" | "SCRUM">(board.type === "SCRUM" ? "SCRUM" : "KANBAN");
   const [length, setLength] = useState(String(board.sprintLengthDays ?? 14));
+  const [moveOnMerge, setMoveOnMerge] = useState(board.githubMoveOnMerge ?? true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const save = async (patch: { type?: "KANBAN" | "SCRUM"; sprintLengthDays?: number }) => {
+  const save = async (patch: { type?: "KANBAN" | "SCRUM"; sprintLengthDays?: number; githubMoveOnMerge?: boolean }) => {
     setError(null);
     setBusy(true);
     const res = await updateBoard({ boardId: board.id, name: board.name, key: board.key, ...patch }).catch(() => ({
@@ -228,6 +230,27 @@ function WorkflowSection({ board, onSaved }: { board: SettingsBoard; onSaved: ()
           </form>
         )}
       </div>
+      <label className="mt-4 flex items-start gap-2.5 text-sm text-foreground cursor-pointer">
+        <input
+          type="checkbox"
+          className="mt-0.5 h-4 w-4 accent-[hsl(var(--primary))]"
+          checked={moveOnMerge}
+          disabled={busy}
+          onChange={async (e) => {
+            const next = e.target.checked;
+            setMoveOnMerge(next);
+            if (await save({ githubMoveOnMerge: next })) toast.success(next ? "Merged pull requests now move issues to Done" : "Merged pull requests no longer move issues");
+            else setMoveOnMerge(!next);
+          }}
+        />
+        <span>
+          Move issues to Done when their GitHub pull request is merged
+          <span className="block text-xs text-muted-foreground">Works once an admin connects GitHub (Admin → GitHub).</span>
+        </span>
+      </label>
+      <Link href={`/import?board=${board.id}`} className="mt-3 inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline">
+        <Upload size={14} /> Import issues from Jira or Trello
+      </Link>
       {error && (
         <p className="mt-2 text-sm text-danger" role="alert">
           {error}

@@ -73,7 +73,8 @@ function IssueCard({ issue }: { issue: IssuePreview }) {
 /** "Asha created DEV-42 Fix the login button · In progress" — a slim strip tying chat to the work. */
 function IssueEventRow({ msg, time }: { msg: ChatMessage; time: string }) {
   const issue = msg.issue;
-  const who = msg.author?.displayName ?? "Someone";
+  // No author: GitHub posted it (pull requests, reviews, merges; src/lib/github-app/sync.ts).
+  const who = msg.author?.displayName ?? "GitHub";
   return (
     <div className="flex items-start gap-3 py-1">
       <div className="w-9 shrink-0 flex justify-center pt-1">

@@ -117,7 +117,8 @@ export async function notifyThreadReply(args: {
 export async function postIssueEvent(args: {
   orgId: string;
   ticketId: string;
-  actorId: string;
+  /** null: an integration posted it; the chat shows "GitHub" as the author. */
+  actorId: string | null;
   text: string;
 }): Promise<void> {
   try {

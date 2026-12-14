@@ -88,6 +88,7 @@ export function TopNav({ displayName, avatarColor, isAdmin, role, projects, acti
       return { title: boards.find((b) => b.id === boardId)?.name ?? "Board", subtitle: "" };
     }
     if (pathname.startsWith("/profile")) return { title: "Profile", subtitle: "Manage your account settings" };
+    if (pathname.startsWith("/import")) return { title: "Import issues", subtitle: "From Jira or Trello" };
     if (pathname.startsWith("/people")) {
       return { title: "People", subtitle: `${teamMembersCount} active team member${teamMembersCount !== 1 ? "s" : ""}` };
     }

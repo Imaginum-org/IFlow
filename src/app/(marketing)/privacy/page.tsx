@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 // Static, public page (no session needed). Linked from the Google OAuth consent screen, so keep the URL /privacy.
 export const dynamic = "force-static";
 
-const UPDATED = "December 12, 2026";
+const UPDATED = "December 14, 2026";
 
 // NOTE FOR THE BUSINESS: written to match what the product does today. Have it reviewed by a lawyer before launch,
 // and update it whenever a new kind of data, provider or Google permission is added.
@@ -33,7 +33,8 @@ const SECTIONS: LegalSection[] = [
         <li>Account details: name, username, email address, role, department and a securely hashed password.</li>
         <li>
           Work you create: boards, tickets, comments, wiki pages, Page Tracker items, test cases, bugs, expenses,
-          environment settings, meetings and the images you attach.
+          environment settings, meetings and the images you attach, and issues you import from Jira or Trello files
+          (with a note of where each came from).
         </li>
         <li>Invitations: the email address, role and department of people invited to a workspace.</li>
         <li>
@@ -112,13 +113,45 @@ const SECTIONS: LegalSection[] = [
     ),
   },
   {
+    title: "GitHub data",
+    body: (
+      <>
+        <p>
+          A workspace administrator can install the IFlow GitHub App on their GitHub account or organization and choose
+          which repositories it can see. The app asks GitHub for read-only access to pull requests, repository contents
+          (to see branches and commits) and metadata. IFlow doesn’t read, copy or store your code.
+        </p>
+        <ul className="site-legal-list">
+          <li>
+            <b>The connection:</b> the GitHub account or organization name and the installation number GitHub assigns.
+          </li>
+          <li>
+            <b>Work that mentions an issue key</b> (such as DEV-42): for pull requests, the repository, number, title,
+            state, author’s GitHub username and link; for branches, the name; for commits, the commit id, the first
+            line of the message, the author’s name or username, the time and the link. Work that mentions no issue key
+            isn’t stored.
+          </li>
+          <li>
+            <b>Commit author emails</b> are compared with members’ confirmed email addresses when a commit arrives, so a
+            command such as “DEV-42 #done” runs as that member. They aren’t stored.
+          </li>
+        </ul>
+        <p>
+          While installing, GitHub asks the administrator to sign in once so IFlow can confirm they manage the
+          installation; that sign-in isn’t kept. An administrator can disconnect GitHub in Admin, or uninstall the app
+          on GitHub, and IFlow then deletes what it stored from GitHub.
+        </p>
+      </>
+    ),
+  },
+  {
     title: "How data is used and shared",
     body: (
       <p>
         We use data only to provide IFlow to our customers and their members, to keep it secure and to answer enquiries.
         We don’t sell it or use it for advertising. We share it only with the service providers that run IFlow for
-        us (hosting, database, email delivery, rate limiting and image storage), and with Google when a workspace
-        connects it as described above. A list of the providers we currently use is available on request.
+        us (hosting, database, email delivery, rate limiting and image storage), and with Google or GitHub when a
+        workspace connects them as described above. A list of the providers we currently use is available on request.
       </p>
     ),
   },
@@ -137,7 +170,9 @@ const SECTIONS: LegalSection[] = [
       <p>
         Workspace content is kept while the workspace is active. Workspace administrators can deactivate accounts and
         delete content. When a customer closes its workspace, we delete its data on request, as described in our Terms of
-        Service. Deleted data can remain in backups until those backups expire. Website enquiries are kept as long as we
+        Service: the workspace is closed straight away, so nobody can sign in, and its data is deleted for good 30 days
+        later unless the customer asks us to keep it in the meantime. Deleted data can remain in backups until those
+        backups expire. Website enquiries are kept as long as we
         need them to respond and follow up.
       </p>
     ),

@@ -10,6 +10,7 @@ import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { HOUR, hashToken } from "@/lib/tokens";
 import { usernameFromEmail } from "@/lib/slug";
 import { pickAvatarColor, uniqueUsername } from "./workspace";
+import { boardsForNewPerson } from "@/lib/default-access-db";
 
 export type AcceptResult = { ok: true; email: string } | { ok: false; error: string; field?: string };
 
@@ -77,8 +78,9 @@ export async function acceptInvite(input: unknown): Promise<AcceptResult> {
         data: { acceptedAt: new Date() },
       });
       if (claimed.count !== 1) return null;
-      // New people can open every existing board; admins can narrow it in People → Manage access.
-      const boards = await tx.board.findMany({ where: { organizationId: inv.organizationId }, select: { id: true } });
+      // The company's default board access for this role (Admin → Default board access); admins
+      // adjust it afterwards in People → Manage access.
+      const boards = await boardsForNewPerson(tx, inv.organizationId, { role: inv.role, department: inv.department });
       const user = await tx.user.create({
         data: {
           organizationId: inv.organizationId,

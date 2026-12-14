@@ -12,6 +12,7 @@ change is written to the workspace's audit log, along with the staff member who 
 | Change name, plan, status, seat limit, trial end | `/platform/orgs/<id>` |
 | Invite a new Admin (for example, when the old one left) | `/platform/orgs/<id>` → admin invite |
 | Read the workspace's audit log, members and pending invites | `/platform/orgs/<id>` |
+| Delete a workspace, with 30 days to change your mind | `/platform/orgs/<id>` → **Delete workspace** |
 | See contact-form leads from the website | `/platform/leads` |
 
 ## Onboarding a customer
@@ -47,7 +48,7 @@ Plan limits other than seats (for example, features per plan) are not enforced i
 | Someone forgot their password | Their Admin resets it from **People**, or they use "Forgot password" if their email is confirmed |
 | The Admin left the company | `/platform/orgs/<id>` → invite a new Admin |
 | Export our data | No export button in v1. Export the workspace's rows with SQL (every table has `organizationId`), or ask the developer. Planned on the roadmap. |
-| Delete our data | Take a backup first, then `DELETE FROM "Organization" WHERE id = '<id>';`. Every company table cascades from it. **This can't be undone.** Confirm in writing with the customer first. |
+| Delete our data | Confirm in writing with the customer first. `/platform/orgs/<id>` → **Delete workspace**: type its handle to confirm. The workspace closes at once (nobody can sign in), its admins are emailed, and it is deleted for good 30 days later by the daily clean-up (`CRON_SECRET`), or with **Delete now** once the date has passed. Until then, **Cancel deletion and reopen** puts it back as it was. The deletion removes every company table's rows in one transaction and leaves a `DeletedWorkspace` record (name, handle, counts, who and when). **Once deleted it can't be undone**, except from backups. |
 | Remove one person | Their Admin deactivates them in **People**. They're signed out within about 30 seconds. |
 
 ## Backups

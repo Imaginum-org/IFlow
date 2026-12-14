@@ -10,6 +10,8 @@ import { revalidateProjectsCache, revalidateBoardsCache } from "@/lib/cached";
 import { DEFAULT_COLUMNS } from "@/lib/columns";
 import { isId, updateProjectSchema } from "@/lib/validators";
 import { log, logId } from "@/lib/log";
+import { audit } from "@/lib/audit";
+import { peopleForNewBoard } from "@/lib/default-access-db";
 
 type Result<T> = { success: true; data: T } | { success: false; error: string };
 
@@ -36,9 +38,9 @@ export async function createProject(data: { name: string; description?: string }
     const existing = await prisma.project.findFirst({ where: { slug }, select: { id: true } });
     if (existing) slug = `${slug}-${Date.now()}`;
 
-    // New boards are open to every active member (board access is enforced on the server);
-    // admins narrow it afterwards in People → Manage access.
-    const everyone = await prisma.user.findMany({ where: { isActive: true }, select: { id: true } });
+    // The first board opens to the people the company's default board access gives a General
+    // board to (Admin → Default board access); admins adjust it in People → Manage access.
+    const everyone = await peopleForNewBoard(prisma, session.user.orgId, "GENERAL");
 
     // One board to start, named after the project, with the standard columns (the same
     // ones a new workspace and a new board get). Its key comes from the name: "Website
@@ -63,6 +65,7 @@ export async function createProject(data: { name: string; description?: string }
       },
     });
 
+    await audit({ actorId: session.user.id, action: "project.created", targetType: "Project", targetId: project.id, meta: { name: project.name } });
     revalidatePath("/");
     await revalidateProjectsCache();
     await revalidateBoardsCache();
@@ -93,6 +96,7 @@ export async function updateGithubRepo(projectId: string, githubRepo: string | n
       where: { id: projectId },
       data: { githubRepo },
     });
+    await audit({ actorId: session.user.id, action: "project.github_repo_changed", targetType: "Project", targetId: projectId, meta: { name: project.name, repo: githubRepo } });
     revalidatePath("/github");
     await revalidateProjectsCache();
     return { success: true, data: project };

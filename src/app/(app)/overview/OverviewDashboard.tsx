@@ -456,7 +456,7 @@ export function OverviewDashboard({
                       </span>
                       <div className="min-w-0 flex-1 pt-0.5">
                         <p className="text-sm text-muted-foreground leading-snug">
-                          <span className="font-medium text-foreground">{log.user.displayName}</span> {log.action.toLowerCase().replace(/_/g, " ")}{" "}
+                          <span className="font-medium text-foreground">{log.user?.displayName ?? (log.via === "github" ? "GitHub" : "Someone")}</span> {log.action.toLowerCase().replace(/_/g, " ")}{" "}
                           <span className="text-foreground">{log.ticket.title}</span>
                         </p>
                         <p className="text-xs text-tertiary mt-0.5">

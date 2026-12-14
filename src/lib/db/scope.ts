@@ -174,8 +174,18 @@ export function scopeOrganizationArgs(operation: string, args: unknown, orgId: s
   const a: Obj = { ...(isObj(args) ? args : {}) };
   a.where = intersectWhere(a.where, "id", orgId);
   if (operation === "update" && isObj(a.data)) {
-    // Plan, status, seats and slug are changed by IFlow staff, not by the customer.
-    const { plan: _p, status: _s, seatLimit: _l, trialEndsAt: _t, slug: _g, id: _i, ...rest } = a.data;
+    // Plan, status, seats, slug and a scheduled deletion are changed by IFlow staff, not by the customer.
+    const {
+      plan: _p,
+      status: _s,
+      seatLimit: _l,
+      trialEndsAt: _t,
+      slug: _g,
+      id: _i,
+      deletionScheduledAt: _d,
+      statusBeforeDeletion: _b,
+      ...rest
+    } = a.data;
     a.data = rest;
   }
   return a;

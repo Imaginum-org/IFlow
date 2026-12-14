@@ -4,7 +4,7 @@ import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import type { Ticket, User, Label } from "@prisma/client";
 import { Avatar, RelativeTime } from "@/components/shared";
-import { MessageSquare, Calendar, MoreHorizontal, Loader2, CheckCircle2, Layers, ListTree } from "lucide-react";
+import { MessageSquare, Calendar, MoreHorizontal, Loader2, CheckCircle2, Layers, ListTree, GitPullRequest } from "lucide-react";
 import Link from "next/link";
 import { useUIStore } from "@/stores/ui.store";
 import { memo, useRef } from "react";
@@ -19,7 +19,7 @@ type TicketWithRelations = Ticket & {
   assignee: Pick<User, "id" | "displayName" | "avatarColor"> | null;
   extraAssignees?: ExtraAssignee[];
   labels: Pick<Label, "id" | "name" | "color">[];
-  _count: { comments: number; children?: number };
+  _count: { comments: number; children?: number; githubItems?: number };
   /** The epic (or, for a sub-task, its parent). Optional: older payloads don't carry it. */
   parent?: Pick<Ticket, "id" | "number" | "title" | "type"> | null;
   /** Set when this card mirrors a Page Tracker work item. */
@@ -239,6 +239,12 @@ export const TicketCard = memo(function TicketCard({ ticket, boardKey, isDraggin
               >
                 <ListTree size={12} />
                 {ticket._count.children}
+              </span>
+            )}
+            {(ticket._count.githubItems ?? 0) > 0 && (
+              <span className="flex items-center gap-1 text-xs text-muted-foreground tabular-nums" title={`${ticket._count.githubItems} pull request${ticket._count.githubItems === 1 ? "" : "s"} on GitHub`}>
+                <GitPullRequest size={12} />
+                {ticket._count.githubItems}
               </span>
             )}
             {ticket._count.comments > 0 && (

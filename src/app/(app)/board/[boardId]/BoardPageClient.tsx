@@ -318,7 +318,7 @@ export function BoardPageClient({
 
       {canManage && boardSettings && (
         <BoardSettingsDialog
-          board={{ id: board.id, name: board.name, key: board.key, description: board.description, type: board.type, sprintLengthDays: board.sprintLengthDays }}
+          board={{ id: board.id, name: board.name, key: board.key, description: board.description, type: board.type, sprintLengthDays: board.sprintLengthDays, githubMoveOnMerge: board.githubMoveOnMerge }}
           columns={columns.map((c) => ({
             id: c.id,
             name: c.name,

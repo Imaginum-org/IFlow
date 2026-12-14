@@ -6,6 +6,7 @@
  * here: callers always AND this with ticketAccessWhere.
  */
 import type { Prisma } from "@prisma/client";
+import { issueKeyWhere } from "@/lib/board/key-lookup";
 
 export const STATUS_CATEGORIES = ["BACKLOG", "TODO", "IN_PROGRESS", "IN_REVIEW", "DONE"] as const;
 export const ISSUE_TYPES = ["EPIC", "STORY", "TASK", "BUG", "SUBTASK"] as const;
@@ -169,7 +170,7 @@ export function filterWhere(f: IssueFilters, ctx: { viewerId: string; now: Date 
     if (key) {
       const k = key[1]!.toUpperCase();
       const n = Number(key[2]);
-      text.push({ number: n, board: { OR: [{ key: k }, { previousKeys: { has: k } }] } });
+      text.push(issueKeyWhere({ boardKey: k, number: n }));
     }
     and.push({ OR: text });
   }

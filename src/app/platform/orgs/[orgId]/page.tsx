@@ -6,17 +6,23 @@ import { requirePlatformAdmin } from "@/server/platform/guard";
 import { Badge, Card, SectionLabel, StatCard, StatGroup } from "@/components/ui";
 import { WorkspaceSettingsForm } from "./WorkspaceSettingsForm";
 import { AdminInviteForm } from "./AdminInviteForm";
+import { DeleteWorkspaceCard } from "./DeleteWorkspaceCard";
+import { daysLeft, deletionStage } from "@/lib/platform/deletion";
 
 const fmt = (d: Date | null) => (d ? new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" }).format(d) : "—");
+// Deletion dates in UTC, as the delete card and the email to admins show them.
+const fmtUtc = (d: Date) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(d);
 const fmtTime = (d: Date) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }).format(d);
 
 export default async function WorkspaceDetail({ params }: { params: Promise<{ orgId: string }> }) {
-  await requirePlatformAdmin();
+  const session = await requirePlatformAdmin();
   const { orgId } = await params;
   const ws = await getWorkspace(orgId);
   if (!ws) notFound();
   const { org, members, invites, audit, usage } = ws;
   const active = members.filter((m) => m.isActive).length;
+  const now = new Date();
+  const stage = deletionStage(org, now);
 
   return (
     <div className="space-y-6">
@@ -28,6 +34,11 @@ export default async function WorkspaceDetail({ params }: { params: Promise<{ or
         <p className="text-[12.5px] text-muted-foreground mt-1 font-mono">
           {org.slug} · {org.id} · created {fmt(org.createdAt)}
         </p>
+        {stage !== "none" && org.deletionScheduledAt && (
+          <p className="mt-2">
+            <Badge tone="danger">Deletion scheduled for {fmtUtc(org.deletionScheduledAt)}</Badge>
+          </p>
+        )}
       </div>
 
       <StatGroup className="grid-cols-2 sm:grid-cols-5">
@@ -91,6 +102,7 @@ export default async function WorkspaceDetail({ params }: { params: Promise<{ or
 
         <div className="space-y-6">
           <WorkspaceSettingsForm
+            key={`${org.status}:${org.deletionScheduledAt?.getTime() ?? 0}`}
             org={{
               id: org.id,
               name: org.name,
@@ -101,6 +113,13 @@ export default async function WorkspaceDetail({ params }: { params: Promise<{ or
             }}
           />
           <AdminInviteForm orgId={org.id} />
+          <DeleteWorkspaceCard
+            org={{ id: org.id, name: org.name, slug: org.slug }}
+            stage={stage}
+            deleteAfter={org.deletionScheduledAt?.toISOString() ?? null}
+            daysLeft={daysLeft(org, now)}
+            ownWorkspace={session.user.orgId === org.id}
+          />
         </div>
       </div>
     </div>

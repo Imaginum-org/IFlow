@@ -108,3 +108,30 @@ export function salesLeadMessage(p: { to: string; name: string; email: string; c
     replyTo: p.email,
   };
 }
+
+/** To a workspace's admins when IFlow staff schedule it for deletion (30 days' notice). */
+export function workspaceDeletionMessage(p: { to: string; name: string; orgName: string; deleteOn: string; contactUrl: string }): EmailMessage {
+  return {
+    kind: "workspace_deletion",
+    to: p.to,
+    subject: `${p.orgName} on IFlow will be deleted on ${p.deleteOn}`,
+    html: layout({
+      preheader: `Your workspace and its data will be deleted on ${p.deleteOn}.`,
+      heading: "Your workspace is scheduled for deletion",
+      body: [
+        `Hi ${p.name},`,
+        `IFlow staff closed ${p.orgName} and scheduled it for deletion on ${p.deleteOn}. Until then nobody can sign in, and nothing has been deleted yet.`,
+        "On that date all of the workspace's projects, boards, issues, wiki pages, chat and files are deleted for good. To keep the workspace, or to get a copy of your data first, contact us before then.",
+      ],
+      cta: { label: "Contact IFlow", url: p.contactUrl },
+      brand: { name: p.orgName },
+      footer: "You're getting this because you're an admin of this workspace.",
+    }),
+    text: text([
+      `Hi ${p.name},`,
+      `IFlow staff closed ${p.orgName} and scheduled it for deletion on ${p.deleteOn}. Until then nobody can sign in, and nothing has been deleted yet.`,
+      "On that date all of its data is deleted for good. To keep it, or to get a copy first, contact us before then:",
+      p.contactUrl,
+    ]),
+  };
+}

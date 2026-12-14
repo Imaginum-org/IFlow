@@ -95,7 +95,8 @@ export async function addWatchers(ticketId: string, userIds: readonly (string | 
  */
 export async function notifyTicket(opts: {
   ticketId: string;
-  actor: { id: string; name: string };
+  /** id null: an integration ("GitHub"), not a person. */
+  actor: { id: string | null; name: string };
   summary: (key: string) => string;
   body?: string;
   commentId?: string;

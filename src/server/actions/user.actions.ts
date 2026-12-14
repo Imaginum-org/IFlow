@@ -17,6 +17,7 @@ import { getSeatUsage, lockOrganization, seatLimitMessage, seatUsageIn } from "@
 import { audit } from "@/lib/audit";
 import { assertCanManageUser, StaffTargetError } from "@/lib/authz/staff";
 import { log, logId } from "@/lib/log";
+import { boardsForNewPerson } from "@/lib/default-access-db";
 
 type Result<T> = { success: true; data: T } | { success: false; error: string };
 
@@ -61,8 +62,8 @@ export async function createUser(input: {
 
     const [passwordHash, boards] = await Promise.all([
       bcrypt.hash(tempPassword, BCRYPT_COST),
-      // Same default as accepting an invite: every existing board; admins narrow it in People → Manage access.
-      prisma.board.findMany({ select: { id: true } }),
+      // Same default as accepting an invite (Admin → Default board access); admins adjust it in People → Manage access.
+      boardsForNewPerson(prisma, session.user.orgId, { role, department }),
     ]);
 
     let user;

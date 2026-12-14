@@ -190,6 +190,8 @@ export const updateBoardSchema = z.object({
   /** Kanban or Scrum (W4) and the default sprint length; left out = unchanged. */
   type: z.enum(["KANBAN", "SCRUM"]).optional(),
   sprintLengthDays: z.number().int().min(1).max(60).optional(),
+  /** Move issues to Done when a GitHub pull request that mentions them is merged; left out = unchanged. */
+  githubMoveOnMerge: z.boolean().optional(),
 });
 
 export const deleteColumnSchema = z.object({

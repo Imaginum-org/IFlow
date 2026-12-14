@@ -10,6 +10,7 @@ import { logActivity } from "@/lib/activity";
 import { addTicketLinkSchema, removeTicketLinkSchema, watchTicketSchema } from "@/lib/validators";
 import { assertBoardAccess, assertTicketAccess, BoardAccessError, ticketAccessWhere, viewerOf } from "@/lib/authz/boards";
 import { issueKey, parseIssueKey } from "@/lib/board/keys";
+import { bestKeyMatch, issueKeyWhere, KEY_MATCH_SELECT } from "@/lib/board/key-lookup";
 import { allowedParentTypes } from "@/lib/board/hierarchy";
 import { LINK_KIND_LABEL, linkFromSide, storedLink, type LinkKind } from "@/lib/board/links";
 import { log, logId } from "@/lib/log";
@@ -47,18 +48,12 @@ export async function addTicketLink(input: { ticketId: string; kind: LinkKind; o
     const notFound = `No issue ${parsed.data.otherKey.toUpperCase()} that you can open`;
     if (!key) return { success: false, error: "Type an issue key, like DEV-12" };
     const candidates = await prisma.ticket.findMany({
-      where: {
-        AND: [
-          ticketAccessWhere(viewer),
-          { number: key.number },
-          { board: { OR: [{ key: key.boardKey }, { previousKeys: { has: key.boardKey } }] } },
-        ],
-      },
-      select: keySelect,
-      take: 2,
+      where: { AND: [ticketAccessWhere(viewer), issueKeyWhere(key)] },
+      select: { ...keySelect, ...KEY_MATCH_SELECT, board: { select: { key: true, previousKeys: true } } },
+      take: 3,
     });
-    // A board's current key wins over another board's old one (as /browse does).
-    const other = candidates.find((c) => c.board.key === key.boardKey) ?? candidates[0];
+    // A current key wins over an old one (as /browse does).
+    const other = bestKeyMatch(candidates, key);
     if (!other) return { success: false, error: notFound };
     if (other.id === ticketId) return { success: false, error: "An issue can't be linked to itself" };
 

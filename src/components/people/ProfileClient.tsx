@@ -25,7 +25,7 @@ interface ProfileClientProps {
   recentActivity: (ActivityLog & {
     /** href from the server: the ticket's board, or My Tasks when that board is closed to the viewer. */
     ticket: { id: string; title: string; boardId: string; href?: string };
-    user: { id: string; displayName: string };
+    user: { id: string; displayName: string } | null;
   })[];
   lastActivity: { createdAt: Date } | null;
   /** Shown only on your own profile (e.g. the email card). */

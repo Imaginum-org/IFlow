@@ -3,13 +3,19 @@
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { KeyRound, Plus, Search, ShieldCheck, UserX, Users, UserCheck, Crown } from "lucide-react";
+import { KeyRound, Plus, Search, ShieldCheck, UserX, Users, UserCheck, Crown, ScrollText, Upload } from "lucide-react";
 import { deactivateUser, resetPassword, updateUserRole } from "@/server/actions/user.actions";
 import { Avatar, DepartmentTag } from "@/components/shared";
 import { CreateUserModal } from "@/app/(app)/people/CreateUserModal";
-import { Badge, Button, Card, Dialog, EmptyState, Field, IconButton, Input, SectionLabel, Select, StatCard, StatGroup } from "@/components/ui";
+import { Badge, Button, buttonStyles, Card, Dialog, EmptyState, Field, IconButton, Input, SectionLabel, Select, StatCard, StatGroup } from "@/components/ui";
 import type { Branding } from "@/lib/branding";
 import { WorkspaceBrandingCard } from "./WorkspaceBrandingCard";
+import { DefaultAccessCard } from "./DefaultAccessCard";
+import { GithubCard } from "./GithubCard";
+import type { AccessDefaults } from "@/lib/authz/default-access";
+import type { GithubAdminView } from "@/lib/github-app/admin-view";
+import Link from "next/link";
+import { Suspense } from "react";
 
 type Role = "ADMIN" | "MANAGER" | "MEMBER";
 
@@ -29,11 +35,13 @@ interface AdminClientProps {
   users: AdminUser[];
   currentUserId: string;
   branding: Branding;
+  accessDefaults: AccessDefaults;
+  github: GithubAdminView;
 }
 
 const ROLE_TONE = { ADMIN: "primary", MANAGER: "purple", MEMBER: "neutral" } as const;
 
-export function AdminClient({ users: initialUsers, currentUserId, branding }: AdminClientProps) {
+export function AdminClient({ users: initialUsers, currentUserId, branding, accessDefaults, github }: AdminClientProps) {
   const router = useRouter();
   const [users, setUsers] = useState(initialUsers);
   const [showCreate, setShowCreate] = useState(false);
@@ -102,7 +110,20 @@ export function AdminClient({ users: initialUsers, currentUserId, branding }: Ad
 
   return (
     <div className="px-4 sm:px-6 lg:px-10 py-6 max-w-6xl mx-auto space-y-5 animate-fade-in">
+      <div className="flex flex-wrap items-center gap-2">
+        <h1 className="page-title mr-auto">Admin</h1>
+        <Link href="/import" className={buttonStyles("secondary", "sm")}>
+          <Upload size={14} /> Import from Jira or Trello
+        </Link>
+        <Link href="/admin/audit" className={buttonStyles("secondary", "sm")}>
+          <ScrollText size={14} /> Audit log
+        </Link>
+      </div>
       <WorkspaceBrandingCard initial={branding} />
+      <DefaultAccessCard initial={accessDefaults} />
+      <Suspense>
+        <GithubCard view={github} />
+      </Suspense>
       <StatGroup className="grid-cols-2 lg:grid-cols-4">
         <StatCard label="Team members" value={stats.total} tone="primary" icon={<Users size={15} />} />
         <StatCard label="Active" value={stats.active} tone="success" icon={<UserCheck size={15} />} />

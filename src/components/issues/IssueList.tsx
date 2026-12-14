@@ -7,7 +7,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowDown, ArrowUp, Download, SearchX } from "lucide-react";
+import { ArrowDown, ArrowUp, Download, GitPullRequest, SearchX } from "lucide-react";
 import { toast } from "sonner";
 import type { Label } from "@prisma/client";
 import { Button, EmptyState, Spinner } from "@/components/ui";
@@ -275,6 +275,12 @@ export function IssueList({
                       <div className="flex items-center gap-2 min-w-0">
                         <span className="truncate text-foreground">{r.title}</span>
                         {r.parentKey && <span className="flex-shrink-0 text-2xs text-muted-foreground tabular-nums">in {r.parentKey}</span>}
+                        {r.pullRequests > 0 && (
+                          <span className="flex-shrink-0 inline-flex items-center gap-0.5 text-2xs text-muted-foreground tabular-nums" title={`${r.pullRequests} pull request${r.pullRequests === 1 ? "" : "s"} on GitHub`}>
+                            <GitPullRequest size={11} />
+                            {r.pullRequests}
+                          </span>
+                        )}
                         {r.labels.slice(0, 2).map((l) => (
                           <span key={l.id} className="hidden xl:inline-flex flex-shrink-0 items-center gap-1 text-2xs text-muted-foreground">
                             <Initial color={l.color} />

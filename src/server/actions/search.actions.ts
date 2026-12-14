@@ -10,6 +10,7 @@ import { channelReadWhere } from "@/lib/chat/access";
 import { dmMembersOf, peopleLabel } from "@/lib/chat/rules";
 import { log } from "@/lib/log";
 import { issueKey, parseIssueKey } from "@/lib/board/keys";
+import { bestKeyMatch, issueKeyWhere, KEY_MATCH_SELECT } from "@/lib/board/key-lookup";
 
 type Result<T> = { success: true; data: T } | { success: false; error: string };
 
@@ -44,17 +45,16 @@ export async function searchEverything(input: { q: string }): Promise<Result<Sea
 
     const [byKey, byTitle, people, wiki, tracker, boardIds, messages] = await Promise.all([
       parsedKey
-        ? prisma.ticket.findMany({
-            where: {
-              AND: [
-                visible,
-                { number: parsedKey.number },
-                { board: { OR: [{ key: parsedKey.boardKey }, { previousKeys: { has: parsedKey.boardKey } }] } },
-              ],
-            },
-            select: ticketSelect,
-            take: 2,
-          })
+        ? prisma.ticket
+            .findMany({
+              where: { AND: [visible, issueKeyWhere(parsedKey)] },
+              select: { ...ticketSelect, ...KEY_MATCH_SELECT, board: { select: { name: true, key: true, previousKeys: true } } },
+              take: 3,
+            })
+            .then((rows) => {
+              const best = bestKeyMatch(rows, parsedKey);
+              return best ? [best] : [];
+            })
         : Promise.resolve([]),
       prisma.ticket.findMany({
         where: { AND: [visible, { title: match }] },

@@ -4,6 +4,7 @@ import { getExtraAssigneesMap } from "@/lib/assignees";
 import { accessibleBoardIds, ticketAccessWhere, ticketHref, viewerOf } from "@/lib/authz/boards";
 import { beforeTimeCursorWhere, decodeTimeCursor, encodeTimeCursor, olderPageOf, type TimeCursor } from "@/lib/board/cursor";
 import { issueRelations } from "@/lib/board/relations";
+import { issueDevelopment } from "@/lib/github-app/development";
 import { NextResponse } from "next/server";
 
 /** The ticket panel shows the newest of these; totals tell it whether there are more. */
@@ -112,7 +113,8 @@ export async function GET(
     accessibleBoardIds(viewer.id, viewer.role),
   ]);
   // Parent, children, links and watchers (W2); related issues the viewer can't open show only their key.
-  const relations = await issueRelations(ticket, viewer, boardIds);
+  // Development: GitHub pull requests, branches and commits that mention the issue.
+  const [relations, development] = await Promise.all([issueRelations(ticket, viewer, boardIds), issueDevelopment(ticket.id)]);
   const boardAccess = boardIds === "all" || boardIds.has(ticket.boardId);
   // The board's columns (status picker from any list) and open sprints (W4), for people who can open it.
   const [boardColumns, boardSprints] = boardAccess
@@ -150,5 +152,6 @@ export async function GET(
     boardAccess,
     boardColumns,
     boardSprints,
+    development,
   });
 }

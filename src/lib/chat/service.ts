@@ -8,6 +8,7 @@ import { prisma } from "@/lib/prisma";
 import { accessibleBoardIds, ticketAccessWhere, ticketHref, viewerOf } from "@/lib/authz/boards";
 import type { RelatedIssue } from "@/lib/board/relations";
 import { issueKey, parseIssueKey } from "@/lib/board/keys";
+import { bestKeyMatch, issueKeyWhere, KEY_MATCH_SELECT } from "@/lib/board/key-lookup";
 import { log } from "@/lib/log";
 import { DEFAULT_CHANNEL_NAME, dmMembersOf, isUnread, issueKeysIn, MESSAGES_PAGE, peopleLabel } from "./rules";
 import type { ChatViewer } from "./access";
@@ -17,12 +18,11 @@ const userSelect = { id: true, displayName: true, avatarColor: true, username: t
 
 const issueSelect = {
   id: true,
-  number: true,
   title: true,
   type: true,
   priority: true,
   boardId: true,
-  board: { select: { key: true, previousKeys: true } },
+  ...KEY_MATCH_SELECT,
   column: { select: { name: true, category: true } },
   assignee: { select: { id: true, displayName: true, avatarColor: true } },
 } as const;
@@ -259,7 +259,7 @@ export async function serializeMessages(rows: MessageRow[], viewer: ChatViewer):
           where: {
             AND: [
               ticketAccessWhere(access),
-              { OR: parsed.map(({ p }) => ({ number: p.number, board: { OR: [{ key: p.boardKey }, { previousKeys: { has: p.boardKey } }] } })) },
+              { OR: parsed.map(({ p }) => issueKeyWhere(p)) },
             ],
           },
           select: issueSelect,
@@ -286,7 +286,7 @@ export async function serializeMessages(rows: MessageRow[], viewer: ChatViewer):
   });
   const byKey = new Map<string, Extract<RelatedIssue, { restricted: false }>>();
   for (const { key, p } of parsed) {
-    const t = byKeyRows.find((r) => r.number === p.number && (r.board.key === p.boardKey || r.board.previousKeys.includes(p.boardKey)));
+    const t = bestKeyMatch(byKeyRows, p);
     if (t) byKey.set(key, issueView(t, key));
   }
 

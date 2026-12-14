@@ -17,7 +17,8 @@ export const BOARD_TICKET_INCLUDE = {
   labels: { select: { id: true, name: true, color: true } },
   // Cards show the epic (or a sub-task's parent) and how many sub-tasks an issue has (W2).
   parent: { select: { id: true, number: true, title: true, type: true } },
-  _count: { select: { comments: true, children: true } },
+  // …and how many GitHub pull requests mention it (the PR badge).
+  _count: { select: { comments: true, children: true, githubItems: { where: { item: { kind: "PULL_REQUEST" } } } } },
 } as const;
 
 const BOARD_ORDER = [{ order: "asc" as const }, { id: "asc" as const }];

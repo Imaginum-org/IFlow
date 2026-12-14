@@ -218,6 +218,9 @@ test("organization access is limited to the signed-in organization", () => {
   assert.deepEqual(other.where, { id: ORG, AND: [{ id: "org_b" }] });
   const upd = scopeOrganizationArgs("update", { where: {}, data: { name: "New", plan: "ENTERPRISE", status: "ACTIVE", seatLimit: 1e6 } }, ORG) as any;
   assert.deepEqual(upd.data, { name: "New" });
+  // A customer can't schedule or cancel their own deletion; they can set default board access.
+  const del = scopeOrganizationArgs("update", { where: {}, data: { deletionScheduledAt: new Date(), statusBeforeDeletion: "ACTIVE", memberBoardAccess: "NONE" } }, ORG) as any;
+  assert.deepEqual(del.data, { memberBoardAccess: "NONE" });
   for (const op of ["findMany", "create", "delete", "deleteMany", "updateMany", "upsert", "count"]) {
     assert.throws(() => scopeOrganizationArgs(op, {}, ORG), TenantScopeError, op);
   }

@@ -10,13 +10,10 @@ These are deliberate choices for the first 2-3 customers. Each has a planned fix
 | Plan features not enforced, except seats | Every plan gets every feature | 1.1 Billing |
 | Website prices are placeholders; terms and privacy are drafts | Must be finalised before selling | Business task: set prices, have both pages reviewed by a lawyer |
 | Boards and notifications refresh by polling (light checks every 10 s and 30 s, paused in hidden tabs) | Up to 10 s delay; some background load | 1.1 Live updates |
-| New members get access to every existing board | Admins restrict access afterwards in People | 1.2 Default board access per role/department |
 | No data export | Export requests are done by hand with SQL | 1.1 Export |
 | One company per account | Someone working for two customers needs two accounts (two emails) | 2.x Memberships and a workspace switcher |
 | Without the realtime service, two people editing one notebook means the last save wins | Only when `NEXT_PUBLIC_REALTIME_URL` is empty | Deploy the service |
 | No error tracking | Problems are found through logs and user reports | 1.1 Sentry |
-| Deleting a workspace is SQL-only | Staff run one SQL statement | 1.2 Delete in `/platform`, after a waiting period |
-| Issues stay on the board they were created on | Moving work between teams means recreating it | Next: W5 |
 
 ## Next: work tracking like Jira (about 5-6 weeks, before 1.1)
 
@@ -31,12 +28,14 @@ Each board is Kanban or Scrum. Setup stays simple: good defaults, no schemes or 
 - **W2 (live since 2026-12-13):** epics and
   sub-tasks, links (blocks, relates to, duplicates) across boards, watchers and their notifications, screenshots in
   issue descriptions and comments.
-- **W3 (built on branch `work-flow`, 2026-12-13; its migration waits for approval before production):** list and
+- **W3 (live since 2026-12-13):** list and
   backlog views, `/issues` across boards, filters kept in the URL, saved and shared filters, bulk edit of up to 100
   issues, CSV export.
-- **W4 (built with W3, same migration):** Kanban or Scrum per board; sprints planned from a ranked backlog, started
+- **W4 (live since 2026-12-13):** Kanban or Scrum per board; sprints planned from a ranked backlog, started
   and completed by board managers; story points; burndown and velocity reports.
-- **W5:** move an issue to another board; its old key keeps working.
+- **W5 (built on branch `work-flow`, 2026-12-14; its migration `20261216120000_moves_imports_github` waits for
+  approval and a Neon rehearsal before production):** move an issue to another board; its old key keeps working.
+  Built with it, in the same migration: imports from Jira (CSV) and Trello (JSON), and the GitHub App (see 2.0).
 
 ## 1.1: before customer 4 (about 4-6 weeks)
 
@@ -53,17 +52,17 @@ Each board is Kanban or Scrum. Setup stays simple: good defaults, no schemes or 
 
 ## 1.2: operations and trust
 
-- An audit-log page for customer Admins.
-- Default board access by role or department for new members.
-- Deleting a workspace from `/platform`, with a 30-day grace period.
+- **Built 2026-12-14, with W5:** an audit-log page for customer Admins; default board access by role or department
+  for new members; deleting a workspace from `/platform`, with a 30-day grace period.
 - Two-factor sign-in (TOTP) for Admins.
 
 ## 2.0: Slack-style collaboration (the "Jira + Slack" product)
 
 **Status (Dec 2026):** channels, DMs, threads, mentions, reactions, images, message → issue, issue updates in
 project channels, issue previews, messages in search, and company branding (name, logo, colour: "<Company> on IFlow")
-are built (see FEATURES.md, "Chat"). Still to do: wiki/Page Tracker updates in channels, Postgres full-text search,
-GitHub, webhooks, SSO and multi-workspace memberships.
+are built (see FEATURES.md, "Chat"), and so is the GitHub App (built with W5: pull requests, branches and commits on
+issues, move to Done on merge, Smart Commits, posts in project channels). Still to do: wiki/Page Tracker updates in
+channels, Postgres full-text search, webhooks, SSO and multi-workspace memberships.
 
 - **Channels and direct messages** inside a workspace, built on the realtime service. Messages are stored in Postgres
   with `organizationId`, like everything else. Threads, mentions, reactions and file sharing.
@@ -74,7 +73,7 @@ GitHub, webhooks, SSO and multi-workspace memberships.
 - **Search** across tickets, wiki, Page Tracker and messages. Postgres full-text search first, then a search service
   if needed.
 - **Integrations:**
-  - GitHub (link PRs to tickets; move tickets on merge);
+  - GitHub (link PRs to tickets; move tickets on merge): built with W5;
   - incoming webhooks;
   - Google Workspace and Microsoft 365 single sign-on.
 - **Memberships:** one person in several workspaces, with a switcher.

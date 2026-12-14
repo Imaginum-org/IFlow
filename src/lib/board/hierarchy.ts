@@ -5,7 +5,8 @@
  *  - An Epic has no parent.
  *  - A Story, Task or Bug may sit under an Epic (or under nothing).
  *  - A Sub-task always sits under a Story, Task or Bug.
- *  - Parent and child are on the same board (moving an issue to another board is W5).
+ *  - Parent and child are on the same board. Moving an issue to another board (W5, src/lib/board/move.ts) takes its
+ *    sub-tasks along and leaves an epic's issues behind, so this always holds.
  *
  * With these rules a cycle can't happen: an Epic is never a child and a Sub-task never a parent.
  */
