@@ -33,8 +33,8 @@ const SECTIONS: LegalSection[] = [
         <li>Account details: name, username, email address, role, department and a securely hashed password.</li>
         <li>
           Work you create: boards, tickets, comments, wiki pages, Page Tracker items, test cases, bugs, expenses,
-          environment settings, meetings and the images you attach, and issues you import from Jira or Trello files
-          (with a note of where each came from).
+          environment settings, meetings, the images and files you attach, the time you log on issues, and issues you
+          import from Jira or Trello files (with a note of where each came from).
         </li>
         <li>Invitations: the email address, role and department of people invited to a workspace.</li>
         <li>

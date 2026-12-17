@@ -67,7 +67,7 @@ function Row({
     <li
       ref={setNodeRef}
       style={{ transform: CSS.Transform.toString(transform), transition }}
-      className={`group flex items-center gap-2 pl-1 pr-2 h-10 bg-surface-elevated border-b border-surface-border last:border-b-0 ${isDragging ? "opacity-40" : ""}`}
+      className={`group flex items-center gap-2 pl-1 pr-2 h-10 bg-surface-elevated border-b border-surface-border/70 last:border-b-0 hover:bg-surface-hover/60 transition-colors ${isDragging ? "opacity-40" : ""}`}
     >
       <button
         type="button"
@@ -172,8 +172,8 @@ function Section({
   const rows = ids.map((x) => rowsById.get(x)).filter((r): r is IssueRow => !!r);
   const points = rows.reduce((n, r) => n + (r.storyPoints ?? 0), 0);
   return (
-    <section aria-label={typeof title === "string" ? title : undefined} className="rounded-xl border border-surface-border bg-surface-base/40">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
+    <section aria-label={typeof title === "string" ? title : undefined} className="rounded-xl bg-surface-base p-1.5">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-2 py-1.5">
         <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
           {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
           {title}
@@ -187,11 +187,16 @@ function Section({
       </div>
       {open && (
         <SortableContext id={id} items={ids} strategy={verticalListSortingStrategy}>
-          <ul ref={setNodeRef} className={`mx-2 mb-2 rounded-lg border overflow-hidden min-h-10 transition-colors ${isOver ? "border-primary/50 bg-primary/5" : "border-surface-border"}`}>
+          <ul
+            ref={setNodeRef}
+            className={`mt-1 rounded-lg overflow-hidden min-h-10 transition-[box-shadow,background-color] ${
+              rows.length === 0 ? "border border-dashed border-foreground/15" : "shadow-raised"
+            } ${isOver ? "shadow-[0_0_0_1.5px_hsl(var(--primary)/0.45)] bg-primary/5" : ""}`}
+          >
             {rows.map((r) => (
               <Row key={r.id} row={r} targets={targets} onOpen={() => onOpen(r.id)} onMove={(c) => onMove(r.id, c)} />
             ))}
-            {rows.length === 0 && <li className="h-10 px-3 flex items-center text-sm text-muted-foreground">{empty}</li>}
+            {rows.length === 0 && <li className="h-12 px-3 flex items-center justify-center text-sm text-muted-foreground">{empty}</li>}
           </ul>
         </SortableContext>
       )}
@@ -417,7 +422,7 @@ export function BacklogView({
   return (
     <div className="flex-1 overflow-auto">
       <DndContext sensors={sensors} collisionDetection={closestCenter} onDragStart={onDragStart} onDragOver={onDragOver} onDragEnd={onDragEnd} onDragCancel={() => (setDragId(null), setContainers(before.current))}>
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-5 space-y-3">
+        <div className="px-4 sm:px-6 py-4 space-y-4 animate-fade-in">
           {scrum &&
             order.map((s) => {
               const isActive = s.state === "ACTIVE";

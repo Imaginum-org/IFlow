@@ -27,6 +27,8 @@ import { appendPage, carryCounts, mergeLoadedPages, type LoadedPages } from "./b
 import { computeDragEnd, moveAcrossColumns } from "./board-dnd";
 import { KEY_DIRECTIONS, keyboardMove } from "./board-keyboard";
 import { createSavingStore, SavingStoreContext } from "./saving-store";
+import { SwimlaneBoard } from "./SwimlaneBoard";
+import { useUIStore } from "@/stores/ui.store";
 import { toast } from "sonner";
 import { useRouter } from "next/navigation";
 
@@ -57,6 +59,8 @@ interface BoardCanvasProps {
   currentUserId: string;
   /** Admins and managers can rename columns and set what they count as. */
   canEditColumns?: boolean;
+  /** Everyone who can appear on a card, for assignee rows (Group by). */
+  people?: Pick<User, "id" | "displayName" | "avatarColor">[];
   ref?: React.Ref<BoardCanvasHandle>;
 }
 
@@ -64,7 +68,8 @@ function withCommentDelta(t: TicketWithRelations, delta: number): TicketWithRela
   return { ...t, _count: { ...t._count, comments: Math.max(0, t._count.comments + delta) } };
 }
 
-export function BoardCanvas({ board, columns: initialColumns, currentUserId, canEditColumns = false, ref }: BoardCanvasProps) {
+export function BoardCanvas({ board, columns: initialColumns, currentUserId, canEditColumns = false, people = [], ref }: BoardCanvasProps) {
+  const groupBy = useUIStore((s) => s.boardGroupBy);
   const router = useRouter();
   const [columns, setColumnsState] = useState(initialColumns);
   // Mirror of `columns` that drag handlers read synchronously. State updates are
@@ -321,6 +326,23 @@ export function BoardCanvas({ board, columns: initialColumns, currentUserId, can
 
   const sortedColumns = useMemo(() => [...columns].sort((a, b) => a.order - b.order), [columns]);
 
+  if (groupBy !== "none") {
+    return (
+      <SavingStoreContext.Provider value={savingStore}>
+        <SwimlaneBoard
+          board={board}
+          columns={sortedColumns}
+          setColumns={setColumns}
+          columnsRef={columnsRef}
+          groupBy={groupBy}
+          currentUserId={currentUserId}
+          people={people}
+          savingStore={savingStore}
+        />
+      </SavingStoreContext.Provider>
+    );
+  }
+
   return (
     <SavingStoreContext.Provider value={savingStore}>
     <DndContext
@@ -335,7 +357,7 @@ export function BoardCanvas({ board, columns: initialColumns, currentUserId, can
       onDragEnd={handleDragEnd}
       onDragCancel={handleDragCancel}
     >
-      <div className="board-canvas h-full px-4 sm:px-6 py-4">
+      <div className="board-canvas h-full px-4 sm:px-6 pt-3 pb-4">
         {sortedColumns.map((column) => (
             <ColumnContainer
               key={column.id}

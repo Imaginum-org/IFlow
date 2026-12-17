@@ -400,8 +400,9 @@
 
 @layer components {
   /* Shared surface + skeleton primitives (used by every page and loading state) */
+  /* A soft surface: a hairline drawn as a shadow (no hard border), so cards read as areas, not boxes. */
   .surface-card {
-    @apply bg-surface-elevated border border-surface-border rounded-xl shadow-card;
+    @apply bg-surface-elevated rounded-xl shadow-raised;
   }
 
   /*

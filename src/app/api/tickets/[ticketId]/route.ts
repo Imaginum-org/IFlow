@@ -90,6 +90,17 @@ export async function GET(
       column: { select: { id: true, name: true, category: true } },
       board: { select: { id: true, name: true, key: true, type: true } },
       sprint: { select: { id: true, name: true, state: true } },
+      fixVersion: { select: { id: true, name: true, status: true } },
+      attachments: {
+        orderBy: { createdAt: "asc" },
+        select: { id: true, name: true, url: true, bytes: true, contentType: true, resourceType: true, createdAt: true, uploader: { select: { id: true, displayName: true } } },
+      },
+      // The latest work logs (the total comes from an aggregate below).
+      workLogs: {
+        orderBy: [{ startedAt: "desc" }, { id: "desc" }],
+        take: 20,
+        select: { id: true, minutes: true, startedAt: true, note: true, user: { select: { id: true, displayName: true, avatarColor: true } } },
+      },
       // Newest first so `take` keeps the latest; reversed below to read oldest-first (BE-13).
       comments: {
         include: { author: authorSelect },
@@ -117,7 +128,7 @@ export async function GET(
   const [relations, development] = await Promise.all([issueRelations(ticket, viewer, boardIds), issueDevelopment(ticket.id)]);
   const boardAccess = boardIds === "all" || boardIds.has(ticket.boardId);
   // The board's columns (status picker from any list) and open sprints (W4), for people who can open it.
-  const [boardColumns, boardSprints] = boardAccess
+  const [boardColumns, boardSprints, boardVersions, spent] = boardAccess
     ? await Promise.all([
         prisma.column.findMany({ where: { boardId: ticket.boardId }, orderBy: { order: "asc" }, select: { id: true, name: true, order: true, category: true } }),
         ticket.board.type === "SCRUM"
@@ -127,8 +138,15 @@ export async function GET(
               select: { id: true, name: true, state: true },
             })
           : Promise.resolve([]),
+        // Releases an issue can be put in (archived ones are hidden).
+        prisma.version.findMany({
+          where: { boardId: ticket.boardId, status: { not: "ARCHIVED" } },
+          orderBy: [{ status: "asc" }, { releaseDate: { sort: "asc", nulls: "last" } }, { name: "asc" }],
+          select: { id: true, name: true, status: true },
+        }),
+        prisma.workLog.aggregate({ where: { ticketId: ticket.id }, _sum: { minutes: true } }),
       ])
-    : [[], []];
+    : [[], [], [], await prisma.workLog.aggregate({ where: { ticketId: ticket.id }, _sum: { minutes: true } })];
 
   const { _count, comments, activityLogs, ...rest } = ticket;
   // Cursor for the next older page: the oldest row shown, when there are more (rows are newest-first here).
@@ -152,6 +170,8 @@ export async function GET(
     boardAccess,
     boardColumns,
     boardSprints,
+    boardVersions,
+    timeSpentMinutes: spent._sum.minutes ?? 0,
     development,
   });
 }

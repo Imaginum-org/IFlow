@@ -2,7 +2,7 @@
 
 import { KeyRound, LogOut, Plus, User as UserIcon, Search } from "lucide-react";
 import { usePathname } from "next/navigation";
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useCallback } from "react";
 import { signOut } from "next-auth/react";
 import type { Project } from "@prisma/client";
 import { ThemeToggle } from "./ThemeToggle";
@@ -10,6 +10,7 @@ import { NotificationBell } from "./NotificationBell";
 import { DeploymentIndicator } from "./DeploymentIndicator";
 import { CommandPalette } from "./CommandPalette";
 import { CREATE_ISSUE_EVENT, CreateIssueHost, type CreateBoardChoice } from "@/components/board/CreateIssueDialog";
+import { KeyboardShortcuts } from "./KeyboardShortcuts";
 import { NAV_GROUPS } from "./nav-config";
 import { useViewer } from "./ViewerContext";
 import { setOffline } from "@/server/actions/ping";
@@ -47,6 +48,7 @@ export function TopNav({ displayName, avatarColor, isAdmin, role, projects, acti
   const [logoutModalOpen, setLogoutModalOpen] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const openSearch = useCallback(() => setPaletteOpen(true), []);
   const [isMac, setIsMac] = useState(false);
 
   const initials = displayName
@@ -207,6 +209,7 @@ export function TopNav({ displayName, avatarColor, isAdmin, role, projects, acti
         activeProjectId={activeProject.id}
       />
       <CreateIssueHost boards={createBoards} activeProjectId={activeProject.id} />
+      <KeyboardShortcuts onOpenSearch={openSearch} />
 
       {logoutModalOpen && (
         <Dialog

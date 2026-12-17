@@ -1,5 +1,7 @@
 import { create } from "zustand";
 
+export type BoardGroupBy = "none" | "assignee" | "epic";
+
 interface UIState {
   // Board view
   activeBoardId: string | null;
@@ -18,6 +20,18 @@ interface UIState {
   /** Free-text board filter (title / description). */
   boardQuery: string;
   setBoardQuery: (q: string) => void;
+  /** The board toolbar's other filters (see BoardFilters in components/board/board-dnd.ts). */
+  boardPriorities: string[];
+  boardTypes: string[];
+  boardLabelIds: string[];
+  boardEpicIds: string[];
+  /** "Only my issues" and "Recently updated" (the last 24 hours). */
+  boardMine: boolean;
+  boardRecent: boolean;
+  setBoardFilter: (patch: Partial<Pick<UIState, "boardPriorities" | "boardTypes" | "boardLabelIds" | "boardEpicIds" | "boardMine" | "boardRecent">>) => void;
+  /** Swimlanes: one row per assignee or epic, or none. */
+  boardGroupBy: BoardGroupBy;
+  setBoardGroupBy: (g: BoardGroupBy) => void;
   setFilter: (key: keyof Pick<UIState, "filterDepartment" | "filterAssigneeId" | "filterPriority" | "filterLabel">, value: string) => void;
   clearFilters: () => void;
 
@@ -48,6 +62,15 @@ export const useUIStore = create<UIState>((set) => ({
   filterLabel: "all",
   boardQuery: "",
   setBoardQuery: (q) => set({ boardQuery: q }),
+  boardPriorities: [],
+  boardTypes: [],
+  boardLabelIds: [],
+  boardEpicIds: [],
+  boardMine: false,
+  boardRecent: false,
+  setBoardFilter: (patch) => set(patch),
+  boardGroupBy: "none",
+  setBoardGroupBy: (g) => set({ boardGroupBy: g }),
   setFilter: (key, value) => set({ [key]: value }),
   clearFilters: () =>
     set({
@@ -56,6 +79,12 @@ export const useUIStore = create<UIState>((set) => ({
       filterPriority: "all",
       filterLabel: "all",
       boardQuery: "",
+      boardPriorities: [],
+      boardTypes: [],
+      boardLabelIds: [],
+      boardEpicIds: [],
+      boardMine: false,
+      boardRecent: false,
     }),
 
   boardSettings: null,

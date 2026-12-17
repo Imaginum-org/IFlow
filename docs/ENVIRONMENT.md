@@ -14,7 +14,7 @@ variable. Never commit a real `.env`.
 | Upstash Redis | Shared rate limits across server instances | Yes | REST URL and REST token |
 | Host for the realtime service (Railway / Fly.io / Render) | Live wiki editing | Usually a few dollars a month | The service's public domain |
 | Google Cloud OAuth client | Meetings (Calendar and Meet) | Yes | Client ID and secret |
-| Cloudinary | Image attachments | Yes | Cloud name, API key, API secret |
+| Cloudinary | Screenshots in issues and comments, and file attachments on issues | Yes | Cloud name, API key, API secret |
 | Vercel / Railway API tokens | Optional deployments page | Yes | Token and project id |
 
 You generate these yourself; they aren't from a provider: `AUTH_SECRET`, `ENCRYPTION_KEY`, `REALTIME_SECRET`.
@@ -60,7 +60,7 @@ You generate these yourself; they aren't from a provider: `AUTH_SECRET`, `ENCRYP
 | --- | --- | --- |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Meetings | Google Cloud console → APIs & Services. Enable the **Google Calendar API** and **Google Meet REST API**. Create an OAuth client of type *Web application* with redirect URI `<APP_URL>/api/google/callback`. Configure the OAuth consent screen. |
 | `GOOGLE_REDIRECT_URI` | Meetings (optional) | Only if the redirect can't be derived from `NEXTAUTH_URL` |
-| `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | Image attachments | Cloudinary dashboard → Settings → API Keys |
+| `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | Screenshots and file attachments | Cloudinary dashboard → Settings → API Keys. For PDF and ZIP attachments to open, also turn on **Allow delivery of PDF and ZIP files** under Settings → Security (off by default on new accounts). Without the keys, uploads say they aren't set up. |
 | `GITHUB_TOKEN` | GitHub overview (optional) | GitHub → Settings → Developer settings → *Fine-grained tokens*. **Public repositories, read-only, no other permissions.** Without it, the server calls GitHub unauthenticated (60 requests/hour, shared and cached for 10 minutes). Never use a classic token or one with private-repository access: every company's admins can point a project at any repository name. The app also refuses non-public repositories. |
 | `GITHUB_APP_ID`, `GITHUB_APP_SLUG`, `GITHUB_APP_PRIVATE_KEY`, `GITHUB_APP_WEBHOOK_SECRET`, `GITHUB_APP_CLIENT_ID`, `GITHUB_APP_CLIENT_SECRET` | GitHub pull requests on issues (optional; all six or none) | Register the IFlow GitHub App once: steps in [GITHUB.md](GITHUB.md). The private key is the `.pem` file GitHub generates; paste it with its line breaks, or as one line with `\n` between lines. Without all six, Admin → GitHub says it isn't set up and the webhook answers 404. |
 | `CRON_SECRET` | Daily clean-up (optional, 16+ characters) | Generate it like `AUTH_SECRET`. Vercel Cron sends it to `/api/cron/purge-workspaces` (see `vercel.json`), which deletes workspaces whose 30-day deletion wait has passed. Without it the route refuses every call, and staff use **Delete now** in `/platform` instead. |

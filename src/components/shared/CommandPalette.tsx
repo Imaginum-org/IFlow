@@ -2,7 +2,9 @@
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { BookOpen, CornerDownLeft, Folder, Kanban, Layers, Loader2, MessagesSquare, Plus, Search, SquareCheckBig, User } from "lucide-react";
+import { BookOpen, CornerDownLeft, Folder, History, Kanban, Keyboard, Layers, Loader2, MessagesSquare, Plus, Search, SquareCheckBig, User } from "lucide-react";
+import { readRecentIssues } from "@/lib/shortcuts/recent-issues";
+import { OPEN_SHORTCUTS_EVENT } from "./KeyboardShortcuts";
 import { CREATE_ISSUE_EVENT } from "@/components/board/CreateIssueDialog";
 import type { Project } from "@prisma/client";
 import { setProjectCookie } from "@/app/(app)/actions";
@@ -13,7 +15,7 @@ import { useViewer } from "./ViewerContext";
 import { Kbd, useModalOverlay } from "@/components/ui";
 import { cn } from "@/lib/utils";
 
-type Group = "Actions" | "Go to" | "Boards" | "Projects" | "Issues" | "People" | "Wiki" | "Page Tracker" | "Messages";
+type Group = "Recent issues" | "Actions" | "Go to" | "Boards" | "Projects" | "Issues" | "People" | "Wiki" | "Page Tracker" | "Messages";
 
 interface Command {
   id: string;
@@ -55,8 +57,10 @@ function PaletteDialog({
   activeProjectId: string;
 }) {
   const router = useRouter();
-  const { isPlatformAdmin } = useViewer();
+  const { isPlatformAdmin, id: viewerId } = useViewer();
   const [query, setQuery] = useState("");
+  // Read once per opening: the palette is mounted only while open.
+  const [recent] = useState(() => readRecentIssues(viewerId));
   const [index, setIndex] = useState(0);
   const [remote, setRemote] = useState<SearchResults | null>(null);
   const [searching, setSearching] = useState(false);
@@ -91,7 +95,26 @@ function PaletteDialog({
           setTimeout(() => window.dispatchEvent(new CustomEvent(CREATE_ISSUE_EVENT, { detail: {} })), 0);
         },
       },
+      {
+        id: "action:shortcuts",
+        group: "Actions",
+        label: "Keyboard shortcuts",
+        hint: "?",
+        icon: Keyboard,
+        run: () => {
+          onClose();
+          setTimeout(() => window.dispatchEvent(new CustomEvent(OPEN_SHORTCUTS_EVENT)), 0);
+        },
+      },
     ];
+    const recents: Command[] = recent.map((r) => ({
+      id: `recent:${r.id}`,
+      group: "Recent issues",
+      label: r.title,
+      hint: r.key,
+      icon: History,
+      run: go(`/browse/${encodeURIComponent(r.key)}`),
+    }));
     const nav: Command[] = [
       ...NAV_GROUPS.flatMap((g) => g.items)
         .filter((i) => canSeeNavItem(i, { isAdmin, isPlatformAdmin }))
@@ -118,8 +141,8 @@ function PaletteDialog({
           router.refresh();
         },
       }));
-    return [...actions, ...nav, ...brd, ...prj];
-  }, [boards, projects, activeProjectId, isAdmin, isPlatformAdmin, router, onClose]);
+    return [...recents, ...actions, ...nav, ...brd, ...prj];
+  }, [recent, boards, projects, activeProjectId, isAdmin, isPlatformAdmin, router, onClose]);
 
   const trimmed = query.trim();
   const canSearch = trimmed.length >= SEARCH_MIN_LENGTH;
@@ -156,7 +179,8 @@ function PaletteDialog({
 
   const results = useMemo<Command[]>(() => {
     const q = trimmed.toLowerCase();
-    const local = q ? commands.filter((c) => c.label.toLowerCase().includes(q)) : commands;
+    // Recent issues match on their key too ("dev-4").
+    const local = q ? commands.filter((c) => c.label.toLowerCase().includes(q) || (c.group === "Recent issues" && c.hint?.toLowerCase().includes(q))) : commands;
     if (!remote) return local;
     const go = (href: string) => () => {
       onClose();

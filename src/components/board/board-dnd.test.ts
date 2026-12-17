@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { arrayMove, computeDragEnd, matchesBoardFilters, moveAcrossColumns } from "./board-dnd";
+import { activeBoardFilterCount, arrayMove, computeDragEnd, epicIdOf, matchesBoardFilters, moveAcrossColumns, NO_BOARD_FILTERS } from "./board-dnd";
 
 const board = () => [
   { id: "todo", tickets: [{ id: "a", columnId: "todo" }, { id: "b", columnId: "todo" }, { id: "c", columnId: "todo" }] },
@@ -77,13 +77,18 @@ test("computeDragEnd: dropped outside or unknown card returns null", () => {
   assert.equal(computeDragEnd(board(), "zzz", "todo"), null);
 });
 
-const noFilter = { query: "", assigneeId: "all", priority: "all" };
+const noFilter = NO_BOARD_FILTERS;
 const t = {
+  id: "t1",
   title: "Fix login",
   description: "Safari only",
   priority: "HIGH",
+  type: "BUG",
+  updatedAt: new Date("2026-12-10T10:00:00Z"),
   assignee: { id: "u1" },
   extraAssignees: [{ user: { id: "u2" } }],
+  labels: [{ id: "l1" }],
+  parent: { id: "e1", type: "EPIC" },
 };
 
 test("matchesBoardFilters: no filters matches everything", () => {
@@ -98,9 +103,41 @@ test("matchesBoardFilters: query matches title or description, case-insensitive"
 });
 
 test("matchesBoardFilters: priority and assignee (primary, extra, unassigned)", () => {
-  assert.equal(matchesBoardFilters(t, { ...noFilter, priority: "LOW" }), false);
+  assert.equal(matchesBoardFilters(t, { ...noFilter, priorities: ["LOW"] }), false);
+  assert.equal(matchesBoardFilters(t, { ...noFilter, priorities: ["LOW", "HIGH"] }), true);
   assert.equal(matchesBoardFilters(t, { ...noFilter, assigneeId: "u2" }), true);
   assert.equal(matchesBoardFilters(t, { ...noFilter, assigneeId: "u3" }), false);
   assert.equal(matchesBoardFilters(t, { ...noFilter, assigneeId: "unassigned" }), false);
   assert.equal(matchesBoardFilters({ ...t, assignee: null, extraAssignees: [] }, { ...noFilter, assigneeId: "unassigned" }), true);
+});
+
+test("matchesBoardFilters: type, label and epic (or no epic)", () => {
+  assert.equal(matchesBoardFilters(t, { ...noFilter, types: ["STORY"] }), false);
+  assert.equal(matchesBoardFilters(t, { ...noFilter, types: ["BUG"] }), true);
+  assert.equal(matchesBoardFilters(t, { ...noFilter, labelIds: ["l2"] }), false);
+  assert.equal(matchesBoardFilters(t, { ...noFilter, labelIds: ["l2", "l1"] }), true);
+  assert.equal(matchesBoardFilters(t, { ...noFilter, epicIds: ["e2"] }), false);
+  assert.equal(matchesBoardFilters(t, { ...noFilter, epicIds: ["e1"] }), true);
+  assert.equal(matchesBoardFilters({ ...t, parent: null }, { ...noFilter, epicIds: ["none"] }), true);
+  assert.equal(matchesBoardFilters(t, { ...noFilter, epicIds: ["none"] }), false);
+});
+
+test("matchesBoardFilters: only my issues and recently updated", () => {
+  assert.equal(matchesBoardFilters(t, { ...noFilter, mineOf: "u2" }), true);
+  assert.equal(matchesBoardFilters(t, { ...noFilter, mineOf: "u9" }), false);
+  const since = new Date("2026-12-10T00:00:00Z").getTime();
+  assert.equal(matchesBoardFilters(t, { ...noFilter, updatedSince: since }), true);
+  assert.equal(matchesBoardFilters(t, { ...noFilter, updatedSince: since + 2 * 86_400_000 }), false);
+  assert.equal(matchesBoardFilters({ ...t, updatedAt: null }, { ...noFilter, updatedSince: since }), false);
+});
+
+test("epicIdOf: parent epic, the epic itself, or none", () => {
+  assert.equal(epicIdOf(t), "e1");
+  assert.equal(epicIdOf({ id: "e9", type: "EPIC", parent: null }), "e9");
+  assert.equal(epicIdOf({ id: "s1", type: "SUBTASK", parent: { id: "t1", type: "STORY" } }), null);
+});
+
+test("activeBoardFilterCount counts filters, not the search box", () => {
+  assert.equal(activeBoardFilterCount({ ...noFilter, query: "x" }), 0);
+  assert.equal(activeBoardFilterCount({ ...noFilter, types: ["BUG"], mineOf: "u1", updatedSince: 1 }), 3);
 });

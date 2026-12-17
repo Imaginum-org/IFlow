@@ -278,8 +278,8 @@ export function PeopleClient({ initialUsers, pendingInvites, seatsFree, isAdmin,
             return (
               // The name is a stretched link (the whole card opens the profile); the
               // actions menu sits above it, so no button is nested inside a link.
-              <div key={user.id} className="surface-card p-4 transition-[border-color,box-shadow] hover:border-foreground/20 hover:shadow-md focus-within:border-foreground/20 relative flex flex-col group">
-                <div className="flex justify-between items-start gap-2 mb-5">
+              <div key={user.id} className="surface-card p-4 transition-shadow hover:shadow-raised-hover focus-within:shadow-raised-hover relative flex flex-col group">
+                <div className="flex justify-between items-start gap-2 mb-4">
                   <div className="flex items-center gap-3.5 min-w-0">
                     <div className="relative flex-shrink-0">
                       <Avatar displayName={user.displayName} avatarColor={user.avatarColor} size="lg" />
@@ -298,20 +298,20 @@ export function PeopleClient({ initialUsers, pendingInvites, seatsFree, isAdmin,
                   {rowMenu(user)}
                 </div>
 
-                <div className="grid grid-cols-3 rounded-lg border border-surface-border divide-x divide-surface-border mb-4">
+                <div className="grid grid-cols-3 divide-x divide-surface-border/70 mb-4">
                   {[
                     { v: user.assignedCount, l: "Assigned" },
                     { v: user.completedCount, l: "Done / mo" },
                     { v: onTimeScore(user), l: "On-time" },
                   ].map((st) => (
-                    <div key={st.l} className="py-2.5 text-center">
+                    <div key={st.l} className="py-1 px-1 first:pl-0 text-left [&:not(:first-child)]:pl-3">
                       <p className="text-xl font-semibold text-foreground tabular-nums leading-none">{st.v}</p>
                       <p className="text-2xs text-muted-foreground mt-1.5">{st.l}</p>
                     </div>
                   ))}
                 </div>
 
-                <div className="flex items-center justify-between mt-auto text-muted-foreground">
+                <div className="flex items-center justify-between mt-auto pt-3 border-t border-surface-border/70 text-muted-foreground">
                   <span className="flex items-center gap-1.5 text-xs">
                     <Clock size={13} /> Last active
                   </span>

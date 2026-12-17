@@ -18,6 +18,7 @@ import { TopLoader } from "@/components/shared/TopLoader";
 import { MobileTabBar } from "@/components/shared/MobileTabBar";
 import { CreateFirstProjectForm } from "@/components/shared/CreateFirstProjectForm";
 import { ViewerProvider } from "@/components/shared/ViewerContext";
+import { StarredBoardsProvider } from "@/components/shared/StarredBoards";
 import { ServerClockProvider } from "@/components/shared/clock";
 
 // Theme and toasts come from the single root <Providers> (src/components/Providers.tsx).
@@ -76,7 +77,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
 
   // Same semantics as the My Tasks page: primary OR extra assignee, in any
   // column whose category isn't "done" (renaming a column can't break it).
-  const [myTasksCount, pendingReviews, chatUnread] = await Promise.all([
+  const [myTasksCount, pendingReviews, chatUnread, stars] = await Promise.all([
     prisma.ticket.count({
       where: {
         OR: [{ assigneeId: session.user.id }, { extraAssignees: { some: { userId: session.user.id } } }],
@@ -85,10 +86,12 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     }),
     getPendingReviewCount(session.user.id),
     unreadChannelIds(session.user.id),
+    prisma.boardStar.findMany({ where: { userId: session.user.id }, orderBy: { createdAt: "asc" }, select: { boardId: true } }),
   ]);
 
   return (
     <ViewerProvider value={viewer}>
+      <StarredBoardsProvider initial={stars.map((s) => s.boardId)}>
       <ChatProvider userId={session.user.id} initialUnread={chatUnread}>
       {/* The render time and zone, replayed by the browser while hydrating so
           relative times and due-date colours match the server's HTML. */}
@@ -112,7 +115,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           pendingReviews={pendingReviews}
           branding={branding}
         />
-        <main className="flex-1 flex flex-col min-w-0 bg-background h-[100dvh] overflow-hidden lg:h-[calc(100dvh-1rem)] lg:my-2 lg:mr-2 lg:rounded-[16px] lg:border lg:border-surface-border lg:shadow-frame">
+        <main className="flex-1 flex flex-col min-w-0 bg-background h-[100dvh] overflow-hidden lg:border-l lg:border-surface-border">
           <TopNav
             displayName={session.user.displayName}
             avatarColor={session.user.avatarColor}
@@ -139,6 +142,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       </div>
       </ServerClockProvider>
       </ChatProvider>
+      </StarredBoardsProvider>
     </ViewerProvider>
   );
 }

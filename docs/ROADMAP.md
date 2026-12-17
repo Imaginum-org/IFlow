@@ -33,9 +33,15 @@ Each board is Kanban or Scrum. Setup stays simple: good defaults, no schemes or 
   issues, CSV export.
 - **W4 (live since 2026-12-13):** Kanban or Scrum per board; sprints planned from a ranked backlog, started
   and completed by board managers; story points; burndown and velocity reports.
-- **W5 (built on branch `work-flow`, 2026-12-14; its migration `20261216120000_moves_imports_github` waits for
-  approval and a Neon rehearsal before production):** move an issue to another board; its old key keeps working.
-  Built with it, in the same migration: imports from Jira (CSV) and Trello (JSON), and the GitHub App (see 2.0).
+- **W5 (live since 2026-12-14):** move an issue to another board; its old key keeps working. Shipped with it, in the
+  same migration: imports from Jira (CSV) and Trello (JSON), and the GitHub App (see 2.0).
+- **Jira basics (built 2026-12-18 on branch `ui-jira-basics`; its migration `20261218120000_jira_basics` waits for
+  approval and a Neon rehearsal before production):** a cleaner, less boxed interface; Summary, Timeline, Calendar
+  and Releases tabs on every board; quick filters and swimlanes; flags, start dates, time tracking, file attachments,
+  comment editing and cloning on issues; starred boards; keyboard shortcuts and recent issues in ⌘K.
+- **Next for Jira parity:** profile photos (the avatar is used in about 50 places, so it is its own change),
+  workflow rules (which status can follow which), custom fields, components, and automation ("when an issue moves to
+  Done, …").
 
 ## 1.1: before customer 4 (about 4-6 weeks)
 
@@ -52,7 +58,7 @@ Each board is Kanban or Scrum. Setup stays simple: good defaults, no schemes or 
 
 ## 1.2: operations and trust
 
-- **Built 2026-12-14, with W5:** an audit-log page for customer Admins; default board access by role or department
+- **Live since 2026-12-14, with W5:** an audit-log page for customer Admins; default board access by role or department
   for new members; deleting a workspace from `/platform`, with a 30-day grace period.
 - Two-factor sign-in (TOTP) for Admins.
 

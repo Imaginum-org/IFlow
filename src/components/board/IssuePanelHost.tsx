@@ -15,6 +15,8 @@ import { useUIStore } from "@/stores/ui.store";
 import { PanelSkeleton } from "@/components/shared/Skeletons";
 import { Button } from "@/components/ui";
 import type { TicketFull } from "./TicketPanel";
+import { forgetIssue, rememberIssue } from "@/lib/shortcuts/recent-issues";
+import { issueKey } from "@/lib/board/keys";
 
 // Ticket panel (tiptap-free but form-heavy) loads on first open, not with the page.
 const TicketPanel = dynamic(() => import("./TicketPanel").then((m) => m.TicketPanel), { ssr: false, loading: () => <PanelSkeleton /> });
@@ -103,13 +105,17 @@ export function IssuePanelHost({
         if (requestIdRef.current !== requestId) return;
         setData(t);
         setLoading(false);
+        // For ⌘K's "Recent issues" (this browser only).
+        if (t.board?.key) rememberIssue(currentUserId, { id: t.id, key: issueKey(t.board.key, t.number), title: t.title });
       })
       .catch((err) => {
         if (requestIdRef.current !== requestId) return;
+        forgetIssue(currentUserId, openTicketId);
         setData(null);
         setError(err instanceof Error ? err.message : "Couldn't load issue");
         setLoading(false);
       });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openTicketId]);
 
   const columns = data?.boardColumns?.length ? data.boardColumns : allColumns;

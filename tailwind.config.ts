@@ -132,6 +132,10 @@ const config: Config = {
         xl: "0 20px 40px -12px hsl(240 35% 13% / 0.24), 0 6px 12px -6px hsl(240 35% 13% / 0.08)",
         "2xl": "0 28px 64px -16px hsl(240 35% 13% / 0.34)",
         card: "0 1px 1px hsl(240 35% 13% / 0.03)",
+        // A card sitting on a lane (board cards, backlog rows when dragged): a hairline from the
+        // theme's own border colour, so it shows on dark themes too, plus a soft drop.
+        raised: "0 0 0 1px hsl(var(--surface-border) / 0.7), 0 1px 1px hsl(240 35% 13% / 0.06), 0 1px 3px -1px hsl(240 35% 13% / 0.10)",
+        "raised-hover": "0 0 0 1px hsl(var(--foreground) / 0.14), 0 6px 14px -6px hsl(240 35% 13% / 0.22), 0 2px 4px -2px hsl(240 35% 13% / 0.08)",
         // The app's main white frame on paper (a softer take on the site's sh-2).
         frame: "0 1px 2px hsl(240 35% 13% / 0.05), 0 10px 28px -16px hsl(240 35% 13% / 0.16)",
         // White chip on paper, as the site's module chips and secondary buttons (sh-1).

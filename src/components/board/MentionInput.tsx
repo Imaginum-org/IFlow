@@ -34,6 +34,8 @@ interface MentionInputProps {
   onTyping?: () => void;
   /** Focus moves here when this value changes (e.g. the conversation id). */
   focusKey?: string;
+  /** The textarea's id (e.g. for a shortcut that focuses it). */
+  id?: string;
 }
 
 function initialsOf(name: string) {
@@ -56,6 +58,7 @@ export function MentionInput({
   ariaLabel,
   onTyping,
   focusKey,
+  id,
 }: MentionInputProps) {
   const [open, setOpen] = useState(false);
   const [highlight, setHighlight] = useState(0);
@@ -165,6 +168,7 @@ export function MentionInput({
       }}
     >
       <textarea
+        id={id}
         ref={textareaRef}
         value={value}
         onChange={(e) => {

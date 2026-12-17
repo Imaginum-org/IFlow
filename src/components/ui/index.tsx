@@ -22,7 +22,7 @@ import { useModalOverlay } from "./overlay";
 
 // Pure helpers live in ./styles (server-safe); re-exported so callers can import everything from one place.
 export { buttonStyles, controlCls, TONE_SOFT };
-export { useModalOverlay, hasOpenOverlay } from "./overlay";
+export { useModalOverlay, hasOpenOverlay, overlayDepth } from "./overlay";
 export { Popover, Menu, MenuItem, MenuSeparator, MenuLabel, useCloseOverlay, type TriggerProps } from "./menu";
 export type { ButtonSize, ButtonVariant, Tone };
 
@@ -78,7 +78,7 @@ export function Card({
     <div
       className={cn(
         "surface-card",
-        interactive && "transition-[border-color,box-shadow] duration-150 hover:border-foreground/20 hover:shadow-md cursor-pointer",
+        interactive && "transition-shadow duration-150 hover:shadow-raised-hover cursor-pointer",
         className
       )}
       {...props}
@@ -209,8 +209,9 @@ export function StatGroup({ className, children }: { className?: string; childre
   return (
     <div
       className={cn(
-        "grid gap-px overflow-hidden rounded-xl border border-surface-border bg-surface-border shadow-card",
-        "[&>*]:rounded-none [&>*]:border-0 [&>*]:shadow-none",
+        // One open strip: readings side by side with hairline dividers, no frame around them.
+        "grid overflow-hidden rounded-xl bg-surface-base/70",
+        "[&>*]:rounded-none [&>*]:border-0 [&>*]:shadow-none [&>*]:bg-transparent [&>*+*]:border-l [&>*+*]:border-surface-border/70",
         className
       )}
     >

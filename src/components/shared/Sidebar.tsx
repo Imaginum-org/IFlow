@@ -2,8 +2,8 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { X, PanelLeftClose, PanelLeftOpen, Plus, Code2, PenTool, Megaphone, Kanban, Trash2 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { X, PanelLeftClose, PanelLeftOpen, Plus, Code2, PenTool, Megaphone, Kanban, Trash2, Star } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { OPEN_NAV_EVENT } from "./MobileTabBar";
 import type { Board, Project, User } from "@prisma/client";
 import { CreateBoardModal } from "../board/CreateBoardModal";
@@ -16,6 +16,7 @@ import { NAV_GROUPS, canSeeNavItem, type NavItem } from "./nav-config";
 import { useViewer } from "./ViewerContext";
 import { useOptionalChat } from "@/components/chat/ChatProvider";
 import { CompanyMark } from "./CompanyMark";
+import { useStarredBoards } from "./StarredBoards";
 import type { Branding } from "@/lib/branding";
 
 interface SidebarProps {
@@ -45,6 +46,9 @@ export function Sidebar({ isAdmin, isManager, projects, activeProject, boards, u
   const pathname = usePathname();
   const router = useRouter();
   const { isPlatformAdmin } = useViewer();
+  // Starred boards first (in the order they were listed), as in Jira.
+  const { starred } = useStarredBoards();
+  const orderedBoards = useMemo(() => [...boards.filter((b) => starred.has(b.id)), ...boards.filter((b) => !starred.has(b.id))], [boards, starred]);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [collapsedPref, setCollapsed] = useState(false);
   // null until mounted (SSR): below lg the sidebar is an off-canvas drawer.
@@ -185,8 +189,8 @@ export function Sidebar({ isAdmin, isManager, projects, activeProject, boards, u
                         className={cn(
                           "relative flex items-center justify-between h-10 lg:h-8 px-2 rounded-md text-base lg:text-sm transition-colors group",
                           isActive
-                            ? "bg-surface-elevated text-foreground font-medium shadow-chip ring-1 ring-surface-border"
-                            : "text-muted-foreground hover:text-foreground hover:bg-surface-hover/70",
+                            ? "bg-primary/[0.09] text-primary font-medium before:absolute before:left-0 before:top-1.5 before:bottom-1.5 before:w-[3px] before:rounded-r-full before:bg-primary"
+                            : "text-foreground/75 hover:text-foreground hover:bg-foreground/[0.05]",
                           collapsed && "justify-center px-0"
                         )}
                         title={collapsed ? item.label : undefined}
@@ -230,8 +234,9 @@ export function Sidebar({ isAdmin, isManager, projects, activeProject, boards, u
             <div className="h-px bg-surface-border mx-2 mb-2" />
           )}
           <div className="space-y-px">
-            {boards.map((board) => {
-              const isActive = pathname === `/board/${board.id}`;
+            {orderedBoards.map((board) => {
+              const isStarred = starred.has(board.id);
+              const isActive = pathname === `/board/${board.id}` || (pathname?.startsWith(`/board/${board.id}/`) ?? false);
               const BoardIcon = getBoardIcon(board.name);
               return (
                 <div key={board.id} className="group relative">
@@ -241,8 +246,8 @@ export function Sidebar({ isAdmin, isManager, projects, activeProject, boards, u
                     className={cn(
                       "relative flex items-center h-10 lg:h-8 px-2 rounded-md text-base lg:text-sm transition-colors",
                       isActive
-                        ? "bg-surface-elevated text-foreground font-medium shadow-chip ring-1 ring-surface-border"
-                        : "text-muted-foreground hover:text-foreground hover:bg-surface-hover/70",
+                        ? "bg-primary/[0.09] text-primary font-medium before:absolute before:left-0 before:top-1.5 before:bottom-1.5 before:w-[3px] before:rounded-r-full before:bg-primary"
+                        : "text-foreground/75 hover:text-foreground hover:bg-foreground/[0.05]",
                       collapsed ? "justify-center px-0" : isAdmin && "pr-8"
                     )}
                     title={collapsed ? board.name : undefined}
@@ -251,6 +256,7 @@ export function Sidebar({ isAdmin, isManager, projects, activeProject, boards, u
                     <span className="flex items-center gap-2.5 overflow-hidden">
                       <BoardIcon size={15} className={cn("flex-shrink-0", isActive && "text-primary")} strokeWidth={isActive ? 2 : 1.75} />
                       {!collapsed && <span className="truncate">{board.name}</span>}
+                      {!collapsed && isStarred && <Star size={11} className="shrink-0 text-amber-500 fill-current" aria-label="Starred" />}
                     </span>
                   </Link>
                   {!collapsed && isAdmin && (

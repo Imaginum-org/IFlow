@@ -167,6 +167,8 @@ export async function moveIssueToBoard(input: {
             boardId: target.id,
             columnId,
             sprintId: null,
+            // Releases belong to one board too (trigger ticket_version_board).
+            fixVersionId: null,
             department: target.department,
             order: (max._max.order ?? -1) + 1,
             ...extra,

@@ -107,26 +107,87 @@ export function computeDragEnd<T extends DndTicket, C extends DndColumn<T>>(
 
 export interface BoardFilters {
   query: string;
-  /** "all", "unassigned" or a user id. */
+  /** "all", "unassigned" or a user id (the faces in the toolbar). */
   assigneeId: string;
-  /** "all" or a Priority value. */
-  priority: string;
+  /** Priority values to keep; empty keeps all. */
+  priorities: string[];
+  /** Issue types to keep; empty keeps all. */
+  types: string[];
+  /** Label ids; an issue with any of them matches. Empty keeps all. */
+  labelIds: string[];
+  /** Epic ids, or "none" for issues outside every epic. Empty keeps all. */
+  epicIds: string[];
+  /** "Only my issues": the viewer's id, or null when off. */
+  mineOf: string | null;
+  /** "Recently updated": keep issues changed at or after this time (ms), or null when off. */
+  updatedSince: number | null;
+}
+
+export const NO_BOARD_FILTERS: BoardFilters = {
+  query: "",
+  assigneeId: "all",
+  priorities: [],
+  types: [],
+  labelIds: [],
+  epicIds: [],
+  mineOf: null,
+  updatedSince: null,
+};
+
+/** How many filters are on (the search box doesn't count). */
+export function activeBoardFilterCount(f: BoardFilters): number {
+  return (
+    (f.assigneeId !== "all" ? 1 : 0) +
+    (f.priorities.length ? 1 : 0) +
+    (f.types.length ? 1 : 0) +
+    (f.labelIds.length ? 1 : 0) +
+    (f.epicIds.length ? 1 : 0) +
+    (f.mineOf ? 1 : 0) +
+    (f.updatedSince !== null ? 1 : 0)
+  );
 }
 
 export interface FilterableTicket {
+  id?: string;
   title: string;
   description?: string | null;
   priority: string;
+  type?: string;
+  updatedAt?: Date | string | null;
   assignee?: { id: string } | null;
   extraAssignees?: { user: { id: string } }[];
+  labels?: { id: string }[];
+  parent?: { id: string; type: string } | null;
+}
+
+/** The epic an issue belongs to: its parent when that is an epic, itself when it is one. */
+export function epicIdOf(ticket: Pick<FilterableTicket, "id" | "type" | "parent">): string | null {
+  if (ticket.parent?.type === "EPIC") return ticket.parent.id;
+  if (ticket.type === "EPIC" && ticket.id) return ticket.id;
+  return null;
+}
+
+function assigneeIds(ticket: FilterableTicket): string[] {
+  return [ticket.assignee?.id, ...(ticket.extraAssignees ?? []).map((a) => a.user.id)].filter((x): x is string => !!x);
 }
 
 /** Board toolbar filters. Columns render (and make sortable) only the tickets that match. */
 export function matchesBoardFilters(ticket: FilterableTicket, f: BoardFilters): boolean {
   const q = f.query.trim().toLowerCase();
   if (q && !ticket.title.toLowerCase().includes(q) && !(ticket.description ?? "").toLowerCase().includes(q)) return false;
-  if (f.priority !== "all" && ticket.priority !== f.priority) return false;
+  if (f.priorities.length && !f.priorities.includes(ticket.priority)) return false;
+  if (f.types.length && !(ticket.type && f.types.includes(ticket.type))) return false;
+  if (f.labelIds.length && !(ticket.labels ?? []).some((l) => f.labelIds.includes(l.id))) return false;
+  if (f.epicIds.length) {
+    const epic = epicIdOf(ticket);
+    if (!(epic ? f.epicIds.includes(epic) : f.epicIds.includes("none"))) return false;
+  }
+  if (f.updatedSince !== null) {
+    const at = ticket.updatedAt ? new Date(ticket.updatedAt).getTime() : NaN;
+    if (!(at >= f.updatedSince)) return false;
+  }
+  const ids = assigneeIds(ticket);
+  if (f.mineOf && !ids.includes(f.mineOf)) return false;
   if (f.assigneeId === "all") return true;
-  const ids = [ticket.assignee?.id, ...(ticket.extraAssignees ?? []).map((a) => a.user.id)].filter(Boolean);
   return f.assigneeId === "unassigned" ? ids.length === 0 : ids.includes(f.assigneeId);
 }

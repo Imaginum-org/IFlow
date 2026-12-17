@@ -76,6 +76,10 @@ model Organization {
   githubInstallations  GithubInstallation[]
   githubItems          GithubItem[]
   githubItemIssues     GithubItemIssue[]
+  workLogs             WorkLog[]
+  boardStars           BoardStar[]
+  attachments          Attachment[]
+  versions             Version[]
   channels             Channel[]
   channelMembers       ChannelMember[]
   messages             Message[]
@@ -255,6 +259,9 @@ model User {
   writableEnvironments   Environment[]        @relation("EnvironmentWriteAccess")
   ticketAssignments      TicketAssignee[]
   watching               TicketWatcher[]
+  workLogs               WorkLog[]
+  boardStars             BoardStar[]
+  attachments            Attachment[]
   channelMemberships     ChannelMember[]
   createdChannels        Channel[]            @relation("ChannelCreator")
   messages               Message[]            @relation("MessageAuthor")
@@ -336,6 +343,8 @@ model Board {
   columns           Column[]
   tickets           Ticket[]
   keyAliases        TicketKeyAlias[]
+  stars             BoardStar[]
+  versions          Version[]
   members           User[]           @relation("BoardAccess")
   sprints           Sprint[]
   savedFilters      SavedFilter[]
@@ -386,60 +395,73 @@ enum TicketType {
 }
 
 model Ticket {
-  id             String            @id @default(cuid())
-  organizationId String            @default(dbgenerated("current_setting('app.org_id'::text)"))
-  boardId        String
-  columnId       String
+  id               String            @id @default(cuid())
+  organizationId   String            @default(dbgenerated("current_setting('app.org_id'::text)"))
+  boardId          String
+  columnId         String
   /// Per-board number (DEV-42 → 42). The database assigns it on insert (trigger
   /// ticket_number, M1 migration); the key shown to people is board.key + "-" + number.
-  number         Int               @default(0)
-  type           TicketType        @default(TASK)
-  title          String
-  description    String?
-  priority       Priority          @default(MEDIUM)
-  department     Department
-  order          Int
-  assigneeId     String?
-  createdById    String
-  dueDate        DateTime?
-  completedAt    DateTime?
+  number           Int               @default(0)
+  type             TicketType        @default(TASK)
+  title            String
+  description      String?
+  priority         Priority          @default(MEDIUM)
+  department       Department
+  order            Int
+  assigneeId       String?
+  createdById      String
+  dueDate          DateTime?
+  completedAt      DateTime?
   /// Epic of a Story/Task/Bug, or the Story/Task/Bug of a Sub-task; always on the same board
   /// (rules in src/lib/board/hierarchy.ts). Deleting a parent deletes its sub-tasks (deleteTicket).
-  parentId       String?
+  parentId         String?
   /// The sprint it is planned in (Scrum boards); null = the backlog. Always a sprint of the same board
   /// (trigger ticket_sprint_board). Sub-tasks follow their parent.
-  sprintId       String?
+  sprintId         String?
   /// Story points (0-1000); null = not estimated.
-  storyPoints    Int?
+  storyPoints      Int?
+  /// When work is planned to start (the Timeline tab draws startDate → dueDate).
+  startDate        DateTime?
+  /// Flagged as impeded (Jira's flag): the card is highlighted until someone clears it.
+  flagged          Boolean           @default(false)
+  /// Time tracking, in minutes: the original estimate, and what's left (null = estimate minus
+  /// time logged). Time spent is the sum of the issue's work logs.
+  estimateMinutes  Int?
+  remainingMinutes Int?
+  /// The release this issue ships in (Jira's fix version); a version of the same board.
+  fixVersionId     String?
   /// Backlog position, lower = higher up. 0 on insert means "last": the database picks it (trigger ticket_rank).
-  rank           Int               @default(0)
+  rank             Int               @default(0)
   /// Where an imported issue came from ("jira:PROJ-12", "trello:<card id>"). Importing the same file
   /// again skips it (unique per company).
-  importedFrom   String?
-  createdAt      DateTime          @default(now())
-  updatedAt      DateTime          @updatedAt
-  lastActivityAt DateTime          @default(now())
-  keyAliases     TicketKeyAlias[]
-  githubItems    GithubItemIssue[]
-  organization   Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  sprint         Sprint?           @relation(fields: [sprintId], references: [id], onDelete: SetNull)
-  sprintEvents   SprintEvent[]
-  parent         Ticket?           @relation("TicketParent", fields: [parentId], references: [id], onDelete: SetNull)
-  children       Ticket[]          @relation("TicketParent")
-  linksFrom      TicketLink[]      @relation("TicketLinkFrom")
-  linksTo        TicketLink[]      @relation("TicketLinkTo")
-  watchers       TicketWatcher[]
-  messages       Message[]
-  activityLogs   ActivityLog[]
-  comments       Comment[]
-  assignee       User?             @relation("AssignedTo", fields: [assigneeId], references: [id])
-  board          Board             @relation(fields: [boardId], references: [id])
-  column         Column            @relation(fields: [columnId], references: [id])
-  createdBy      User              @relation("CreatedBy", fields: [createdById], references: [id])
-  labels         Label[]           @relation("TicketLabels")
-  extraAssignees TicketAssignee[]
-  notifications  Notification[]
-  workItem       WorkItem?
+  importedFrom     String?
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+  lastActivityAt   DateTime          @default(now())
+  keyAliases       TicketKeyAlias[]
+  githubItems      GithubItemIssue[]
+  workLogs         WorkLog[]
+  attachments      Attachment[]
+  fixVersion       Version?          @relation(fields: [fixVersionId], references: [id], onDelete: SetNull)
+  organization     Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  sprint           Sprint?           @relation(fields: [sprintId], references: [id], onDelete: SetNull)
+  sprintEvents     SprintEvent[]
+  parent           Ticket?           @relation("TicketParent", fields: [parentId], references: [id], onDelete: SetNull)
+  children         Ticket[]          @relation("TicketParent")
+  linksFrom        TicketLink[]      @relation("TicketLinkFrom")
+  linksTo          TicketLink[]      @relation("TicketLinkTo")
+  watchers         TicketWatcher[]
+  messages         Message[]
+  activityLogs     ActivityLog[]
+  comments         Comment[]
+  assignee         User?             @relation("AssignedTo", fields: [assigneeId], references: [id])
+  board            Board             @relation(fields: [boardId], references: [id])
+  column           Column            @relation(fields: [columnId], references: [id])
+  createdBy        User              @relation("CreatedBy", fields: [createdById], references: [id])
+  labels           Label[]           @relation("TicketLabels")
+  extraAssignees   TicketAssignee[]
+  notifications    Notification[]
+  workItem         WorkItem?
 
   @@unique([boardId, number])
   @@unique([organizationId, importedFrom])
@@ -450,6 +472,7 @@ model Ticket {
   @@index([sprintId])
   @@index([boardId, rank])
   @@index([columnId, order, id])
+  @@index([fixVersionId])
 }
 
 /// A key an issue had on a board it left (W5): after DEV-12 moves to WEB as WEB-57, DEV-12 still
@@ -654,12 +677,99 @@ model Comment {
   authorId       String
   body           String
   createdAt      DateTime       @default(now())
+  /// Set when the author changes the text (the comment shows "edited").
+  editedAt       DateTime?
   organization   Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   author         User           @relation(fields: [authorId], references: [id])
   ticket         Ticket         @relation(fields: [ticketId], references: [id], onDelete: Cascade)
   notifications  Notification[]
 
   @@index([ticketId])
+  @@index([organizationId])
+}
+
+/// Time someone spent on an issue (Jira's "Log work"). The issue's time spent is the sum.
+model WorkLog {
+  id             String       @id @default(cuid())
+  organizationId String       @default(dbgenerated("current_setting('app.org_id'::text)"))
+  ticketId       String
+  userId         String
+  minutes        Int
+  /// When the work happened (defaults to when it was logged).
+  startedAt      DateTime     @default(now())
+  note           String?
+  createdAt      DateTime     @default(now())
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  ticket         Ticket       @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  user           User         @relation(fields: [userId], references: [id])
+
+  @@index([ticketId])
+  @@index([userId, startedAt])
+  @@index([organizationId])
+}
+
+/// A board someone starred: it's listed first in their sidebar.
+model BoardStar {
+  organizationId String       @default(dbgenerated("current_setting('app.org_id'::text)"))
+  userId         String
+  boardId        String
+  createdAt      DateTime     @default(now())
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  board          Board        @relation(fields: [boardId], references: [id], onDelete: Cascade)
+
+  @@id([userId, boardId])
+  @@index([boardId])
+  @@index([organizationId])
+}
+
+/// A file attached to an issue. Stored in Cloudinary under the company's folder; only the link
+/// and its details live here.
+model Attachment {
+  id             String       @id @default(cuid())
+  organizationId String       @default(dbgenerated("current_setting('app.org_id'::text)"))
+  ticketId       String
+  uploaderId     String
+  name           String
+  url            String
+  /// Cloudinary's id and resource type ("image" or "raw"), to delete the file with the attachment.
+  publicId       String
+  resourceType   String
+  bytes          Int
+  contentType    String?
+  createdAt      DateTime     @default(now())
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  ticket         Ticket       @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  uploader       User         @relation(fields: [uploaderId], references: [id])
+
+  @@index([ticketId])
+  @@index([organizationId])
+}
+
+enum VersionStatus {
+  UNRELEASED
+  RELEASED
+  ARCHIVED
+}
+
+/// A release of a board's work (Jira's versions): issues ship in it through Ticket.fixVersionId.
+model Version {
+  id             String        @id @default(cuid())
+  organizationId String        @default(dbgenerated("current_setting('app.org_id'::text)"))
+  boardId        String
+  name           String
+  description    String?
+  startDate      DateTime?
+  releaseDate    DateTime?
+  status         VersionStatus @default(UNRELEASED)
+  releasedAt     DateTime?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+  organization   Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  board          Board         @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  tickets        Ticket[]
+
+  @@unique([boardId, name])
   @@index([organizationId])
 }
 
@@ -826,6 +936,15 @@ enum ActivityAction {
   SPRINT_CHANGED
   ESTIMATE_CHANGED
   BOARD_CHANGED
+  // Jira basics (Dec 2026): start date, flag, time tracking, attachments, releases.
+  START_DATE_CHANGED
+  FLAGGED
+  UNFLAGGED
+  TIME_ESTIMATE_CHANGED
+  WORK_LOGGED
+  ATTACHMENT_ADDED
+  ATTACHMENT_REMOVED
+  VERSION_CHANGED
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

@@ -3,8 +3,8 @@
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import type { Ticket, User, Label } from "@prisma/client";
-import { Avatar, RelativeTime } from "@/components/shared";
-import { MessageSquare, Calendar, MoreHorizontal, Loader2, CheckCircle2, Layers, ListTree, GitPullRequest } from "lucide-react";
+import { Avatar } from "@/components/shared";
+import { MessageSquare, Calendar, MoreHorizontal, Loader2, CheckCircle2, Layers, ListTree, GitPullRequest, UserRound, Flag } from "lucide-react";
 import Link from "next/link";
 import { useUIStore } from "@/stores/ui.store";
 import { memo, useRef } from "react";
@@ -45,11 +45,11 @@ function getDueDateStyle(dueDate: Date | null, clock: Clock | null): { cls: stri
   if (Number.isNaN(due.getTime())) return null;
   // Outside the app shell's clock provider, hydrate with a neutral UTC chip.
   const text = formatShortDate(due, clock ? clock.timeZone : "UTC");
-  const neutral = { cls: "text-muted-foreground border-surface-border", text, overdue: false };
+  const neutral = { cls: "text-muted-foreground", text, overdue: false };
   if (!clock) return neutral;
   const diffMs = due.getTime() - clock.now;
-  if (diffMs < 0) return { cls: "text-danger border-red-500/30", text, overdue: true };
-  if (diffMs <= 48 * 3600 * 1000) return { cls: "text-warning border-amber-500/30", text, overdue: false };
+  if (diffMs < 0) return { cls: "text-danger bg-red-500/10 px-1.5", text, overdue: true };
+  if (diffMs <= 48 * 3600 * 1000) return { cls: "text-warning bg-amber-500/10 px-1.5", text, overdue: false };
   return neutral;
 }
 
@@ -94,6 +94,7 @@ export const TicketCard = memo(function TicketCard({ ticket, boardKey, isDraggin
   const extraCount = allAssignees.length - visibleAssignees.length;
 
   const visibleLabels = ticket.labels.slice(0, 2);
+  const hasCounts = (ticket._count.children ?? 0) > 0 || (ticket._count.githubItems ?? 0) > 0 || ticket._count.comments > 0;
   const extraLabelCount = ticket.labels.length - visibleLabels.length;
 
   return (
@@ -124,8 +125,10 @@ export const TicketCard = memo(function TicketCard({ ticket, boardKey, isDraggin
           setOpenTicketId(ticket.id);
         }
       }}
-      className={`shrink-0 cursor-pointer rounded-lg select-none relative group bg-surface-elevated border border-surface-border shadow-card transition-[border-color,box-shadow] hover:border-foreground/20 focus-visible:outline-none focus-visible:shadow-focus ${
-        isDragging ? "shadow-xl ring-1 ring-primary/40" : ""
+      className={`shrink-0 cursor-pointer rounded-lg select-none relative group transition-[box-shadow,background-color] duration-150 focus-visible:outline-none focus-visible:shadow-focus ${
+        ticket.flagged ? "bg-amber-50 dark:bg-amber-500/[0.13]" : "bg-surface-elevated"
+      } ${
+        isDragging ? "shadow-xl ring-1 ring-primary/40" : "shadow-raised hover:shadow-raised-hover"
       }`}
       style={style}
       // dnd-kit's attributes give role="button", tabIndex and aria-describedby (the
@@ -142,117 +145,115 @@ export const TicketCard = memo(function TicketCard({ ticket, boardKey, isDraggin
         }
       }}
     >
-      <div className="px-3 py-2.5 flex flex-col gap-2">
-        {/* Key + saving state */}
-        <div className="flex items-center justify-between gap-2 h-4">
-          <span className="flex items-center gap-1.5 text-2xs font-medium text-muted-foreground tabular-nums">
-            <TypeIcon type={ticket.type} size={12} />
-            {issueKey(boardKey, ticket.number)}
-            {ticket.parent && ticket.type === "SUBTASK" && (
-              <span className="font-normal text-tertiary" title={`Sub-task of ${issueKey(boardKey, ticket.parent.number)}: ${ticket.parent.title}`}>
-                in {issueKey(boardKey, ticket.parent.number)}
-              </span>
-            )}
-          </span>
-          <span className="text-muted-foreground/0 group-hover:text-muted-foreground group-focus-visible:text-muted-foreground transition-colors" aria-hidden="true">
+      <div className="px-3 pt-2.5 pb-2 flex flex-col gap-2">
+        {/* Title first, as in Jira; the saving / more mark sits in the corner */}
+        <div className="flex items-start gap-2">
+          <p
+            className={`flex-1 text-sm leading-[1.45] ${isDone ? "text-muted-foreground" : "text-foreground"}`}
+            style={{ display: "-webkit-box", WebkitLineClamp: 3, WebkitBoxOrient: "vertical", overflow: "hidden" }}
+          >
+            {ticket.title}
+          </p>
+          <span className="-mr-1 mt-0.5 text-muted-foreground/0 group-hover:text-muted-foreground group-focus-visible:text-muted-foreground transition-colors" aria-hidden="true">
             {isSaving ? <Loader2 size={13} className="animate-spin text-muted-foreground" /> : <MoreHorizontal size={14} />}
           </span>
         </div>
 
-        {/* Title */}
-        <p
-          className={`text-sm leading-[1.4] font-medium pr-1 ${isDone ? "text-muted-foreground line-through decoration-muted-foreground/40" : "text-foreground"}`}
-          style={{ display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}
-        >
-          {isDone && <CheckCircle2 size={12} className="inline mr-1 -mt-0.5 text-emerald-500" />}
-          {ticket.title}
-        </p>
-
-        {/* Epic chip */}
-        {ticket.parent && ticket.parent.type === "EPIC" && (
-          <span
-            className="inline-flex items-center gap-1.5 self-start max-w-full h-5 px-1.5 rounded bg-violet-500/10 text-2xs font-medium text-violet-700 dark:text-violet-300"
-            title={`Epic ${issueKey(boardKey, ticket.parent.number)}: ${ticket.parent.title}`}
-          >
-            <TypeIcon type="EPIC" size={11} />
-            <span className="truncate">{ticket.parent.title}</span>
-          </span>
+        {/* Epic and labels: tinted lozenges, no borders */}
+        {((ticket.parent && ticket.parent.type === "EPIC") || visibleLabels.length > 0 || ticket.trackerLink || hasCounts) && (
+          <div className="flex flex-wrap items-center gap-1">
+            {ticket.parent && ticket.parent.type === "EPIC" && (
+              <span
+                className="inline-flex items-center gap-1 max-w-full h-5 px-1.5 rounded bg-violet-500/[0.12] text-2xs font-semibold uppercase tracking-[0.02em] text-violet-700 dark:text-violet-300"
+                title={`Epic ${issueKey(boardKey, ticket.parent.number)}: ${ticket.parent.title}`}
+              >
+                <span className="truncate max-w-[180px]">{ticket.parent.title}</span>
+              </span>
+            )}
+            {visibleLabels.map((label) => (
+              <span key={label.id} className="h-5 inline-flex items-center gap-1 px-1.5 rounded bg-foreground/[0.05] text-2xs text-foreground/80 max-w-[120px]">
+                <span className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ background: label.color }} />
+                <span className="truncate">{label.name}</span>
+              </span>
+            ))}
+            {extraLabelCount > 0 && <span className="text-2xs text-muted-foreground">+{extraLabelCount}</span>}
+            {ticket.trackerLink && (
+              <Link
+                href={`/page-tracker/${ticket.trackerLink.pageId}?item=${ticket.trackerLink.workItemId}`}
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={(e) => e.stopPropagation()}
+                className="inline-flex items-center gap-1 max-w-full h-5 px-1.5 rounded bg-foreground/[0.05] text-2xs text-muted-foreground hover:text-foreground transition-colors"
+                title="Open in Page Tracker"
+              >
+                <Layers size={11} className="shrink-0" />
+                <span className="truncate max-w-[160px]">
+                  {ticket.trackerLink.pageName} › {ticket.trackerLink.workstream.charAt(0) + ticket.trackerLink.workstream.slice(1).toLowerCase()}
+                </span>
+              </Link>
+            )}
+            {hasCounts && (
+              <span className="ml-auto flex items-center gap-2 pl-1">
+                {(ticket._count.children ?? 0) > 0 && (
+                  <span
+                    className="flex items-center gap-1 text-xs text-muted-foreground tabular-nums"
+                    title={ticket.type === "EPIC" ? `${ticket._count.children} issues in this epic` : `${ticket._count.children} sub-tasks`}
+                  >
+                    <ListTree size={12} />
+                    {ticket._count.children}
+                  </span>
+                )}
+                {(ticket._count.githubItems ?? 0) > 0 && (
+                  <span className="flex items-center gap-1 text-xs text-muted-foreground tabular-nums" title={`${ticket._count.githubItems} pull request${ticket._count.githubItems === 1 ? "" : "s"} on GitHub`}>
+                    <GitPullRequest size={12} />
+                    {ticket._count.githubItems}
+                  </span>
+                )}
+                {ticket._count.comments > 0 && (
+                  <span className="flex items-center gap-1 text-xs text-muted-foreground tabular-nums" title={`${ticket._count.comments} comment${ticket._count.comments === 1 ? "" : "s"}`}>
+                    <MessageSquare size={12} />
+                    {ticket._count.comments}
+                  </span>
+                )}
+              </span>
+            )}
+          </div>
         )}
 
-        {/* Page Tracker breadcrumb (only on mirrored work items) */}
-        {ticket.trackerLink && (
-          <Link
-            href={`/page-tracker/${ticket.trackerLink.pageId}?item=${ticket.trackerLink.workItemId}`}
-            onPointerDown={(e) => e.stopPropagation()}
-            onClick={(e) => e.stopPropagation()}
-            className="inline-flex items-center gap-1 self-start max-w-full text-xs text-muted-foreground hover:text-foreground transition-colors"
-            title="Open in Page Tracker"
-          >
-            <Layers size={11} className="shrink-0" />
-            <span className="truncate">
-              {ticket.trackerLink.pageName} › {ticket.trackerLink.workstream.charAt(0) + ticket.trackerLink.workstream.slice(1).toLowerCase()}
-            </span>
-          </Link>
-        )}
-
-        {/* Meta row: priority · due · labels ··· comments · assignees */}
-        <div className="flex items-center gap-1.5 min-h-6">
-          <span
-            className="h-5 w-5 inline-flex items-center justify-center rounded border border-surface-border"
-            title={`Priority: ${PRIORITY_LABEL[ticket.priority]}`}
-          >
-            <PriorityIcon priority={ticket.priority} size={12} />
+        {/* Footer: type + key · due ··· counts · points · priority · people */}
+        <div className="flex items-center gap-2 min-h-6">
+          <span className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground tabular-nums min-w-0 whitespace-nowrap">
+            <TypeIcon type={ticket.type} size={14} />
+            <span className={isDone ? "line-through decoration-muted-foreground/50" : undefined}>{issueKey(boardKey, ticket.number)}</span>
+            {ticket.flagged && <Flag size={12} className="text-amber-600 dark:text-amber-400 fill-current shrink-0" aria-label="Flagged" />}
+            {isDone && <CheckCircle2 size={13} className="text-emerald-500 shrink-0" aria-label="Done" />}
+            {ticket.parent && ticket.type === "SUBTASK" && (
+              <span className="font-normal text-tertiary truncate" title={`Sub-task of ${issueKey(boardKey, ticket.parent.number)}: ${ticket.parent.title}`}>
+                in {issueKey(boardKey, ticket.parent.number)}
+              </span>
+            )}
           </span>
           {dueDateStyle && (
             <span
-              className={`h-5 inline-flex items-center gap-1 px-1.5 rounded border text-2xs whitespace-nowrap tabular-nums ${dueDateStyle.cls}`}
+              className={`h-5 shrink-0 inline-flex items-center gap-1 rounded text-2xs font-medium whitespace-nowrap tabular-nums ${dueDateStyle.cls}`}
               title={dueDateStyle.overdue ? "Overdue" : "Due date"}
             >
               <Calendar size={11} />
               {dueDateStyle.text}
             </span>
           )}
-          {visibleLabels.map((label) => (
-            <span
-              key={label.id}
-              className="h-5 inline-flex items-center gap-1.5 px-1.5 rounded border border-surface-border text-2xs text-foreground/80 max-w-[110px]"
-            >
-              <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: label.color }} />
-              <span className="truncate">{label.name}</span>
-            </span>
-          ))}
-          {extraLabelCount > 0 && <span className="text-2xs text-muted-foreground">+{extraLabelCount}</span>}
 
           <div className="flex items-center gap-2 flex-shrink-0 ml-auto pl-1">
             {typeof ticket.storyPoints === "number" && (
               <span
-                className="min-w-[20px] h-[18px] px-1.5 rounded-full bg-surface-hover text-2xs font-semibold text-foreground tabular-nums flex items-center justify-center"
+                className="min-w-[20px] h-[18px] px-1.5 rounded-full bg-foreground/[0.07] text-2xs font-semibold text-foreground/80 tabular-nums flex items-center justify-center"
                 title={`${ticket.storyPoints} story point${ticket.storyPoints === 1 ? "" : "s"}`}
               >
                 {ticket.storyPoints}
               </span>
             )}
-            {(ticket._count.children ?? 0) > 0 && (
-              <span
-                className="flex items-center gap-1 text-xs text-muted-foreground tabular-nums"
-                title={ticket.type === "EPIC" ? `${ticket._count.children} issues in this epic` : `${ticket._count.children} sub-tasks`}
-              >
-                <ListTree size={12} />
-                {ticket._count.children}
-              </span>
-            )}
-            {(ticket._count.githubItems ?? 0) > 0 && (
-              <span className="flex items-center gap-1 text-xs text-muted-foreground tabular-nums" title={`${ticket._count.githubItems} pull request${ticket._count.githubItems === 1 ? "" : "s"} on GitHub`}>
-                <GitPullRequest size={12} />
-                {ticket._count.githubItems}
-              </span>
-            )}
-            {ticket._count.comments > 0 && (
-              <span className="flex items-center gap-1 text-xs text-muted-foreground tabular-nums">
-                <MessageSquare size={12} />
-                {ticket._count.comments}
-              </span>
-            )}
+            <span className="inline-flex items-center justify-center" title={`Priority: ${PRIORITY_LABEL[ticket.priority]}`}>
+              <PriorityIcon priority={ticket.priority} size={14} />
+            </span>
             {visibleAssignees.length > 0 ? (
               <span className="flex -space-x-1.5">
                 {visibleAssignees.map((u) => (
@@ -265,8 +266,11 @@ export const TicketCard = memo(function TicketCard({ ticket, boardKey, isDraggin
                 )}
               </span>
             ) : (
-              <span className="text-2xs text-tertiary">
-                <RelativeTime date={ticket.lastActivityAt} />
+              <span
+                className="w-6 h-6 rounded-full border border-dashed border-foreground/25 text-tertiary flex items-center justify-center"
+                title="Unassigned"
+              >
+                <UserRound size={12} />
               </span>
             )}
           </div>

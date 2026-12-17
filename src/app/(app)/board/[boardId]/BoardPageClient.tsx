@@ -4,21 +4,21 @@ import { MotionConfig } from "framer-motion";
 import { useUIStore } from "@/stores/ui.store";
 import { BoardCanvas, type BoardCanvasHandle } from "@/components/board/BoardCanvas";
 import { IssuePanelHost } from "@/components/board/IssuePanelHost";
-import { BoardTabs } from "@/components/board/BoardTabs";
+import { BoardViewHeader } from "@/components/board/BoardViewHeader";
+import { BoardToolbar } from "@/components/board/BoardToolbar";
 import { SprintStrip, type ActiveSprint } from "@/components/sprints/SprintStrip";
 import { useEffect, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { pingPresence } from "@/server/actions/ping";
 import { setProjectCookie } from "@/app/(app)/actions";
-import { Plus, Search, Settings2, X } from "lucide-react";
+import { Plus, Settings2 } from "lucide-react";
 import { BoardSettingsDialog } from "@/components/board/BoardSettingsDialog";
 import { CREATE_ISSUE_EVENT } from "@/components/board/CreateIssueDialog";
 import { stageOf } from "@/components/shared/StatusGlyphs";
-import { Badge, Button, Input, Progress, Select } from "@/components/ui";
+import { Button } from "@/components/ui";
 import { getBoardFingerprint, sweepOverdueTickets } from "@/server/actions/board.actions";
 import { toast } from "sonner";
 import type { Board, Column, Ticket, User, Label } from "@prisma/client";
-import { avatarTextColor } from "@/components/shared/avatar-text";
 import { useClock } from "@/components/shared/clock";
 
 type TicketWithRelations = Ticket & {
@@ -56,7 +56,6 @@ export function BoardPageClient({
   activeSprint = null,
 }: BoardPageClientProps) {
   const scrum = board.type === "SCRUM";
-  const boardQuery = useUIStore((st) => st.boardQuery);
   const boardSettings = useUIStore((st) => st.boardSettings);
   const setBoardSettings = useUIStore((st) => st.setBoardSettings);
   // Same rule as the server (boardManageDecision): the page only renders for people who can
@@ -64,12 +63,7 @@ export function BoardPageClient({
   const canManage = currentUserRole === "ADMIN" || currentUserRole === "MANAGER";
   // The settings dialog belongs to this board: close it when leaving.
   useEffect(() => () => setBoardSettings(null), [board.id, setBoardSettings]);
-  const setBoardQuery = useUIStore((st) => st.setBoardQuery);
-  const filterAssigneeId = useUIStore((st) => st.filterAssigneeId);
-  const filterPriority = useUIStore((st) => st.filterPriority);
-  const setFilter = useUIStore((st) => st.setFilter);
   const clearFilters = useUIStore((st) => st.clearFilters);
-  const filtersActive = boardQuery !== "" || filterAssigneeId !== "all" || filterPriority !== "all";
   const router = useRouter();
   const clock = useClock();
   // The panel reports comment changes here so the card's count updates at once.
@@ -178,6 +172,16 @@ export function BoardPageClient({
   const onlineIds = new Set(onlineUsers.map((u) => u.id));
   // Everyone active can be given work (Admins included), so everyone active is a filterable face.
   const filterableUsers = allUsers.filter((u) => u.isActive !== false);
+  // Epics for the Epic filter: the board's epic cards, plus epics its cards point at.
+  const epics = useMemo(() => {
+    const m = new Map<string, { id: string; title: string }>();
+    for (const c of columns)
+      for (const t of c.tickets as (TicketWithRelations & { parent?: { id: string; title: string; type: string } | null })[]) {
+        if (t.type === "EPIC") m.set(t.id, { id: t.id, title: t.title });
+        else if (t.parent?.type === "EPIC" && !m.has(t.parent.id)) m.set(t.parent.id, { id: t.parent.id, title: t.parent.title });
+      }
+    return [...m.values()];
+  }, [columns]);
 
   // ticketCount is the real total (Done columns arrive one page at a time).
   const countOf = (c: ColumnWithTickets) => (c as ColumnWithTickets & { ticketCount?: number }).ticketCount ?? c.tickets.length;
@@ -189,120 +193,42 @@ export function BoardPageClient({
   return (
     <MotionConfig reducedMotion="user">
     <div className="flex flex-col h-full overflow-hidden flex-1">
-      {/* Board header: identity · progress · filters · presence */}
-      <header className="flex-shrink-0 border-b border-surface-border px-4 sm:px-6 pt-5 pb-3 space-y-3.5">
-        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 min-w-0">
-          <h2 className="page-title truncate">{board.name}</h2>
-          <span className="text-sm text-muted-foreground tabular-nums">
-            <span className="font-medium text-foreground/80" title={`Issues on this board are numbered ${board.key}-1, ${board.key}-2…`}>
-              {board.key}
-            </span>
-            <span aria-hidden="true"> / </span>
+      <BoardViewHeader
+        board={board}
+        meta={
+          <>
             {totalTickets} issue{totalTickets === 1 ? "" : "s"}
-          </span>
-          <span className="ml-auto flex items-center gap-1.5 self-center">
-            {canManage && (
-              <Button size="sm" onClick={() => setBoardSettings({})}>
-                <Settings2 size={14} />
-                Board settings
-              </Button>
+            {totalTickets > 0 && (
+              <span title={`${doneCount} of ${totalTickets} done`}>
+                <span aria-hidden="true"> · </span>
+                {donePct}% done
+              </span>
             )}
-            <Button size="sm" variant="primary" onClick={() => window.dispatchEvent(new CustomEvent(CREATE_ISSUE_EVENT, { detail: { boardId: board.id } }))} className="sm:hidden">
-              <Plus size={14} />
-              Create
-            </Button>
-          </span>
-          {board.description && <p className="basis-full text-sm text-muted-foreground truncate max-w-[560px]">{board.description}</p>}
-        </div>
-
-        <BoardTabs boardId={board.id} scrum={scrum} />
-      </header>
+          </>
+        }
+      >
+        {canManage && (
+          <Button size="sm" variant="ghost" onClick={() => setBoardSettings({})}>
+            <Settings2 size={14} />
+            Board settings
+          </Button>
+        )}
+        <Button size="sm" variant="primary" onClick={() => window.dispatchEvent(new CustomEvent(CREATE_ISSUE_EVENT, { detail: { boardId: board.id } }))} className="sm:hidden">
+          <Plus size={14} />
+          Create
+        </Button>
+      </BoardViewHeader>
 
       {scrum && <SprintStrip boardId={board.id} sprint={activeSprint} canManage={canManage} />}
 
-      <div className="flex-shrink-0 border-b border-surface-border px-4 sm:px-6 py-3">
-
-        {/* Filters: hide cards that don't match — drag & drop is unaffected */}
-        <div className="flex flex-wrap items-center gap-2">
-          {/* Assignee quick filter: click a face to see only their cards */}
-          {filterableUsers.length > 0 && (
-            <div className="hidden lg:flex items-center gap-1 pr-2 mr-1 border-r border-surface-border" role="group" aria-label="Quick filter by assignee">
-              {filterableUsers.slice(0, 8).map((u) => {
-                const on = filterAssigneeId === u.id;
-                const dimmed = filterAssigneeId !== "all" && !on;
-                return (
-                  <button
-                    key={u.id}
-                    onClick={() => setFilter("filterAssigneeId", on ? "all" : u.id)}
-                    aria-pressed={on}
-                    title={on ? `Showing ${u.displayName}'s cards — click to clear` : `Only ${u.displayName}'s cards`}
-                    className={`relative w-7 h-7 rounded-full flex items-center justify-center text-2xs font-semibold text-white transition-[opacity,box-shadow] ${
-                      on ? "ring-2 ring-primary ring-offset-2 ring-offset-background" : "hover:ring-2 hover:ring-foreground/20"
-                    } ${dimmed ? "opacity-35 hover:opacity-80" : ""}`}
-                    style={{ background: u.avatarColor, color: avatarTextColor(u.avatarColor) }}
-                  >
-                    {u.displayName.split(" ").slice(0, 2).map((w) => w[0]).join("").toUpperCase()}
-                    {onlineIds.has(u.id) && <span className="absolute -bottom-px -right-px w-2 h-2 rounded-full bg-emerald-500 ring-2 ring-background" />}
-                  </button>
-                );
-              })}
-            </div>
-          )}
-          <div className="relative w-full sm:w-60">
-            <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
-            <Input value={boardQuery} onChange={(e) => setBoardQuery(e.target.value)} placeholder="Filter cards…" className="pl-8" aria-label="Filter cards" />
-          </div>
-          <Select value={filterAssigneeId} onChange={(e) => setFilter("filterAssigneeId", e.target.value)} className="flex-1 sm:flex-none sm:!w-auto min-w-[130px]" aria-label="Filter by assignee">
-            <option value="all">All assignees</option>
-            <option value={currentUserId}>Assigned to me</option>
-            <option value="unassigned">Unassigned</option>
-            {allUsers
-              .filter((u) => u.id !== currentUserId && u.isActive !== false)
-              .map((u) => (
-                <option key={u.id} value={u.id}>
-                  {u.displayName}
-                </option>
-              ))}
-          </Select>
-          <Select value={filterPriority} onChange={(e) => setFilter("filterPriority", e.target.value)} className="flex-1 sm:flex-none sm:!w-auto min-w-[120px]" aria-label="Filter by priority">
-            <option value="all">All priorities</option>
-            {["URGENT", "HIGH", "MEDIUM", "LOW"].map((p) => (
-              <option key={p} value={p}>
-                {p[0] + p.slice(1).toLowerCase()}
-              </option>
-            ))}
-          </Select>
-          {filtersActive && (
-            <button onClick={clearFilters} className="h-8 px-2 rounded-lg flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground hover:bg-surface-hover transition-colors">
-              <X size={13} /> Clear
-            </button>
-          )}
-
-          <div className="ml-auto flex items-center gap-5">
-            <div className="hidden md:flex items-center gap-2" title={`${doneCount} of ${totalTickets} done`}>
-              <Progress value={donePct} tone="success" className="w-24 !h-1" />
-              <span className="text-xs text-muted-foreground tabular-nums">{donePct}% done</span>
-            </div>
-
-            {onlineUsers.length > 0 && (
-              <div className="flex items-center gap-2 lg:hidden">
-                <div className="flex -space-x-1.5">
-                  {onlineUsers.slice(0, 5).map((user) => (
-                    <div key={user.id} className="relative" title={`${user.displayName} · online`}>
-                      <div className="w-6 h-6 rounded-full flex items-center justify-center text-2xs text-white font-semibold ring-2 ring-background" style={{ backgroundColor: user.avatarColor, color: avatarTextColor(user.avatarColor) }}>
-                        {user.displayName.charAt(0)}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-                <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                  {onlineUsers.length} online
-                </span>
-              </div>
-            )}
-          </div>
-        </div>
+      <div className="flex-shrink-0 px-4 sm:px-6 pt-3">
+        <BoardToolbar
+          currentUserId={currentUserId}
+          people={filterableUsers}
+          onlineIds={onlineIds}
+          labels={allLabels}
+          epics={epics}
+        />
       </div>
 
       {/* Kanban canvas */}
@@ -313,6 +239,7 @@ export function BoardPageClient({
           columns={columns}
           currentUserId={currentUserId}
           canEditColumns={canManage}
+          people={allUsers}
         />
       </div>
 

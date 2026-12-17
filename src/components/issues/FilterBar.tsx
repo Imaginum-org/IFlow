@@ -29,7 +29,8 @@ export function useUrlFilters() {
   return { filters, query, set, replace, pending };
 }
 
-function MultiFilter({
+/** A filter dropdown with checkboxes (list view, board toolbar). */
+export function MultiFilter({
   label,
   options,
   selected,
@@ -54,15 +55,15 @@ function MultiFilter({
       trigger={(p) => (
         <button
           {...p}
-          className={`h-8 px-2.5 rounded-lg border text-sm flex items-center gap-1.5 whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 ${
+          className={`h-8 px-2.5 rounded-lg text-sm flex items-center gap-1.5 whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 ${
             selected.length
-              ? "border-primary/40 bg-primary/10 text-foreground"
-              : "border-surface-border text-muted-foreground hover:text-foreground hover:bg-surface-hover"
+              ? "bg-primary/10 text-primary font-medium"
+              : "text-foreground/75 hover:text-foreground hover:bg-foreground/[0.05]"
           }`}
         >
           {label}
           {selected.length > 0 && (
-            <span className="max-w-[140px] truncate font-medium text-foreground">: {names.length === 1 ? names[0] : `${selected.length} selected`}</span>
+            <span className="max-w-[140px] truncate">: {names.length === 1 ? names[0] : `${selected.length} selected`}</span>
           )}
           <ChevronDown size={13} className="opacity-70" />
         </button>

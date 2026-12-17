@@ -3,11 +3,12 @@
 import { PriorityIcon, PRIORITY_LABEL, StageIcon, stageOf, TYPE_LABEL, TypeIcon } from "@/components/shared/StatusGlyphs";
 import { issueKey as formatIssueKey } from "@/lib/board/keys";
 import { STANDALONE_TICKET_TYPES, type StandaloneTicketType } from "@/lib/board/issue-types";
-import { useState, useCallback, useMemo } from "react";
+import { useState, useCallback, useMemo, useEffect, useRef } from "react";
+import { isPlainKey, isTyping } from "@/lib/shortcuts";
 import { useRouter } from "next/navigation";
 import type { Ticket, User, Label, Column, Comment, ActivityLog } from "@prisma/client";
 import { useUIStore } from "@/stores/ui.store";
-import { Menu, MenuItem, Sheet, useConfirm } from "@/components/ui";
+import { Menu, MenuItem, Sheet, overlayDepth, useConfirm } from "@/components/ui";
 import {
   updateTicket,
   deleteTicket,
@@ -18,12 +19,16 @@ import {
 } from "@/server/actions/ticket.actions";
 import { setTicketAssignees } from "@/server/actions/assignee.actions";
 import { createLabel } from "@/server/actions/label.actions";
-import { addComment } from "@/server/actions/comment.actions";
 import { Avatar, RelativeTime } from "@/components/shared";
 import { MentionInput, MentionBody } from "./MentionInput";
 import { ChildIssues, LinkedIssues, ParentField, WatchButton } from "./IssueRelations";
 import { PlanningFields, type PanelSprint } from "./PlanningFields";
 import { MoveIssueDialog } from "./MoveIssueDialog";
+import { CloneIssueDialog } from "./CloneIssueDialog";
+import { AttachmentsSection, FlagBanner, ReleaseField, StartDateField, TimeTrackingField, type PanelVersion, type PanelWorkLog } from "./IssueExtras";
+import type { AttachmentRow } from "@/server/actions/attachment.actions";
+import { setFlag } from "@/server/actions/planning.actions";
+import { addComment, deleteComment, editComment } from "@/server/actions/comment.actions";
 import { DevelopmentPanel } from "./DevelopmentPanel";
 import type { IssueDevelopment } from "@/lib/github-app/development";
 import { ImageTextarea, RichText } from "@/components/shared/ImageAttachments";
@@ -33,6 +38,7 @@ import {
   Trash2,
   MoreHorizontal,
   ArrowRightLeft,
+  Copy,
   MessageSquare,
   Clock,
   Tag,
@@ -46,6 +52,7 @@ import {
   ChevronDown,
   ChevronRight,
   Flag,
+  FlagOff,
   Link2,
   Pencil,
 } from "lucide-react";
@@ -79,6 +86,12 @@ export type TicketFull = Ticket & {
   href?: string;
   /** GitHub pull requests, branches and commits that mention it. */
   development?: IssueDevelopment;
+  /** Jira basics: files, the release it ships in (and the board's releases), time logged. */
+  attachments?: AttachmentRow[];
+  fixVersion?: PanelVersion | null;
+  boardVersions?: PanelVersion[];
+  workLogs?: PanelWorkLog[];
+  timeSpentMinutes?: number;
 } & Partial<IssueRelations>;
 
 const NO_RELATIONS: IssueRelations = { parent: null, children: [], childProgress: { done: 0, total: 0, pct: 0 }, links: [], watchers: [], watching: false };
@@ -145,6 +158,14 @@ function activityToSentence(log: ActivityLog & { user: Pick<User, "id" | "displa
     case "LINK_ADDED": return `${name} linked: this issue ${log.toValue ?? "relates to another"}`;
     case "LINK_REMOVED": return `${name} removed the link: ${log.fromValue ?? "?"}`;
     case "BOARD_CHANGED": return `${name} moved this from ${log.fromValue ?? "another board"} to ${log.toValue ?? "this board"}`;
+    case "START_DATE_CHANGED": return log.toValue ? `${name} set the start date to ${log.toValue}` : `${name} removed the start date`;
+    case "FLAGGED": return `${name} flagged this issue`;
+    case "UNFLAGGED": return `${name} removed the flag`;
+    case "TIME_ESTIMATE_CHANGED": return log.toValue ? `${name} estimated ${log.toValue}${log.fromValue ? ` (was ${log.fromValue})` : ""}` : `${name} removed the estimate`;
+    case "WORK_LOGGED": return `${name} logged ${log.toValue ?? "time"}`;
+    case "ATTACHMENT_ADDED": return `${name} attached ${log.toValue ?? "a file"}`;
+    case "ATTACHMENT_REMOVED": return `${name} removed the attachment ${log.fromValue ?? ""}`.trim();
+    case "VERSION_CHANGED": return log.toValue ? `${name} put this in release ${log.toValue}` : `${name} took this out of release ${log.fromValue ?? ""}`.trim();
     default: return `${name} updated this issue`;
   }
 }
@@ -159,6 +180,24 @@ const PRIORITY_STYLE: Record<Ticket["priority"], { color: string; bg: string }> 
 const LABEL_COLORS = ["#5B5FEF", "#007ACC", "#1EAE7C", "#C79A3D", "#D9713C", "#D1495B", "#9B59B6", "#EC6A52"];
 
 /** Format a date for <input type="date"> in LOCAL time (toISOString is UTC and shifts the day for IST etc.) */
+/**
+ * A fresh first page of activity merged into what the panel shows: newer events are added, and
+ * older pages the viewer already opened stay.
+ */
+function mergeActivity(t: TicketFull, data: TicketFull): Pick<TicketFull, "activityLogs" | "activityTotal" | "activityNextCursor"> {
+  const fresh = data.activityLogs ?? [];
+  if (!fresh.length) return { activityLogs: t.activityLogs, activityTotal: data.activityTotal ?? t.activityTotal, activityNextCursor: t.activityNextCursor };
+  const ids = new Set(fresh.map((l) => l.id));
+  // Oldest first, so the first is the oldest event in the fresh page.
+  const oldestFresh = new Date(fresh[0]!.createdAt).getTime();
+  const kept = t.activityLogs.filter((l) => !ids.has(l.id) && new Date(l.createdAt).getTime() <= oldestFresh);
+  return {
+    activityLogs: [...kept, ...fresh],
+    activityTotal: data.activityTotal ?? t.activityTotal,
+    activityNextCursor: kept.length ? t.activityNextCursor : (data.activityNextCursor ?? null),
+  };
+}
+
 function toLocalDateInput(d: Date | string): string {
   const dt = new Date(d);
   if (Number.isNaN(dt.getTime())) return "";
@@ -171,7 +210,7 @@ function toLocalDateInput(d: Date | string): string {
 export function TicketPanel({ ticket: initialTicket, allUsers, allLabels, allColumns, currentUserId, currentUserRole, boardMemberIds, boardAccess = true, onClose, onCommentCountChange }: TicketPanelProps) {
   const { confirm: ask, dialog: confirmDialog } = useConfirm();
   const router = useRouter();
-  const { closeTicketPanel } = useUIStore();
+  const { closeTicketPanel, setOpenTicketId } = useUIStore();
   const [ticket, setTicket] = useState(initialTicket);
   const clock = useClock();
   const [editingTitle, setEditingTitle] = useState(false);
@@ -191,6 +230,7 @@ export function TicketPanel({ ticket: initialTicket, allUsers, allLabels, allCol
   const [creatingLabel, setCreatingLabel] = useState(false);
   const [labels, setLabels] = useState(allLabels);
   const [moving, setMoving] = useState(false);
+  const [cloning, setCloning] = useState(false);
 
   // Long-lived tickets accumulate hundreds of rows — render a window and
   // let the user expand. Keeps the panel fast no matter how old a ticket gets.
@@ -257,14 +297,38 @@ export function TicketPanel({ ticket: initialTicket, allUsers, allLabels, allCol
         links: data.links ?? [],
         watchers: data.watchers ?? [],
         watching: data.watching ?? false,
-        activityLogs: data.activityLogs ?? t.activityLogs,
-        activityTotal: data.activityTotal ?? t.activityTotal,
-        activityNextCursor: data.activityNextCursor ?? t.activityNextCursor,
+        ...mergeActivity(t, data),
       }));
     } catch {
       /* the panel keeps what it shows; the next open reloads */
     }
   }, [ticket.id]);
+
+  /**
+   * Re-read the activity list shortly after a change, so the Activity tab stays current.
+   * Several quick changes make one request.
+   */
+  const activityTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const refreshActivity = useCallback(() => {
+    if (activityTimer.current) clearTimeout(activityTimer.current);
+    activityTimer.current = setTimeout(async () => {
+      activityTimer.current = null;
+      try {
+        const res = await fetch(`/api/tickets/${encodeURIComponent(ticket.id)}`);
+        if (!res.ok) return;
+        const data = (await res.json()) as TicketFull;
+        setTicket((t) => (t.id === data.id ? { ...t, ...mergeActivity(t, data) } : t));
+      } catch {
+        /* the list catches up on the next change or the next open */
+      }
+    }, 600);
+  }, [ticket.id]);
+  useEffect(
+    () => () => {
+      if (activityTimer.current) clearTimeout(activityTimer.current);
+    },
+    []
+  );
   // DEV-42. Falls back to the id's tail only if an old cached response has no board key.
   const issueKey = ticket.board?.key ? formatIssueKey(ticket.board.key, ticket.number) : ticket.id.slice(-6).toUpperCase();
   const memberUsers = useMemo(() => allUsers.filter((u) => u.isActive), [allUsers]);
@@ -299,8 +363,9 @@ export function TicketPanel({ ticket: initialTicket, allUsers, allLabels, allCol
     setError(null);
     const result = await updateTicket({ ticketId: ticket.id, changes });
     if (!result.success) setError("Couldn't save that change — retry?");
+    else refreshActivity();
     setIsSaving(false);
-  }, [ticket.id]);
+  }, [ticket.id, refreshActivity]);
 
   const handleTitleBlur = async () => {
     setEditingTitle(false);
@@ -342,6 +407,58 @@ export function TicketPanel({ ticket: initialTicket, allUsers, allLabels, allCol
     else reloadRelations(); // new assignees now watch it
   };
 
+  const handleFlag = async (flagged: boolean) => {
+    setTicket((t) => ({ ...t, flagged }));
+    const res = await setFlag({ ticketId: ticket.id, flagged });
+    if (!res.success) {
+      setTicket((t) => ({ ...t, flagged: !flagged }));
+      toast.error(res.error);
+    } else refreshActivity();
+  };
+
+  // Comment edits: the author's own comments; admins may delete any.
+  const [editingCommentId, setEditingCommentId] = useState<string | null>(null);
+  const [editBody, setEditBody] = useState("");
+  const saveCommentEdit = async (id: string) => {
+    const body = editBody.trim();
+    if (!body) return;
+    const res = await editComment({ commentId: id, body });
+    if (!res.success) return toast.error(res.error);
+    setTicket((t) => ({ ...t, comments: t.comments.map((c) => (c.id === id ? { ...c, body: res.data.body, editedAt: res.data.editedAt } : c)) }));
+    setEditingCommentId(null);
+  };
+  const removeComment = async (id: string) => {
+    const ok = await ask({ title: "Delete this comment?", description: "It's removed for everyone. This can't be undone.", confirmLabel: "Delete", danger: true });
+    if (!ok) return;
+    const res = await deleteComment({ commentId: id });
+    if (!res.success) return toast.error(res.error);
+    setTicket((t) => ({ ...t, comments: t.comments.filter((c) => c.id !== id), commentsTotal: Math.max(0, (t.commentsTotal ?? t.comments.length) - 1) }));
+    onCommentCountChange?.(ticket.id, -1);
+  };
+
+  // Jira's issue keys (see "?"): I assigns it to you, M jumps to the comment box.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!isPlainKey(e) || isTyping(e.target) || overlayDepth() > 1) return;
+      const k = e.key.toLowerCase();
+      if (k === "m") {
+        e.preventDefault();
+        setTab("comments");
+        setTimeout(() => document.getElementById(`issue-comment-${ticket.id}`)?.focus(), 0);
+      } else if (k === "i" && boardAccess && !assignees.some((a) => a.id === currentUserId)) {
+        e.preventDefault();
+        if (!memberUsers.some((u) => u.id === currentUserId)) {
+          toast.error("You can't be assigned here: you aren't a member of this board");
+          return;
+        }
+        handleAssigneeToggle(currentUserId);
+        toast.success("Assigned to you");
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  });
+
   const handleTypeChange = async (type: StandaloneTicketType) => {
     const before = ticket.type;
     setTicket((t) => ({ ...t, type }));
@@ -356,6 +473,7 @@ export function TicketPanel({ ticket: initialTicket, allUsers, allLabels, allCol
     }
     // A sub-task turned into a task leaves its parent; the server decides, so re-read.
     if (before === "SUBTASK" || ticket.parentId) reloadRelations();
+    else refreshActivity();
   };
 
   const handlePriorityChange = async (priority: Ticket["priority"]) => {
@@ -372,7 +490,7 @@ export function TicketPanel({ ticket: initialTicket, allUsers, allLabels, allCol
     if (!result.success) {
       setTicket((t) => ({ ...t, ...before }));
       setError(result.error || "Couldn't change the status — retry?");
-    }
+    } else refreshActivity();
   };
 
   const handleLabelToggle = async (labelId: string, isSelected: boolean) => {
@@ -384,7 +502,7 @@ export function TicketPanel({ ticket: initialTicket, allUsers, allLabels, allCol
       if (!result.success) {
         setTicket((t) => ({ ...t, labels: before }));
         setError(result.error || "Couldn't remove that label — retry?");
-      }
+      } else refreshActivity();
     } else {
       const newLabel = labels.find((l) => l.id === labelId)!;
       setTicket((t) => ({ ...t, labels: [...t.labels, newLabel] }));
@@ -392,7 +510,7 @@ export function TicketPanel({ ticket: initialTicket, allUsers, allLabels, allCol
       if (!result.success) {
         setTicket((t) => ({ ...t, labels: before }));
         setError(result.error || "Couldn't add that label — retry?");
-      }
+      } else refreshActivity();
     }
   };
 
@@ -426,6 +544,7 @@ export function TicketPanel({ ticket: initialTicket, allUsers, allLabels, allCol
     if (result.success) {
       setCommentBody("");
       onCommentCountChange?.(ticket.id, 1);
+      refreshActivity();
       const currentUser = allUsers.find((u) => u.id === currentUserId);
       if (currentUser) {
         setTicket((t) => ({
@@ -499,6 +618,24 @@ export function TicketPanel({ ticket: initialTicket, allUsers, allLabels, allCol
   return (
     <>
       {confirmDialog}
+      {cloning && (
+        <CloneIssueDialog
+          ticketId={ticket.id}
+          issueKey={issueKey}
+          title={ticket.title}
+          childCount={ticket.type === "SUBTASK" ? 0 : relations.childProgress.total}
+          sprintName={ticket.sprint && ticket.sprint.state !== "CLOSED" ? ticket.sprint.name : null}
+          onClose={() => setCloning(false)}
+          onCloned={(r) => {
+            setCloning(false);
+            toast.success(`Cloned as ${r.key}${r.subtasks ? ` with ${r.subtasks} sub-task${r.subtasks === 1 ? "" : "s"}` : ""}`, {
+              action: { label: "Open", onClick: () => setOpenTicketId(r.id) },
+            });
+            reloadRelations(); // shows the link to the copy
+            router.refresh();
+          }}
+        />
+      )}
       {moving && (
         <MoveIssueDialog
           ticketId={ticket.id}
@@ -568,6 +705,12 @@ export function TicketPanel({ ticket: initialTicket, allUsers, allLabels, allCol
                   </button>
                 )}
               >
+                <MenuItem icon={ticket.flagged ? <FlagOff size={14} /> : <Flag size={14} />} onSelect={() => handleFlag(!ticket.flagged)}>
+                  {ticket.flagged ? "Remove flag" : "Add flag"}
+                </MenuItem>
+                <MenuItem icon={<Copy size={14} />} disabled={ticket.type === "SUBTASK"} onSelect={() => setCloning(true)}>
+                  {ticket.type === "SUBTASK" ? "Clone: clone its parent" : "Clone"}
+                </MenuItem>
                 <MenuItem
                   icon={<ArrowRightLeft size={14} />}
                   disabled={ticket.type === "SUBTASK"}
@@ -601,6 +744,7 @@ export function TicketPanel({ ticket: initialTicket, allUsers, allLabels, allCol
           <div className="sm:h-full grid sm:grid-cols-[minmax(0,1fr)_264px]">
             {/* Document column */}
             <div className="space-y-8 min-w-0 px-6 sm:px-8 py-6 sm:overflow-y-auto">
+              {ticket.flagged && <FlagBanner canEdit={boardAccess} onUnflag={() => handleFlag(false)} />}
               {/* Title */}
               {editingTitle ? (
                 <input
@@ -690,6 +834,18 @@ export function TicketPanel({ ticket: initialTicket, allUsers, allLabels, allCol
                 )}
               </section>
 
+              <AttachmentsSection
+                ticketId={ticket.id}
+                attachments={ticket.attachments ?? []}
+                canEdit={boardAccess}
+                currentUserId={currentUserId}
+                currentUserRole={currentUserRole}
+                onChange={(attachments) => {
+                  setTicket((t) => ({ ...t, attachments }));
+                  refreshActivity();
+                }}
+              />
+
               <ChildIssues ticket={ticket} relations={relations} canEdit={boardAccess} onChanged={reloadRelations} />
 
               <LinkedIssues ticketId={ticket.id} issueKey={issueKey} links={relations.links} onChanged={reloadRelations} />
@@ -756,8 +912,37 @@ export function TicketPanel({ ticket: initialTicket, allUsers, allLabels, allCol
                             <div className="flex items-baseline gap-2 mb-0.5 text-xs text-muted-foreground">
                               <span className="text-sm font-medium text-foreground">{comment.author.displayName}</span>
                               <RelativeTime date={comment.createdAt} />
+                              {comment.editedAt && <span title={new Date(comment.editedAt).toLocaleString()}>(edited)</span>}
                             </div>
-                            <MentionBody body={comment.body} />
+                            {editingCommentId === comment.id ? (
+                              <div>
+                                <MentionInput value={editBody} onChange={setEditBody} onSubmit={() => saveCommentEdit(comment.id)} members={allUsers} maxLength={2000} autoFocus hint={null} />
+                                <div className="flex gap-2 mt-2">
+                                  <button type="button" onClick={() => saveCommentEdit(comment.id)} disabled={!editBody.trim()} className="px-3 py-1.5 rounded-lg text-xs font-semibold disabled:opacity-40" style={{ background: "hsl(var(--primary))", color: "hsl(var(--primary-foreground))" }}>
+                                    Save
+                                  </button>
+                                  <button type="button" onClick={() => setEditingCommentId(null)} className="px-3 py-1.5 rounded-lg text-xs font-semibold text-muted-foreground hover:text-foreground">
+                                    Cancel
+                                  </button>
+                                </div>
+                              </div>
+                            ) : (
+                              <>
+                                <MentionBody body={comment.body} />
+                                {(comment.author.id === currentUserId || currentUserRole === "ADMIN") && (
+                                  <div className="mt-1 flex gap-3 text-xs text-muted-foreground">
+                                    {comment.author.id === currentUserId && (
+                                      <button type="button" onClick={() => { setEditingCommentId(comment.id); setEditBody(comment.body); }} className="hover:text-foreground hover:underline">
+                                        Edit
+                                      </button>
+                                    )}
+                                    <button type="button" onClick={() => removeComment(comment.id)} className="hover:text-danger hover:underline">
+                                      Delete
+                                    </button>
+                                  </div>
+                                )}
+                              </>
+                            )}
                           </div>
                         </div>
                       ))}
@@ -765,6 +950,7 @@ export function TicketPanel({ ticket: initialTicket, allUsers, allLabels, allCol
                     <div className="flex gap-2.5 mt-4">
                       <div className="flex-1 min-w-0">
                         <MentionInput
+                          id={`issue-comment-${ticket.id}`}
                           value={commentBody}
                           onChange={setCommentBody}
                           onSubmit={handleAddComment}
@@ -923,6 +1109,18 @@ export function TicketPanel({ ticket: initialTicket, allUsers, allLabels, allCol
                 scrum={ticket.board?.type === "SCRUM"}
                 sprints={ticket.boardSprints ?? []}
                 canPlan={boardAccess}
+                onChanged={refreshActivity}
+              />
+
+              <ReleaseField
+                ticketId={ticket.id}
+                value={ticket.fixVersion ?? null}
+                versions={ticket.boardVersions ?? []}
+                canEdit={boardAccess}
+                onChange={(fixVersion) => {
+                  setTicket((t) => ({ ...t, fixVersion, fixVersionId: fixVersion?.id ?? null }));
+                  refreshActivity();
+                }}
               />
 
               <div className="h-px bg-surface-border" />
@@ -1090,6 +1288,12 @@ export function TicketPanel({ ticket: initialTicket, allUsers, allLabels, allCol
                 )}
               </div>
 
+              <StartDateField ticketId={ticket.id} value={ticket.startDate} canEdit={boardAccess} onChange={(startDate) => {
+                  setTicket((t) => ({ ...t, startDate }));
+                  refreshActivity();
+                }}
+              />
+
               {/* Due date */}
               <div>
                 <h2 className="text-xs text-muted-foreground mb-2 flex items-center gap-1.5">
@@ -1109,6 +1313,27 @@ export function TicketPanel({ ticket: initialTicket, allUsers, allLabels, allCol
                   aria-label="Due date"
                 />
               </div>
+
+              <TimeTrackingField
+                ticketId={ticket.id}
+                estimate={ticket.estimateMinutes ?? null}
+                remaining={ticket.remainingMinutes ?? null}
+                spent={ticket.timeSpentMinutes ?? 0}
+                workLogs={ticket.workLogs ?? []}
+                canEdit={boardAccess}
+                currentUserId={currentUserId}
+                currentUserRole={currentUserRole}
+                onChange={(n) => {
+                  setTicket((t) => ({
+                    ...t,
+                    ...(n.estimate !== undefined && { estimateMinutes: n.estimate }),
+                    ...(n.remaining !== undefined && { remainingMinutes: n.remaining }),
+                    ...(n.spent !== undefined && { timeSpentMinutes: n.spent }),
+                    ...(n.workLogs !== undefined && { workLogs: n.workLogs }),
+                  }));
+                  refreshActivity();
+                }}
+              />
 
               {/* Reporter */}
               <div>

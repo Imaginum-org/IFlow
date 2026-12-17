@@ -51,6 +51,11 @@ export function hasOpenOverlay() {
   return stack.length > 0;
 }
 
+/** How many modal overlays are open: 1 means a single sheet or dialog, with nothing over it. */
+export function overlayDepth() {
+  return stack.length;
+}
+
 export function useModalOverlay(ref: RefObject<HTMLElement | null>, onClose: () => void) {
   // The opener, read during the first render: React applies autoFocus at commit, before
   // effects run, so reading activeElement in the effect would get the dialog's own button.
