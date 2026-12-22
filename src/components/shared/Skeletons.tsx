@@ -325,11 +325,11 @@ export function CalendarSkeleton() {
   );
 }
 
-// ── Wiki ────────────────────────────────────────────────────────────────────
+// ── Docs ────────────────────────────────────────────────────────────────────
 
-export function WikiSkeleton() {
+export function DocsSkeleton() {
   return (
-    <div className="flex-1 overflow-hidden" role="status" aria-label="Loading wiki">
+    <div className="flex-1 overflow-hidden" role="status" aria-label="Loading docs">
       <div className="px-4 sm:px-6 lg:px-10 py-6 max-w-[1440px] mx-auto space-y-5">
         <div className="flex gap-2">
           <Bar className="h-9 w-72 !rounded-xl" />

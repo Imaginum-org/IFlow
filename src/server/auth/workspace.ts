@@ -75,7 +75,7 @@ export async function seedWorkspace(tx: Prisma.TransactionClient, organizationId
   const starters = [
     { title: "Invite your teammates", description: "Open People → Invite people. Each person gets an email link to join." },
     { title: "Create your first tracked page", description: "Page Tracker follows a page through design, development and testing with a review at each step." },
-    { title: "Write a team wiki page", description: "The Wiki is edited together in real time. Start with how your team works." },
+    { title: "Write a team page in Docs", description: "Pages are edited together in real time. Start with how your team works." },
   ];
   for (const [i, s] of starters.entries()) {
     await tx.ticket.create({

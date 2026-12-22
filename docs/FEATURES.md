@@ -97,13 +97,30 @@ Slack-style team chat inside the workspace, tied to the issues. Code: `src/app/(
 | Message → issue | "Create issue from message" opens Create with the message as title and description, and records the new issue in the message's thread. | everyone |
 | Issue updates in a channel | A channel can follow a project: new issues and status changes from its boards are posted there. A reader who can't open an issue sees only its key, marked restricted. | channel manager |
 | Live updates | Through the realtime service: messages, reactions and typing appear at once, a DM shows a toast, and unread conversations are marked in the sidebar and the Chat badge. Without the service, chat still works by a light check every few seconds. | everyone |
-| Search | ⌘K finds messages in conversations the person can read, next to issues, people, wiki and Page Tracker. | everyone |
+| Search | ⌘K finds messages in conversations the person can read, next to issues, people, docs and Page Tracker. | everyone |
 
-## Wiki
+## Docs
 
-Notebooks per project, edited live by several people at once (cursors, presence) through the realtime service, and
-saved automatically. Without the realtime service configured, the wiki still works for one editor at a time.
-Code: `src/app/(app)/wiki`, `services/realtime`, [REALTIME.md](REALTIME.md).
+One place per project for everything written down (called Wiki until December 2026; `/wiki` links still work). Documents
+form a tree: any document can sit under another, up to 8 deep.
+
+| Feature | What it does | Who |
+|---|---|---|
+| Pages | Written in IFlow and edited live by several people (cursors, presence) through the realtime service; saved automatically. Without the service, a page still works for one editor at a time. | everyone |
+| Editor | Headings, lists, checklists, tables, images (paste, drop or upload), info/success/warning/danger boxes, quotes, code, links, highlight, alignment. Type `/` to insert. "On this page" lists the headings on wide screens. | everyone |
+| Templates | Meeting notes, product requirements, how-to guide, decision record, retrospective, project plan (`src/lib/docs/templates.ts`). | everyone |
+| Google and Microsoft 365 | Added by web address: the document stays there and keeps its own sharing. Google Docs, Sheets and Slides show Google's preview. IFlow has no access to anyone's Drive or OneDrive. | everyone |
+| Word import | A .docx becomes an editable page. It is read in the browser; its pictures are uploaded like any other image. | everyone |
+| Files | Word, Excel, PowerPoint, PDF, images… up to 10 MB, stored in Cloudinary like issue attachments. An uploaded .docx can be turned into a page. | everyone |
+| Download | As a file Word and Google Docs open (HTML in a `.doc`), or print / save as PDF. | everyone |
+| Version history | The page as it was before each round of edits (at most one per 10 minutes, the last 30), with restore. | everyone |
+| Delete | Documents under a deleted one move up a level. | who added it, Admin, Manager |
+
+Documents are rows of `Notebook`; `kind` is `PAGE`, `LINK` or `FILE`. A page's allowed content is defined once, in
+`src/components/docs/extensions.ts`. When it gains something new, tabs still open on the older version drop that content
+from a page they have open, so people should reload after such a release.
+Code: `src/app/(app)/docs`, `src/components/docs`, `src/lib/docs`, `src/server/actions/doc.actions.ts`,
+`services/realtime`, [REALTIME.md](REALTIME.md).
 
 ## More
 

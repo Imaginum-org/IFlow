@@ -255,10 +255,10 @@ export function OverviewDashboard({
               type="button"
               onClick={openPalette}
               className="w-full flex items-center gap-3 h-14 px-4 border-b border-surface-border text-left hover:bg-surface-hover/50 transition-colors focus-visible:outline-none focus-visible:shadow-[inset_0_0_0_2px_hsl(var(--ring))]"
-              aria-label="Search issues, people, wiki and pages"
+              aria-label="Search issues, people, docs and pages"
             >
               <Search size={18} className="text-tertiary shrink-0" aria-hidden="true" />
-              <span className="flex-1 text-[15px] text-tertiary truncate">Search issues, people, wiki, pages…</span>
+              <span className="flex-1 text-[15px] text-tertiary truncate">Search issues, people, docs, pages…</span>
               <kbd className="h-5 px-1.5 inline-flex items-center rounded-md border border-surface-border bg-surface-base text-2xs font-medium text-tertiary">
                 {shortcut}
               </kbd>

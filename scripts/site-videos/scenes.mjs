@@ -34,7 +34,7 @@ const scenes = {
   },
   async wiki() {
     const p = await person(b, "rahul", SIZE), q = await person(b, "anika", SIZE, false);
-    await p.goto(BASE + "/wiki", { waitUntil: "networkidle" }); const id = await p.locator('a[href^="/wiki/"]', { hasText: "How we release" }).first().getAttribute("href");
+    await p.goto(BASE + "/docs", { waitUntil: "networkidle" }); const id = await p.locator('a[href^="/docs/"]', { hasText: "How we release" }).first().getAttribute("href");
     const ep = p.locator(".ProseMirror"), eq = q.locator(".ProseMirror"); await prep(p, id, ep); await prep(q, id, eq); await sleep(1500);
     await eq.getByText("Run the checkout test cases").click(); await q.keyboard.press("End");
     await glide(p, 760, 620, 300); const r = await record(p, "wiki"); await sleep(700);

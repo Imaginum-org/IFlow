@@ -5,28 +5,19 @@
  * signature (the file never passes through our server, and the secret never leaves it); the
  * issue then records the file. Removing an attachment also deletes the file from Cloudinary.
  */
-import { createHash } from "node:crypto";
 import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { logActivity } from "@/lib/activity";
 import { assertTicketAccess, BoardAccessError, viewerOf } from "@/lib/authz/boards";
-import { ATTACHMENT_FORMATS, ATTACHMENT_MAX_BYTES, ATTACHMENTS_PER_ISSUE, attachmentFolder, isOwnAttachment } from "@/lib/attachments";
+import { ATTACHMENT_MAX_BYTES, ATTACHMENTS_PER_ISSUE, isOwnAttachment } from "@/lib/attachments";
+import { cloudinary, destroyFile, signFileUpload, type FileSignature } from "@/lib/cloudinary";
 import { rateLimit } from "@/lib/rate-limit";
 import { log, logId } from "@/lib/log";
 
 type Result<T> = { success: true; data: T } | { success: false; error: string };
 
-function cloudinary() {
-  const cloudName = process.env.CLOUDINARY_CLOUD_NAME?.trim();
-  const apiKey = process.env.CLOUDINARY_API_KEY?.trim();
-  const apiSecret = process.env.CLOUDINARY_API_SECRET?.trim();
-  return cloudName && apiKey && apiSecret ? { cloudName, apiKey, apiSecret } : null;
-}
-
-const sign = (params: string, secret: string) => createHash("sha1").update(params + secret).digest("hex");
-
-export type AttachmentSignature = { cloudName: string; apiKey: string; timestamp: number; signature: string; folder: string; allowedFormats: string };
+export type AttachmentSignature = FileSignature;
 
 /** A signature for uploading files to this issue's company folder (needs access to the issue). */
 export async function getAttachmentUploadSignature(input: { ticketId: string }): Promise<Result<AttachmentSignature>> {
@@ -36,14 +27,10 @@ export async function getAttachmentUploadSignature(input: { ticketId: string }):
     const ticketId = z.string().cuid().safeParse(input?.ticketId);
     if (!ticketId.success) return { success: false, error: "Issue not found" };
     await assertTicketAccess(viewerOf(session.user), ticketId.data);
-    const c = cloudinary();
-    if (!c) return { success: false, error: "File uploads aren't set up yet: an admin needs to add the Cloudinary keys." };
     if (!(await rateLimit(`attach-sign:user:${session.user.id}`, 60, 60_000)).ok) return { success: false, error: "Too many uploads at once. Wait a minute." };
-    const folder = attachmentFolder(session.user.orgId);
-    const timestamp = Math.floor(Date.now() / 1000);
-    // Cloudinary signs the alphabetically sorted parameters (not file, api_key or resource_type).
-    const signature = sign(`allowed_formats=${ATTACHMENT_FORMATS}&folder=${folder}&timestamp=${timestamp}`, c.apiSecret);
-    return { success: true, data: { cloudName: c.cloudName, apiKey: c.apiKey, timestamp, signature, folder, allowedFormats: ATTACHMENT_FORMATS } };
+    const data = signFileUpload(session.user.orgId);
+    if (!data) return { success: false, error: "File uploads aren't set up yet: an admin needs to add the Cloudinary keys." };
+    return { success: true, data };
   } catch (error) {
     if (error instanceof BoardAccessError) return { success: false, error: error.message };
     log.error("attachment.sign_failed", { error, ticketId: logId(input?.ticketId) });
@@ -120,19 +107,5 @@ export async function deleteAttachment(input: { attachmentId: string }): Promise
     if (error instanceof BoardAccessError) return { success: false, error: error.message };
     log.error("attachment.delete_failed", { error, attachmentId: logId(input?.attachmentId) });
     return { success: false, error: "Couldn't remove the attachment" };
-  }
-}
-
-/** Best effort: a file left behind in Cloudinary is only storage, never visible in IFlow. */
-async function destroyFile(publicId: string, resourceType: string) {
-  const c = cloudinary();
-  if (!c) return;
-  try {
-    const timestamp = Math.floor(Date.now() / 1000);
-    const body = new URLSearchParams({ public_id: publicId, timestamp: String(timestamp), api_key: c.apiKey, signature: sign(`public_id=${publicId}&timestamp=${timestamp}`, c.apiSecret) });
-    const res = await fetch(`https://api.cloudinary.com/v1_1/${c.cloudName}/${resourceType === "image" ? "image" : "raw"}/destroy`, { method: "POST", body, signal: AbortSignal.timeout(8000) });
-    if (!res.ok) log.warn("attachment.destroy_failed", { status: res.status });
-  } catch (error) {
-    log.warn("attachment.destroy_failed", { error });
   }
 }

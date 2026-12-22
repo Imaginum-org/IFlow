@@ -88,7 +88,7 @@ export function inviteMessage(p: { to: string; inviterName: string; orgName: str
     html: layout({
       preheader: `Join ${p.orgName} on IFlow.`,
       heading: `Join ${p.orgName} on IFlow`,
-      body: [`${p.inviterName} invited you to the ${p.orgName} workspace: boards, page tracking, meetings and the team wiki in one place.`],
+      body: [`${p.inviterName} invited you to the ${p.orgName} workspace: boards, page tracking, meetings and team docs in one place.`],
       cta: { label: "Accept invite", url: p.url },
       footer: "The invite works for 7 days. If you weren't expecting it, you can ignore this email.",
       brand: { name: p.orgName, logoUrl: p.logoUrl },
@@ -121,7 +121,7 @@ export function workspaceDeletionMessage(p: { to: string; name: string; orgName:
       body: [
         `Hi ${p.name},`,
         `IFlow staff closed ${p.orgName} and scheduled it for deletion on ${p.deleteOn}. Until then nobody can sign in, and nothing has been deleted yet.`,
-        "On that date all of the workspace's projects, boards, issues, wiki pages, chat and files are deleted for good. To keep the workspace, or to get a copy of your data first, contact us before then.",
+        "On that date all of the workspace's projects, boards, issues, docs, chat and files are deleted for good. To keep the workspace, or to get a copy of your data first, contact us before then.",
       ],
       cta: { label: "Contact IFlow", url: p.contactUrl },
       brand: { name: p.orgName },

@@ -185,7 +185,7 @@ try {
 
   // ── E: wiki save failure + retry ──
   await step("E", async () => {
-    await page.goto(`${BASE}/wiki/${notebook.id}`, { waitUntil: "networkidle", ...T });
+    await page.goto(`${BASE}/docs/${notebook.id}`, { waitUntil: "networkidle", ...T });
     const editor = page.locator(".ProseMirror").first();
     await editor.waitFor({ state: "visible", timeout: 60_000 });
     let aborted = 0;
@@ -194,7 +194,7 @@ try {
       if (r.method() === "POST" && r.headers()["next-action"]) { aborted++; return route.abort("failed"); }
       return route.continue();
     };
-    await page.route(`**/wiki/${notebook.id}*`, blockSaves);
+    await page.route(`**/docs/${notebook.id}*`, blockSaves);
     await editor.click();
     await page.keyboard.press("End");
     await page.keyboard.type(" QA-unsaved-edit");
@@ -207,7 +207,7 @@ try {
     check("E failed save offers Retry", await retry.isVisible().catch(() => false));
     const before = (await db.notebook.findUniqueOrThrow({ where: { id: notebook.id } })).content;
     check("E nothing reached the DB while blocked", !before.includes("QA-unsaved-edit"));
-    await page.unroute(`**/wiki/${notebook.id}*`, blockSaves);
+    await page.unroute(`**/docs/${notebook.id}*`, blockSaves);
     await retry.click();
     await page.getByText("Not saved").first().waitFor({ state: "hidden", timeout: 15_000 }).catch(() => {});
     await page.waitForTimeout(1500);

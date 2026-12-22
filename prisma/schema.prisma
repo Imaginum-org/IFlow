@@ -106,6 +106,7 @@ model Organization {
   expenses             Expense[]
   expenseSplits        ExpenseSplit[]
   notebooks            Notebook[]
+  docVersions          DocVersion[]
   trackerPages         TrackerPage[]
   workItems            WorkItem[]
   workItemSubmissions  WorkItemSubmission[]
@@ -252,6 +253,8 @@ model User {
   paidExpenses           Expense[]            @relation("ExpensePayer")
   expenseSplits          ExpenseSplit[]       @relation("UserExpenseSplit")
   createdNotebooks       Notebook[]           @relation("NotebookCreator")
+  editedNotebooks        Notebook[]           @relation("NotebookEditor")
+  editedDocVersions      DocVersion[]         @relation("DocVersionEditor")
   ticketsAssigned        Ticket[]             @relation("AssignedTo")
   ticketsCreated         Ticket[]             @relation("CreatedBy")
   accessibleBoards       Board[]              @relation("BoardAccess")
@@ -870,8 +873,28 @@ model ExpenseSplit {
 // Wiki
 // ─────────────────────────────────────────────────────────────────────────────
 
+enum DocKind {
+  /// Written in IFlow.
+  PAGE
+  /// Lives in Google Docs, Microsoft 365 or elsewhere; IFlow keeps the link (`url`).
+  LINK
+  /// An uploaded file (Word, PDF, …) in Cloudinary (`url`, `publicId`).
+  FILE
+}
+
+/// A document in Docs (called a wiki notebook before Dec 2026).
 model Notebook {
   id             String       @id @default(cuid())
+  kind           DocKind      @default(PAGE)
+  /// The page this one sits under. Deleting a page moves its children up a level.
+  parentId       String?
+  /// An emoji shown next to the title.
+  icon           String?
+  url            String?
+  publicId       String?
+  resourceType   String?
+  bytes          Int?
+  updatedById    String?
   organizationId String       @default(dbgenerated("current_setting('app.org_id'::text)"))
   title          String
   projectId      String
@@ -885,8 +908,31 @@ model Notebook {
   organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   createdBy      User         @relation("NotebookCreator", fields: [createdById], references: [id])
   project        Project      @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  updatedBy      User?        @relation("NotebookEditor", fields: [updatedById], references: [id], onDelete: SetNull)
+  parent         Notebook?    @relation("NotebookTree", fields: [parentId], references: [id], onDelete: SetNull)
+  children       Notebook[]   @relation("NotebookTree")
+  versions       DocVersion[]
 
   @@index([projectId])
+  @@index([parentId])
+}
+
+/// How a page looked before a round of edits, for its version history (the newest 30 are kept).
+model DocVersion {
+  id             String       @id @default(cuid())
+  organizationId String       @default(dbgenerated("current_setting('app.org_id'::text)"))
+  notebookId     String
+  title          String
+  content        String
+  /// Who had last changed the page when this version was current.
+  editedById     String?
+  createdAt      DateTime     @default(now())
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  notebook       Notebook     @relation(fields: [notebookId], references: [id], onDelete: Cascade)
+  editedBy       User?        @relation("DocVersionEditor", fields: [editedById], references: [id], onDelete: SetNull)
+
+  @@index([notebookId, createdAt])
+  @@index([organizationId])
 }
 
 /// Legacy table from the Supabase wiki provider. Not read by the app; kept so no data is dropped.

@@ -201,7 +201,7 @@ export function ProjectSwitcher({
       {isCreating && (
         <Dialog
           title="Create project"
-          description="Projects group boards, wiki notebooks and the Page Tracker. A new project starts with one board, named after it, with the standard columns."
+          description="Projects group boards, docs and the Page Tracker. A new project starts with one board, named after it, with the standard columns."
           onClose={() => setIsCreating(false)}
         >
           <form

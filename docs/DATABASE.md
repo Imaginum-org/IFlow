@@ -27,7 +27,7 @@ company-scoped client refuses it.
 | People and access | `User`, `Invitation`, `AuditLog` |
 | Work | `Project`, `Board` (Kanban or Scrum), `Column`, `Ticket` (story points, sprint, backlog rank), `TicketAssignee`, `Label`, `Comment`, `ActivityLog`, `Notification`, `Sprint`, `SprintEvent` (changes to a running sprint's work, for the burndown), `SavedFilter`, `TicketKeyAlias` (keys an issue had on boards it was moved off, so they keep working), `Version` (a board's releases), `WorkLog` (time logged on an issue), `Attachment` (a file on an issue; the bytes are in Cloudinary), `BoardStar` (a person's starred boards) |
 | GitHub | `GithubInstallation` (a company's connected GitHub account), `GithubItem` (a pull request, branch or commit that mentions issue keys), `GithubItemIssue` (which issues it mentions) |
-| Wiki | `Notebook`: HTML copy in `content`, live-editing state in `ydoc` |
+| Docs | `Notebook` (page, link or file; `parentId` makes the tree): a page's HTML copy in `content`, live-editing state in `ydoc`; `DocVersion`: earlier versions of a page |
 | Page Tracker | `TrackerPage`, `WorkItem`, `WorkItemSubmission`, `WorkItemReview`, `WorkItemComment`, `TestCase`, `TrackerBug`, `TrackerAudit` |
 | Meetings | `GoogleConnection` (one per company), `Meeting`, `MeetingAttendee`, `MeetingException` |
 | Chat | `Channel` (public, private or DM; optional project for issue updates), `ChannelMember` (with `lastReadAt` for unread), `Message` (threads by `parentId`; `ISSUE_EVENT` rows for issue updates), `MessageReaction` |

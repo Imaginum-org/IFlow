@@ -461,6 +461,50 @@
     
     color: var(--editor-text) !important;
   }
+
+  /* Docs: the page text, in the editor and in read-only views */
+  .doc-body { font-size: 1rem; line-height: 1.7; overflow-wrap: anywhere; }
+  .doc-body > :first-child { margin-top: 0; }
+  .doc-body h1 { font-size: 1.75rem; font-weight: 700; margin: 2rem 0 0.75rem; }
+  .doc-body h2 { font-size: 1.375rem; margin: 1.75rem 0 0.5rem; }
+  .doc-body h3 { font-size: 1.125rem; margin: 1.25rem 0 0.25rem; }
+  .doc-body p { margin: 0.6em 0; }
+  .doc-body li > p { margin: 0.15em 0; }
+  .doc-body a { cursor: pointer; }
+  .doc-body mark { background: hsl(45 95% 60% / 0.4); color: inherit; border-radius: 2px; padding: 0 0.1em; }
+  .doc-body :not(pre) > code { background: hsl(var(--surface-base)); border: 1px solid hsl(var(--border)); border-radius: 4px; padding: 0.1em 0.3em; font-weight: 500; }
+  .doc-body :not(pre) > code::before, .doc-body :not(pre) > code::after { content: none; }
+  .doc-body pre { border: 1px solid hsl(var(--border)); }
+  .doc-body blockquote { font-style: normal; font-weight: 400; }
+  .doc-body blockquote p::before, .doc-body blockquote p::after { content: none; }
+  .doc-body img { display: block; margin: 1rem 0; border-radius: 8px; max-width: 100%; height: auto; }
+  .doc-body img[data-width="40"] { width: 40%; }
+  .doc-body img[data-width="70"] { width: 70%; }
+  .doc-body img.ProseMirror-selectednode, .doc-body hr.ProseMirror-selectednode { outline: 2px solid hsl(var(--primary)); outline-offset: 2px; }
+  .doc-body ul[data-type="taskList"] { list-style: none; padding-left: 0.125rem; }
+  .doc-body ul[data-type="taskList"] li { display: flex; gap: 0.6rem; padding-left: 0; }
+  .doc-body ul[data-type="taskList"] li > label { flex: none; padding-top: 0.2rem; }
+  .doc-body ul[data-type="taskList"] li > label input { width: 1rem; height: 1rem; accent-color: hsl(var(--primary)); cursor: pointer; }
+  .doc-body ul[data-type="taskList"] li > div { flex: 1; min-width: 0; }
+  .doc-body ul[data-type="taskList"] li > div > p { margin: 0.15em 0; }
+  .doc-body ul[data-type="taskList"] li[data-checked="true"] > div > p { color: hsl(var(--muted-foreground)); text-decoration: line-through; }
+  .doc-body .tableWrapper { overflow-x: auto; margin: 1rem 0; }
+  .doc-body table { table-layout: fixed; width: 100%; margin: 0; border-collapse: collapse; overflow-wrap: break-word; }
+  .doc-body th, .doc-body td { position: relative; border: 1px solid hsl(var(--border)); padding: 0.5rem 0.7rem !important; vertical-align: top; text-align: left; min-width: 5rem; }
+  .doc-body th { background: hsl(var(--surface-base)); font-weight: 600; }
+  .doc-body th p, .doc-body td p { margin: 0; }
+  .doc-body .selectedCell::after { content: ""; position: absolute; inset: 0; background: hsl(var(--primary) / 0.14); pointer-events: none; }
+  .doc-body .column-resize-handle { position: absolute; right: -2px; top: 0; bottom: 0; width: 4px; background: hsl(var(--primary)); pointer-events: none; }
+  .doc-body.resize-cursor { cursor: col-resize; }
+  .doc-body [data-callout] { --tone: 239 82% 65%; margin: 1rem 0; padding: 0.65rem 1rem; border-radius: 8px; border-left: 4px solid hsl(var(--tone)); background: hsl(var(--tone) / 0.1); }
+  .doc-body [data-callout="success"] { --tone: 159 70% 40%; }
+  .doc-body [data-callout="warning"] { --tone: 38 85% 50%; }
+  .doc-body [data-callout="danger"] { --tone: 353 65% 56%; }
+  .doc-body [data-callout] > :first-child { margin-top: 0; }
+  .doc-body [data-callout] > :last-child { margin-bottom: 0; }
+  .doc-body p.is-editor-empty:first-child::before { content: attr(data-placeholder); float: left; height: 0; pointer-events: none; color: hsl(var(--muted-foreground)); }
+  .collaboration-cursor__caret { position: relative; margin: 0 -1px; border-left: 1px solid; border-right: 1px solid; pointer-events: none; word-break: normal; }
+  .collaboration-cursor__label { position: absolute; top: -1.6em; left: -1px; padding: 1px 6px; border-radius: 4px 4px 4px 0; color: #fff; font-size: 11px; font-weight: 600; line-height: normal; white-space: nowrap; user-select: none; }
 }
 
 @layer utilities {

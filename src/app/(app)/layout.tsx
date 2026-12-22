@@ -59,8 +59,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           </h1>
           <p className="mt-2 text-base leading-relaxed text-muted-foreground">
             {isAdmin
-              ? `Boards, the page tracker and the wiki all live inside a project. Start one for ${session.user.orgName}; you can add more later.`
-              : "Boards, the page tracker and the wiki all live inside a project. Ask an admin of your workspace to create the first one, then reload this page."}
+              ? `Boards, the page tracker and docs all live inside a project. Start one for ${session.user.orgName}; you can add more later.`
+              : "Boards, the page tracker and docs all live inside a project. Ask an admin of your workspace to create the first one, then reload this page."}
           </p>
           {isAdmin && <CreateFirstProjectForm />}
         </div>

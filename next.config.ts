@@ -33,6 +33,13 @@ const nextConfig: NextConfig = {
   eslint: {
     ignoreDuringBuilds: true,
   },
+  async redirects() {
+    // Docs was called Wiki until Dec 2026: old links and bookmarks keep working.
+    return [
+      { source: "/wiki", destination: "/docs", permanent: false },
+      { source: "/wiki/:id", destination: "/docs/:id", permanent: false },
+    ];
+  },
   async headers() {
     return [
       {

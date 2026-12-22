@@ -19,7 +19,7 @@ type Result<T> = { success: true; data: T } | { success: false; error: string };
  *  - tickets: an exact key first (DEV-12, or a key the board had before), then title;
  *    only tickets the caller may see (board access or assigned)
  *  - people: active members by display name or username
- *  - wiki: notebook titles
+ *  - wiki: document titles
  *  - tracker: Page Tracker pages (not archived) in the active project
  *  - messages: chat messages in channels the caller can read (public channels, and
  *    private channels and DMs they belong to); deleted messages never match
@@ -125,7 +125,7 @@ export async function searchEverything(input: { q: string }): Promise<Result<Sea
           href: ticketHref(t, boardIds),
         })),
         people: people.map((u) => ({ ...u, href: `/people/${u.id}` })),
-        wiki: wiki.map((n) => ({ id: n.id, title: n.title, href: `/wiki/${n.id}` })),
+        wiki: wiki.map((n) => ({ id: n.id, title: n.title, href: `/docs/${n.id}` })),
         tracker: tracker.map((p) => ({ id: p.id, name: p.name, href: `/page-tracker/${p.id}` })),
         messages: messages.map((m) => ({
           id: m.id,

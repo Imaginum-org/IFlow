@@ -26,7 +26,7 @@ export const GO_TO: Record<string, { href: string; label: string }> = {
   c: { href: "/calendar", label: "Calendar" },
   h: { href: "/chat", label: "Chat" },
   p: { href: "/people", label: "People" },
-  w: { href: "/wiki", label: "Wiki" },
+  w: { href: "/docs", label: "Docs" },
   r: { href: "/reports", label: "Reports" },
 };
 export const GO_WINDOW_MS = 1200;

@@ -15,7 +15,7 @@ import { useViewer } from "./ViewerContext";
 import { Kbd, useModalOverlay } from "@/components/ui";
 import { cn } from "@/lib/utils";
 
-type Group = "Recent issues" | "Actions" | "Go to" | "Boards" | "Projects" | "Issues" | "People" | "Wiki" | "Page Tracker" | "Messages";
+type Group = "Recent issues" | "Actions" | "Go to" | "Boards" | "Projects" | "Issues" | "People" | "Docs" | "Page Tracker" | "Messages";
 
 interface Command {
   id: string;
@@ -190,7 +190,7 @@ function PaletteDialog({
       ...local,
       ...remote.tickets.map((t) => ({ id: `ticket:${t.id}`, group: "Issues" as const, label: t.title, hint: `${t.key} in ${t.boardName}`, icon: SquareCheckBig, run: go(t.href) })),
       ...remote.people.map((p) => ({ id: `person:${p.id}`, group: "People" as const, label: p.displayName, hint: p.username ? `@${p.username}` : undefined, icon: User, run: go(p.href) })),
-      ...remote.wiki.map((w) => ({ id: `wiki:${w.id}`, group: "Wiki" as const, label: w.title, icon: BookOpen, run: go(w.href) })),
+      ...remote.wiki.map((w) => ({ id: `wiki:${w.id}`, group: "Docs" as const, label: w.title, icon: BookOpen, run: go(w.href) })),
       ...remote.tracker.map((p) => ({ id: `tracker:${p.id}`, group: "Page Tracker" as const, label: p.name, icon: Layers, run: go(p.href) })),
       ...remote.messages.map((m) => ({ id: `message:${m.id}`, group: "Messages" as const, label: m.snippet, hint: `${m.author} in ${m.where}`, icon: MessagesSquare, run: go(m.href) })),
     ];
@@ -267,7 +267,7 @@ function PaletteDialog({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={onKeyDown}
-            placeholder="Search issues, people, messages, wiki…"
+            placeholder="Search issues, people, messages, docs…"
             className="flex-1 bg-transparent text-base text-foreground placeholder:text-tertiary outline-none"
             role="combobox"
             aria-label="Search"

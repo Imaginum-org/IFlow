@@ -153,7 +153,7 @@ async function main() {
 
   const jAdmin = await login("admin"), jKamal = await login("kamal"), jAditya = await login("aditya"), jAcme = await login("acme.dev");
   // compile the pages that import the actions so their ids are in the manifest
-  for (const p of [`/board/${dev.id}`, "/my-tasks", "/environments", `/environments/${envA.id}`, "/wiki", "/people", "/admin", "/meetings", "/overview", "/chat", `/board/${dev.id}/list`, `/board/${dev.id}/backlog`, "/issues"]) await get(jAdmin, p);
+  for (const p of [`/board/${dev.id}`, "/my-tasks", "/environments", `/environments/${envA.id}`, "/docs", "/people", "/admin", "/meetings", "/overview", "/chat", `/board/${dev.id}/list`, `/board/${dev.id}/backlog`, "/issues"]) await get(jAdmin, p);
   IDS = actionIds();
 
   // ── BE-01 / QA-01 board access ──

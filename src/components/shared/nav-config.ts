@@ -60,7 +60,7 @@ export const NAV_GROUPS: NavGroup[] = [
   },
   {
     label: "Knowledge",
-    items: [{ label: "Wiki", href: "/wiki", icon: BookOpen, subtitle: "Collaborative knowledge base for your team" }],
+    items: [{ label: "Docs", href: "/docs", icon: BookOpen, subtitle: "Your team’s pages, Google Docs, Word documents and files" }],
   },
   {
     label: "Engineering",
