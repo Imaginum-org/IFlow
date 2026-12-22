@@ -18,6 +18,8 @@ import { TopLoader } from "@/components/shared/TopLoader";
 import { MobileTabBar } from "@/components/shared/MobileTabBar";
 import { CreateFirstProjectForm } from "@/components/shared/CreateFirstProjectForm";
 import { ViewerProvider } from "@/components/shared/ViewerContext";
+import { cookies } from "next/headers";
+import { NAV_COOKIE, parseNavPrefs } from "@/lib/nav-prefs";
 import { StarredBoardsProvider } from "@/components/shared/StarredBoards";
 import { ServerClockProvider } from "@/components/shared/clock";
 
@@ -114,6 +116,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           myTasksCount={myTasksCount}
           pendingReviews={pendingReviews}
           branding={branding}
+          prefs={parseNavPrefs((await cookies()).get(NAV_COOKIE)?.value)}
         />
         <main className="flex-1 flex flex-col min-w-0 bg-background h-[100dvh] overflow-hidden lg:border-l lg:border-surface-border">
           <TopNav

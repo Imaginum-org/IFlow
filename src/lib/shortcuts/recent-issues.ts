@@ -5,6 +5,9 @@
  */
 export type RecentIssue = { id: string; key: string; title: string; at: number };
 
+/** Sent on `window` when the list changes, so an open list can refresh. */
+export const RECENT_ISSUES_EVENT = "iflow:recent-issues";
+
 const MAX = 8;
 const storageKey = (userId: string) => `iflow:recent-issues:${userId}`;
 
@@ -26,6 +29,7 @@ export function rememberIssue(userId: string, issue: Omit<RecentIssue, "at">): v
   try {
     const next = [{ ...issue, title: issue.title.slice(0, 200), at: Date.now() }, ...readRecentIssues(userId).filter((r) => r.id !== issue.id)].slice(0, MAX);
     localStorage.setItem(storageKey(userId), JSON.stringify(next));
+    window.dispatchEvent(new Event(RECENT_ISSUES_EVENT));
   } catch {
     /* storage full or blocked: recents are a nicety */
   }

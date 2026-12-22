@@ -46,7 +46,13 @@ export const NAV_GROUPS: NavGroup[] = [
       { label: "Chat", href: "/chat", icon: MessagesSquare, subtitle: "Channels and direct messages, tied to your issues" },
       { label: "My Tasks", href: "/my-tasks", icon: CheckSquare, subtitle: "Your assigned tasks across all boards" },
       { label: "All issues", href: "/issues", icon: ListFilter, subtitle: "Every issue you can open, across boards: filter, bulk edit and export" },
+    ],
+  },
+  {
+    label: "Work",
+    items: [
       { label: "Page Tracker", href: "/page-tracker", icon: Layers, subtitle: "Design, development and testing — with an owner on every item" },
+      { label: "Docs", href: "/docs", icon: BookOpen, subtitle: "Your team’s pages, Google Docs, Word documents and files" },
       { label: "Calendar", href: "/calendar", icon: Calendar, subtitle: "Your team’s schedule and deadlines" },
       { label: "Meetings", href: "/meetings", icon: Video, subtitle: "Schedule Google Meet calls — one-time or recurring" },
     ],
@@ -61,10 +67,6 @@ export const NAV_GROUPS: NavGroup[] = [
     ],
   },
   {
-    label: "Knowledge",
-    items: [{ label: "Docs", href: "/docs", icon: BookOpen, subtitle: "Your team’s pages, Google Docs, Word documents and files" }],
-  },
-  {
     label: "Engineering",
     items: [
       { label: "GitHub Tracker", href: "/github", icon: Github, subtitle: "Live statistics and commits from any public repository" },
@@ -73,8 +75,10 @@ export const NAV_GROUPS: NavGroup[] = [
     ],
   },
   {
-    label: "Administration",
-    items: [{ label: "Admin", href: "/admin", icon: Settings, adminOnly: true, subtitle: "Global settings and configuration" }],
+    label: null,
+    items: [
+      { label: "Admin", href: "/admin", icon: Settings, adminOnly: true, subtitle: "Global settings and configuration" },
+    ],
   },
 ];
 

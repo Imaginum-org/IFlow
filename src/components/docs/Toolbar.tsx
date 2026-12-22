@@ -60,8 +60,8 @@ export default function Toolbar({ editor, onPickImage }: { editor: Editor; onPic
           label="Text style"
           align="start"
           trigger={(p) => (
-            <button {...p} type="button" className={cn(BTN, "px-2 w-[6.25rem] justify-between text-foreground hover:bg-surface-hover")} title="Text style">
-              {s.style} <ChevronDown size={14} className="text-muted-foreground" />
+            <button {...p} type="button" className={cn(BTN, "px-2 w-[6.75rem] shrink-0 justify-between text-foreground hover:bg-surface-hover")} title="Text style">
+              <span className="whitespace-nowrap">{s.style}</span> <ChevronDown size={14} className="text-muted-foreground" />
             </button>
           )}
         >

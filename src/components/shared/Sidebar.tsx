@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { X, PanelLeftClose, PanelLeftOpen, Plus, Code2, PenTool, Megaphone, Kanban, Trash2, Star } from "lucide-react";
+import { X, PanelLeftClose, PanelLeftOpen, Plus, Code2, PenTool, Megaphone, Kanban, Trash2, Star, StarOff, ChevronRight, Clock, Ellipsis, MoreHorizontal, SlidersHorizontal } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { OPEN_NAV_EVENT } from "./MobileTabBar";
 import type { Board, Project, User } from "@prisma/client";
@@ -11,7 +11,10 @@ import { ProjectSwitcher } from "./ProjectSwitcher";
 import { deleteBoard } from "@/server/actions/board.actions";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
-import { useConfirm, useModalOverlay } from "@/components/ui";
+import { Menu, MenuItem, MenuSeparator, useConfirm, useModalOverlay } from "@/components/ui";
+import { flip, navPrefsCookie, shortBoardList, type NavPrefs } from "@/lib/nav-prefs";
+import { RECENT_ISSUES_EVENT, readRecentIssues, type RecentIssue } from "@/lib/shortcuts/recent-issues";
+import { CustomizeSidebar } from "./CustomizeSidebar";
 import { NAV_GROUPS, canSeeNavItem, type NavItem } from "./nav-config";
 import { useViewer } from "./ViewerContext";
 import { useOptionalChat } from "@/components/chat/ChatProvider";
@@ -31,7 +34,15 @@ interface SidebarProps {
   pendingReviews?: number;
   /** The company's name, logo and colour ("TCS on IFlow"). */
   branding?: Branding;
+  /** Folded sections, hidden pages and width, from the cookie. */
+  prefs: NavPrefs;
 }
+
+const ROW = "relative flex items-center h-10 lg:h-8 px-2 rounded-md text-base lg:text-sm transition-colors focus-visible:outline-none focus-visible:shadow-focus";
+const ROW_ON = "bg-primary/[0.09] text-primary font-medium before:absolute before:left-0 before:top-1.5 before:bottom-1.5 before:w-[3px] before:rounded-r-full before:bg-primary";
+const ROW_OFF = "text-foreground/75 hover:text-foreground hover:bg-foreground/[0.05]";
+const RECENT = "Recent";
+const MORE = "More";
 
 function getBoardIcon(name: string) {
   const lower = name.toLowerCase();
@@ -41,20 +52,42 @@ function getBoardIcon(name: string) {
   return Kanban;
 }
 
-export function Sidebar({ isAdmin, isManager, projects, activeProject, boards, users, myTasksCount, pendingReviews, branding }: SidebarProps) {
+export function Sidebar({ isAdmin, isManager, projects, activeProject, boards, users, myTasksCount, pendingReviews, branding, prefs: savedPrefs }: SidebarProps) {
   const chatUnread = useOptionalChat()?.unread.size ?? 0;
   const pathname = usePathname();
   const router = useRouter();
-  const { isPlatformAdmin } = useViewer();
+  const { id: viewerId, isPlatformAdmin } = useViewer();
   // Starred boards first (in the order they were listed), as in Jira.
-  const { starred } = useStarredBoards();
-  const orderedBoards = useMemo(() => [...boards.filter((b) => starred.has(b.id)), ...boards.filter((b) => !starred.has(b.id))], [boards, starred]);
+  const { starred, toggle: toggleStar } = useStarredBoards();
+  const activeBoardId = pathname?.match(/^\/board\/([^/]+)/)?.[1] ?? null;
+  const [allBoards, setAllBoards] = useState(false);
+  const shortList = useMemo(() => shortBoardList(boards, starred, activeBoardId), [boards, starred, activeBoardId]);
+  const fullList = useMemo(() => shortBoardList(boards, starred, null, boards.length), [boards, starred]);
+  const shownBoards = allBoards ? fullList : shortList;
+  // Layout choices: applied at once, remembered in the cookie the server reads.
+  const [prefs, setPrefs] = useState(savedPrefs);
+  const savePrefs = (next: NavPrefs) => {
+    setPrefs(next);
+    document.cookie = navPrefsCookie(next);
+  };
+  const [customizing, setCustomizing] = useState(false);
+  // These two start folded and are not remembered: they are for a quick look.
+  const [recentOpen, setRecentOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [recent, setRecent] = useState<RecentIssue[]>([]);
+  useEffect(() => {
+    if (!recentOpen) return;
+    const read = () => setRecent(readRecentIssues(viewerId).slice(0, 6));
+    read();
+    window.addEventListener(RECENT_ISSUES_EVENT, read);
+    return () => window.removeEventListener(RECENT_ISSUES_EVENT, read);
+  }, [recentOpen, viewerId]);
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [collapsedPref, setCollapsed] = useState(false);
+  const setCollapsed = (rail: boolean) => savePrefs({ ...prefs, rail });
   // null until mounted (SSR): below lg the sidebar is an off-canvas drawer.
   const isDesktop = useIsDesktop();
   // Collapsing is a desktop-only state; the phone drawer is always full width.
-  const collapsed = collapsedPref && isDesktop === true;
+  const collapsed = prefs.rail && isDesktop !== false;
   const drawerRef = useRef<HTMLElement>(null);
   const [isCreatingBoard, setIsCreatingBoard] = useState(false);
   const [isDeleting, setIsDeleting] = useState<string | null>(null);
@@ -74,15 +107,14 @@ export function Sidebar({ isAdmin, isManager, projects, activeProject, boards, u
   }, [isDesktop]);
   const drawerOpen = mobileOpen && isDesktop === false;
 
-  const handleDeleteBoard = async (e: React.MouseEvent, boardId: string) => {
-    e.preventDefault();
+  const handleDeleteBoard = async (boardId: string) => {
     if (!(await ask({ title: "Delete this board?", description: "All of its columns and issues will be permanently removed.", confirmLabel: "Delete board", danger: true }))) return;
     setIsDeleting(boardId);
     try {
       const res = await deleteBoard(boardId);
       if (res.success) {
         toast.success("Board deleted");
-        if (pathname === `/board/${boardId}`) {
+        if (activeBoardId === boardId) {
           router.push("/overview");
         } else {
           router.refresh();
@@ -102,6 +134,67 @@ export function Sidebar({ isAdmin, isManager, projects, activeProject, boards, u
     if (item.label === "Page Tracker") return pendingReviews || undefined;
     if (item.label === "Chat") return chatUnread || undefined;
     return item.badge;
+  };
+
+  const isActive = (href: string) => pathname === href || (pathname?.startsWith(href + "/") ?? false);
+  const groups = NAV_GROUPS.map((g) => ({ label: g.label, items: g.items.filter((i) => canSeeNavItem(i, { isAdmin, isPlatformAdmin })) }));
+  // The page you are on is never hidden or folded away.
+  const isHidden = (i: NavItem) => prefs.hidden.includes(i.href) && !isActive(i.href);
+  const more = groups.flatMap((g) => g.items).filter(isHidden);
+
+  const navRow = (item: NavItem) => {
+    const Icon = item.icon;
+    const active = isActive(item.href);
+    const badge = badgeFor(item);
+    return (
+      <Link
+        key={item.href}
+        href={item.href}
+        onClick={() => setMobileOpen(false)}
+        className={cn(ROW, "justify-between", active ? ROW_ON : ROW_OFF, collapsed && "justify-center px-0")}
+        title={collapsed ? item.label : undefined}
+        aria-label={collapsed ? item.label : undefined}
+        aria-current={active ? "page" : undefined}
+      >
+        <span className="flex items-center gap-2.5 min-w-0">
+          <Icon size={16} className={cn("flex-shrink-0", active && "text-primary")} strokeWidth={active ? 2 : 1.75} />
+          {!collapsed && <span className="truncate">{item.label}</span>}
+        </span>
+        {!collapsed && badge ? (
+          <span className="min-w-5 h-[18px] px-1 inline-flex items-center justify-center text-2xs font-medium rounded tabular-nums text-muted-foreground">{badge}</span>
+        ) : null}
+        {collapsed && badge ? <span aria-hidden className="absolute top-1.5 right-1.5 h-1.5 w-1.5 rounded-full bg-primary" /> : null}
+      </Link>
+    );
+  };
+
+  /** A row that opens a short list under itself ("Recent", "More"). */
+  const foldRow = (label: string, Icon: React.ElementType, open: boolean, toggle: () => void) => (
+    <button type="button" onClick={toggle} aria-expanded={open} className={cn(ROW, ROW_OFF, "w-full gap-2.5 text-left")}>
+      <Icon size={16} className="flex-shrink-0" strokeWidth={1.75} />
+      <span className="flex-1 truncate">{label}</span>
+      <ChevronRight size={14} className={cn("text-muted-foreground transition-transform", open && "rotate-90")} />
+    </button>
+  );
+
+  const heading = (label: string, attention: boolean, extra?: React.ReactNode) => {
+    if (collapsed) return <div className="h-px bg-surface-border mx-2 mb-2" />;
+    const open = !prefs.closed.includes(label);
+    return (
+      <div className="flex items-center justify-between pr-1 mb-0.5">
+        <button
+          type="button"
+          onClick={() => savePrefs({ ...prefs, closed: flip(prefs.closed, label) })}
+          aria-expanded={open}
+          className="group/head flex flex-1 items-center gap-1 h-7 lg:h-6 px-2 rounded-md text-xs font-medium text-tertiary hover:text-foreground focus-visible:outline-none focus-visible:shadow-focus"
+        >
+          {label}
+          <ChevronRight size={12} className={cn("transition-[transform,opacity]", open ? "rotate-90 opacity-0 group-hover/head:opacity-100 group-focus-visible/head:opacity-100 [@media(hover:none)]:opacity-100" : "opacity-100")} />
+          {!open && attention && <span className="h-1.5 w-1.5 rounded-full bg-primary" aria-label="Something new" role="img" />}
+        </button>
+        {extra}
+      </div>
+    );
   };
 
   const SidebarContent = (
@@ -163,125 +256,125 @@ export function Sidebar({ isAdmin, isManager, projects, activeProject, boards, u
           <ProjectSwitcher projects={projects} activeProject={activeProject} collapsed={collapsed} isAdmin={isAdmin} />
         </div>
 
-        {/* Grouped navigation */}
-        <div className="space-y-5 mb-5">
-          {NAV_GROUPS.map((group) => {
-            const items = group.items.filter((i) => canSeeNavItem(i, { isAdmin, isPlatformAdmin }));
-            if (items.length === 0) return null;
-            return (
-              <div key={group.label ?? "main"}>
-                {group.label &&
-                  (collapsed ? (
-                    <div className="h-px bg-surface-border mx-2 mb-2" />
-                  ) : (
-                    <p className="px-2 mb-1 text-xs font-medium text-tertiary">{group.label}</p>
-                  ))}
-                <div className="space-y-px">
-                  {items.map((item) => {
-                    const Icon = item.icon;
-                    const isActive = pathname === item.href || (pathname?.startsWith(item.href + "/") ?? false);
-                    const badge = badgeFor(item);
-                    return (
-                      <Link
-                        key={item.label}
-                        href={item.href}
-                        onClick={() => setMobileOpen(false)}
-                        className={cn(
-                          "relative flex items-center justify-between h-10 lg:h-8 px-2 rounded-md text-base lg:text-sm transition-colors group",
-                          isActive
-                            ? "bg-primary/[0.09] text-primary font-medium before:absolute before:left-0 before:top-1.5 before:bottom-1.5 before:w-[3px] before:rounded-r-full before:bg-primary"
-                            : "text-foreground/75 hover:text-foreground hover:bg-foreground/[0.05]",
-                          collapsed && "justify-center px-0"
-                        )}
-                        title={collapsed ? item.label : undefined}
-                        aria-current={isActive ? "page" : undefined}
-                      >
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <Icon size={16} className={cn("flex-shrink-0", isActive && "text-primary")} strokeWidth={isActive ? 2 : 1.75} />
-                          {!collapsed && <span className="truncate">{item.label}</span>}
-                        </div>
-                        {!collapsed && badge ? (
-                          <span className="min-w-5 h-[18px] px-1 inline-flex items-center justify-center text-2xs font-medium rounded tabular-nums text-muted-foreground">
-                            {badge}
-                          </span>
-                        ) : null}
-                      </Link>
-                    );
-                  })}
-                </div>
-              </div>
-            );
-          })}
-        </div>
+        <div className="space-y-4 pb-2">
+          <div className="space-y-px">
+            {groups[0]!.items.filter((i) => !isHidden(i)).map(navRow)}
+            {!collapsed && foldRow(RECENT, Clock, recentOpen, () => setRecentOpen((o) => !o))}
+            {!collapsed && recentOpen && (
+              <ul className="ml-4 border-l border-surface-border pl-1.5">
+                {recent.map((i) => (
+                  <li key={i.id}>
+                    <Link href={`/browse/${i.key}`} onClick={() => setMobileOpen(false)} title={i.title} className={cn(ROW, ROW_OFF, "gap-2")}>
+                      <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{i.key}</span>
+                      <span className="truncate">{i.title}</span>
+                    </Link>
+                  </li>
+                ))}
+                {recent.length === 0 && <li className="px-2 py-1.5 text-xs text-tertiary">Issues you open show up here.</li>}
+              </ul>
+            )}
+          </div>
 
-        {/* Boards */}
-        <div className="mb-4">
-          {!collapsed ? (
-            <div className="flex items-center justify-between pl-2 pr-1 mb-1">
-              <p className="text-xs font-medium text-tertiary">Boards</p>
-              {(isAdmin || isManager) && (
+          {/* Boards: high up, because this is where the work is. */}
+          <div>
+            {heading(
+              "Boards",
+              false,
+              (isAdmin || isManager) && (
                 <button
                   onClick={() => setIsCreatingBoard(true)}
-                  className="h-5 w-5 flex items-center justify-center rounded text-muted-foreground hover:text-foreground hover:bg-surface-hover transition-colors"
+                  className="h-6 w-6 flex items-center justify-center rounded text-muted-foreground hover:text-foreground hover:bg-surface-hover transition-colors focus-visible:outline-none focus-visible:shadow-focus"
                   title="Create new board"
                   aria-label="Create new board"
                 >
                   <Plus size={14} />
                 </button>
-              )}
-            </div>
-          ) : (
-            <div className="h-px bg-surface-border mx-2 mb-2" />
-          )}
-          <div className="space-y-px">
-            {orderedBoards.map((board) => {
-              const isStarred = starred.has(board.id);
-              const isActive = pathname === `/board/${board.id}` || (pathname?.startsWith(`/board/${board.id}/`) ?? false);
-              const BoardIcon = getBoardIcon(board.name);
-              return (
-                <div key={board.id} className="group relative">
-                  <Link
-                    href={`/board/${board.id}`}
-                    onClick={() => setMobileOpen(false)}
-                    className={cn(
-                      "relative flex items-center h-10 lg:h-8 px-2 rounded-md text-base lg:text-sm transition-colors",
-                      isActive
-                        ? "bg-primary/[0.09] text-primary font-medium before:absolute before:left-0 before:top-1.5 before:bottom-1.5 before:w-[3px] before:rounded-r-full before:bg-primary"
-                        : "text-foreground/75 hover:text-foreground hover:bg-foreground/[0.05]",
-                      collapsed ? "justify-center px-0" : isAdmin && "pr-8"
-                    )}
-                    title={collapsed ? board.name : undefined}
-                    aria-current={isActive ? "page" : undefined}
-                  >
-                    <span className="flex items-center gap-2.5 overflow-hidden">
-                      <BoardIcon size={15} className={cn("flex-shrink-0", isActive && "text-primary")} strokeWidth={isActive ? 2 : 1.75} />
-                      {!collapsed && <span className="truncate">{board.name}</span>}
-                      {!collapsed && isStarred && <Star size={11} className="shrink-0 text-amber-500 fill-current" aria-label="Starred" />}
-                    </span>
-                  </Link>
-                  {!collapsed && isAdmin && (
-                    <button
-                      onClick={(e) => handleDeleteBoard(e, board.id)}
-                      disabled={isDeleting === board.id}
-                      className={cn(
-                        "absolute right-1.5 top-1/2 -translate-y-1/2 h-6 w-6 flex items-center justify-center rounded transition-opacity focus-visible:outline-none focus-visible:shadow-focus",
-                        isDeleting === board.id
-                          ? "opacity-100 animate-pulse text-red-500"
-                          : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100 text-muted-foreground hover:text-red-500"
+              )
+            )}
+            <div className="space-y-px">
+              {shownBoards
+                .filter((b) => collapsed || !prefs.closed.includes("Boards") || b.id === activeBoardId)
+                .map((board) => {
+                  const isStarred = starred.has(board.id);
+                  const active = board.id === activeBoardId;
+                  const BoardIcon = getBoardIcon(board.name);
+                  return (
+                    <div key={board.id} className="group relative">
+                      <Link
+                        href={`/board/${board.id}`}
+                        onClick={() => setMobileOpen(false)}
+                        className={cn(ROW, active ? ROW_ON : ROW_OFF, collapsed ? "justify-center px-0" : "pr-8")}
+                        title={collapsed ? board.name : undefined}
+                        aria-label={collapsed ? board.name : undefined}
+                        aria-current={active ? "page" : undefined}
+                      >
+                        <span className="flex items-center gap-2.5 overflow-hidden">
+                          <BoardIcon size={15} className={cn("flex-shrink-0", active && "text-primary")} strokeWidth={active ? 2 : 1.75} />
+                          {!collapsed && <span className="truncate">{board.name}</span>}
+                          {!collapsed && isStarred && <Star size={11} className="shrink-0 text-amber-500 fill-current" aria-label="Starred" />}
+                        </span>
+                      </Link>
+                      {!collapsed && (
+                        <Menu
+                          label={`Actions for ${board.name}`}
+                          wrapperClassName="!absolute right-1 top-1/2 -translate-y-1/2 has-[[aria-expanded=true]]:z-10"
+                          trigger={(p) => (
+                            <button
+                              {...p}
+                              type="button"
+                              disabled={isDeleting === board.id}
+                              aria-label={`Actions for ${board.name}`}
+                              className="h-6 w-6 flex items-center justify-center rounded text-muted-foreground hover:text-foreground hover:bg-foreground/[0.08] transition-opacity opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 aria-expanded:opacity-100 [@media(hover:none)]:opacity-100 focus-visible:outline-none focus-visible:shadow-focus"
+                            >
+                              <MoreHorizontal size={14} />
+                            </button>
+                          )}
+                        >
+                          <MenuItem icon={isStarred ? <StarOff size={15} /> : <Star size={15} />} onSelect={() => toggleStar(board.id, board.name)}>
+                            {isStarred ? "Remove star" : "Star, keep on top"}
+                          </MenuItem>
+                          {isAdmin && (
+                            <>
+                              <MenuSeparator />
+                              <MenuItem danger icon={<Trash2 size={15} />} onSelect={() => void handleDeleteBoard(board.id)}>Delete board</MenuItem>
+                            </>
+                          )}
+                        </Menu>
                       )}
-                      title="Delete board"
-                      aria-label={`Delete board ${board.name}`}
-                    >
-                      <Trash2 size={13} />
-                    </button>
-                  )}
-                </div>
-              );
-            })}
-            {boards.length === 0 && !collapsed && <p className="px-2 py-1.5 text-xs text-tertiary">No boards yet</p>}
+                    </div>
+                  );
+                })}
+              {!collapsed && !prefs.closed.includes("Boards") && boards.length > shortList.length && (
+                <button type="button" onClick={() => setAllBoards((a) => !a)} aria-expanded={allBoards} className={cn(ROW, "w-full gap-2.5 text-muted-foreground hover:text-foreground hover:bg-foreground/[0.05]")}>
+                  <Ellipsis size={15} className="shrink-0" /> {allBoards ? "Show fewer" : `Show all ${boards.length} boards`}
+                </button>
+              )}
+              {boards.length === 0 && !collapsed && <p className="px-2 py-1.5 text-xs text-tertiary">No boards yet</p>}
+            </div>
           </div>
-        </div>
 
+          {groups.slice(1).map((group) => {
+            const items = group.items.filter((i) => !isHidden(i));
+            if (items.length === 0) return null;
+            const folded = !collapsed && group.label !== null && prefs.closed.includes(group.label);
+            return (
+              <div key={group.label ?? items[0]!.href}>
+                {group.label ? heading(group.label, items.some((i) => !!badgeFor(i))) : <div className="h-px bg-surface-border mx-2 mb-2" />}
+                <div className="space-y-px">{items.filter((i) => !folded || isActive(i.href)).map(navRow)}</div>
+              </div>
+            );
+          })}
+
+          {!collapsed && (
+            <div className="space-y-px">
+              {more.length > 0 && foldRow(MORE, Ellipsis, moreOpen, () => setMoreOpen((o) => !o))}
+              {more.length > 0 && moreOpen && <div className="ml-4 border-l border-surface-border pl-1.5">{more.map(navRow)}</div>}
+              <button type="button" onClick={() => setCustomizing(true)} className={cn(ROW, "w-full gap-2.5 text-muted-foreground hover:text-foreground hover:bg-foreground/[0.05]")}>
+                <SlidersHorizontal size={15} className="shrink-0" /> Customize sidebar
+              </button>
+            </div>
+          )}
+        </div>
       </div>
 
       {/* Footer */}
@@ -342,6 +435,17 @@ export function Sidebar({ isAdmin, isManager, projects, activeProject, boards, u
       {/* Outside the drawer, rendered once. Kit dialogs portal to <body>, so the drawer's
           transform can't clip or misplace them. */}
       {confirmDialog}
+      {customizing && (
+        <CustomizeSidebar
+          groups={groups}
+          hidden={prefs.hidden}
+          onSave={(hidden) => {
+            savePrefs({ ...prefs, hidden });
+            setCustomizing(false);
+          }}
+          onClose={() => setCustomizing(false)}
+        />
+      )}
       {isCreatingBoard && <CreateBoardModal projectId={activeProject.id} users={users} onClose={() => setIsCreatingBoard(false)} />}
     </>
   );

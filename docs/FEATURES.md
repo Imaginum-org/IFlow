@@ -123,6 +123,14 @@ from a page they have open, so people should reload after such a release.
 Code: `src/app/(app)/docs`, `src/components/docs`, `src/lib/docs`, `src/server/actions/doc.actions.ts`,
 `services/realtime`, [REALTIME.md](REALTIME.md).
 
+## Sidebar
+
+Everyday pages first, then the boards (starred on top, the first six, "Show all" for the rest), then Work, Team and
+Engineering, which fold. **Recent** lists the last issues opened in this browser. **Customize sidebar** moves pages
+under More. Folded sections, hidden pages and the narrow width are kept in the `iflow_nav` cookie, per browser.
+
+Code: `src/components/shared/Sidebar.tsx`, `CustomizeSidebar.tsx`, `nav-config.ts`, `src/lib/nav-prefs.ts`.
+
 ## Teams
 
 Named groups of people, in the sidebar under Team. A team page shows its people and every open issue assigned to them, as
