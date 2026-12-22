@@ -221,7 +221,7 @@ export function OverviewDashboard({
             </p>
             <h2
               id="overview-question"
-              className="text-display italic text-[42px] sm:text-[56px] xl:text-[64px] leading-[0.98] tracking-[-0.016em] text-white mt-4 -ml-[0.4em] max-sm:-ml-[0.3em]"
+              className="text-display text-[34px] sm:text-[46px] xl:text-[52px] leading-[1.02] tracking-[-0.035em] text-white mt-4 -ml-[0.42em] max-sm:ml-0"
             >
               “Where are we this week?”
             </h2>
@@ -301,7 +301,7 @@ export function OverviewDashboard({
       {/* ── Figures: the website's price strip ───────────────────────────── */}
       <section className="mt-12" aria-labelledby="overview-figures">
         <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-4 mb-5">
-          <h3 id="overview-figures" className="text-display text-[30px] sm:text-[34px] leading-[1.05] text-foreground">
+          <h3 id="overview-figures" className="text-display text-[23px] sm:text-[26px] leading-[1.15] text-foreground">
             Across your boards
           </h3>
           <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
@@ -330,7 +330,7 @@ export function OverviewDashboard({
           {figures.map((f, i) => (
             <div key={f.label} className={`pt-5 pb-6 border-surface-border ${FIGURE_CELL[i]}`}>
               <p className="text-[14px] font-semibold text-foreground">{f.label}</p>
-              <p className="text-display text-[44px] sm:text-[52px] leading-none text-foreground tabular-nums mt-3">{f.value}</p>
+              <p className="text-display text-[36px] sm:text-[42px] leading-none text-foreground tabular-nums mt-3">{f.value}</p>
               <TrendLine trend={f.trend} polarity={f.polarity} rangeText={rangeText} />
             </div>
           ))}
@@ -589,7 +589,7 @@ function Section({ title, hint, action, children }: { title: string; hint?: stri
     <section>
       <div className="flex items-baseline justify-between gap-4 mb-4">
         <h3 className="min-w-0">
-          <span className="text-display text-[26px] leading-[1.1] text-foreground">{title}</span>
+          <span className="text-display text-[21px] leading-[1.2] text-foreground">{title}</span>
           {hint && <span className="hidden sm:inline ml-3 font-sans text-sm text-muted-foreground">{hint}</span>}
         </h3>
         {action}

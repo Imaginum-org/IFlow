@@ -14,7 +14,7 @@ export const THEMES = ["light", "dark", "ocean", "dracula", "monokai", "onedark"
  * app. forcedTheme doesn't overwrite the saved preference, so the app keeps its own theme.
  * Every other route (the product, the staff console) follows the user's preference.
  */
-const MARKETING_PATHS = new Set(["/", "/features", "/pricing", "/security", "/contact", "/terms", "/privacy"]);
+const MARKETING_PATHS = new Set(["/", "/welcome-back", "/features", "/pricing", "/security", "/contact", "/terms", "/privacy"]);
 /** Exact paths, plus prefixes that end in "/" (the invite link carries a token). */
 const AUTH_PATHS = ["/login", "/signup", "/forgot-password", "/reset-password", "/verify-email", "/change-password", "/invite/"];
 const SITE_THEME = "light";

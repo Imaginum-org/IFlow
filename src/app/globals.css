@@ -406,25 +406,25 @@
   }
 
   /*
-   * Page titles across the app, in the website's serif (DESIGN §3.6: headings are serif,
-   * Inter does all the other work). One class so every page heading matches.
+   * Page titles across the app, in the website's heading face (Figtree; Inter does all the
+   * other work). One class so every page heading matches.
    */
   .page-title {
-    font-family: var(--font-display), ui-serif, Georgia, serif;
-    font-weight: 400;
-    font-size: 34px;
-    line-height: 1.05;
-    letter-spacing: -0.012em;
+    font-family: var(--font-display), ui-sans-serif, system-ui, sans-serif;
+    font-weight: 700;
+    font-size: 28px;
+    line-height: 1.15;
+    letter-spacing: -0.025em;
     color: hsl(var(--foreground));
   }
   @media (max-width: 639px) {
-    .page-title { font-size: 30px; }
+    .page-title { font-size: 25px; }
   }
-  /* Serif display face for a few page-level moments — never for UI chrome. */
+  /* Heading face for a few page-level moments, never for UI chrome. */
   .text-display {
-    font-family: var(--font-display), ui-serif, Georgia, serif;
-    font-weight: 400;
-    letter-spacing: -0.01em;
+    font-family: var(--font-display), ui-sans-serif, system-ui, sans-serif;
+    font-weight: 700;
+    letter-spacing: -0.025em;
     line-height: 1.05;
   }
 

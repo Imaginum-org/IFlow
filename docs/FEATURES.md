@@ -114,7 +114,9 @@ Code: `src/app/(app)/wiki`, `services/realtime`, [REALTIME.md](REALTIME.md).
 ## Website and staff console
 
 - **Marketing website** (`src/app/(marketing)`): home, product, pricing, security, contact (stores a sales lead and
-  emails `SALES_EMAIL`), terms, privacy. Signed-in visitors to `/` go straight to their workspace.
+  emails `SALES_EMAIL`), terms, privacy. Signed-in people see the same home page with "Welcome back" on top: their workspace,
+  shortcuts and next issues (`src/components/site/WelcomeBack.tsx`). The product clips are recordings of the app
+  with a fictional company (`scripts/site-videos/README.md`).
   Plans and prices live in `src/lib/marketing/content.ts` (prices are placeholders: set them before launch).
 - **IFlow staff console** (`/platform`): all workspaces with plan, status, seats and activity; create a workspace and
   invite its admin; change plan, status (trial / active / suspended / closed), seat limit and trial end; invite a new

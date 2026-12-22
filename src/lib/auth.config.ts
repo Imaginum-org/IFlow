@@ -1,4 +1,5 @@
 import type { NextAuthConfig } from "next-auth";
+import { NextResponse } from "next/server";
 
 /**
  * Auth config for the Edge runtime (middleware). No database or bcrypt here;
@@ -45,10 +46,11 @@ export const authConfig: NextAuthConfig = {
       const isLoggedIn = !!auth?.user;
       const pathname = nextUrl.pathname;
 
-      // The website's home page sends people who are already signed in straight to their workspace.
-      // (A revoked session then lands on /login via the app layout; /login never redirects back here.)
+      // Signed-in people get the home page with "Welcome back" and their workspace on top (like
+      // Slack and Jira). A rewrite, so the address stays "/" and visitors keep the static page.
+      // The page validates the session itself; a revoked one just shows the ordinary home page.
       if (pathname === "/" && isLoggedIn && !auth?.user?.mustChangePassword) {
-        return Response.redirect(new URL("/overview", nextUrl));
+        return NextResponse.rewrite(new URL("/welcome-back", nextUrl));
       }
 
       if (isPublicPath(pathname)) return true;

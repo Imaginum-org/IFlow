@@ -11,7 +11,7 @@ const slug = (t: string) =>
     .replace(/^-|-$/g, "");
 
 /**
- * Privacy and Terms (DESIGN §5.15): serif title, "Last updated", a sticky "On this page" list
+ * Privacy and Terms (DESIGN §5.15): large title, "Last updated", a sticky "On this page" list
  * beside the text (a details box above it below 1024px), and the text at 16/1.7 in full ink.
  * The wording is passed in unchanged by each page.
  */

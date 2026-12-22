@@ -10,6 +10,9 @@
  * (WCAG 2.2.2). Clicking a chip stops autoplay and runs that query. With reduced motion there
  * is no autoplay and chips switch answers instantly.
  *
+ * It is also a search box: clicking into it hands the palette to the visitor, who can type
+ * (matches come from INDEX), move with ↑ ↓ and open an answer with Enter or a click.
+ *
  * The answer cards are server-rendered and passed in as props; this island only switches
  * which one is shown. There are no global key listeners.
  */
@@ -96,6 +99,20 @@ const QUERIES: { q: string; answer: AnswerId; groups: Group[]; say: string }[] =
   },
 ];
 
+/** What a visitor's own search can find. `words` are extra terms that match besides the label. */
+const INDEX: { group: string; kind: Kind; label: string; hint?: string; words: string; answer: AnswerId }[] = [
+  { group: "Page Tracker", kind: "tracker", label: "Checkout · payment step", words: "card coupon upi design testing bugs page", answer: "tracker" },
+  { group: "Issues", kind: "issue", label: "Fix Safari date picker", hint: "Engineering", words: "web-36 bug iphone rahul checkout", answer: "issue" },
+  { group: "People", kind: "person", label: "Meera Joshi", hint: "@meera", words: "tester qa workload team", answer: "person" },
+  { group: "Wiki", kind: "wiki", label: "How we release", words: "release checklist thursday deploy docs anika", answer: "wiki" },
+];
+
+function search(text: string): Group[] {
+  const terms = text.toLowerCase().split(/\s+/).filter(Boolean);
+  const hits = INDEX.filter((e) => terms.every((t) => `${e.label} ${e.group} ${e.words}`.toLowerCase().includes(t)));
+  return hits.map((e) => [e.group, [e.hint ? [e.kind, e.label, e.hint] : [e.kind, e.label]]]);
+}
+
 const ANSWER_IDS: AnswerId[] = ["tracker", "wiki", "person", "issue"];
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -109,6 +126,8 @@ export function HeroSearchDemo({ answers }: { answers: Record<AnswerId, React.Re
   const [auto, setAuto] = useState(true);
   const [reduced, setReduced] = useState(false);
   const [say, setSay] = useState("");
+  const [own, setOwn] = useState(false); // the visitor is typing their own search
+  const [cursor, setCursor] = useState(0); // highlighted row while they do
 
   const demoRef = useRef<HTMLDivElement>(null);
   const token = useRef(0);
@@ -135,6 +154,8 @@ export function HeroSearchDemo({ answers }: { answers: Record<AnswerId, React.Re
     async (i: number, opts: { instant?: boolean; announce?: boolean } = {}) => {
       const t = ++token.current;
       const Q = QUERIES[i];
+      setOwn(false);
+      setCursor(0);
       setCurrent(i);
       if (opts.instant) {
         setQuery(Q.q);
@@ -200,13 +221,52 @@ export function HeroSearchDemo({ answers }: { answers: Record<AnswerId, React.Re
     run(i, { instant: flags.current.reduced, announce: true });
   };
 
+  /** The visitor's own search: stop the demo and show what matches. */
+  const type = (text: string) => {
+    token.current++;
+    setAutoplay(false);
+    setOwn(true);
+    setCurrent(-1);
+    setQuery(text);
+    setCursor(0);
+    setShown(null);
+    setPhase("results");
+    setList((l) => ({ groups: search(text), active: true, n: l.n }));
+  };
+
+  const rowCount = list.groups.reduce((n, [, rows]) => n + rows.length, 0);
+
+  const openRow = (label: string) => {
+    const hit = INDEX.find((e) => e.label === label);
+    const id = hit?.answer ?? (current >= 0 ? QUERIES[current].answer : null);
+    if (!id) return;
+    token.current++;
+    setAutoplay(false);
+    setShown(id);
+    setPhase("open");
+    setSay(QUERIES.find((Q) => Q.answer === id)?.say.replace(/^Searching \w+ finds/, "Opened") ?? "");
+  };
+
+  const onKey = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      if (rowCount) setCursor((k) => (k + (e.key === "ArrowDown" ? 1 : rowCount - 1)) % rowCount);
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      const row = list.groups.flatMap(([, rows]) => rows)[cursor];
+      if (row) openRow(row[1]);
+    } else if (e.key === "Escape") {
+      type("");
+    }
+  };
+
   const togglePlay = () => {
     const on = !flags.current.auto;
     setAutoplay(on);
     if (on) run((current + 1) % QUERIES.length);
   };
 
-  let first = list.active;
+  let index = -1;
   return (
     <div
       className="site-demo-wrap"
@@ -224,35 +284,59 @@ export function HeroSearchDemo({ answers }: { answers: Record<AnswerId, React.Re
         onPointerEnter={() => (flags.current.hovering = true)}
         onPointerLeave={() => (flags.current.hovering = false)}
       >
-        <div className="site-pal" aria-hidden="true">
+        <div className="site-pal" data-own={own || undefined}>
           <div className="site-pal-input">
             {phase === "searching" ? <LoaderCircle size={16} className="site-pal-spin" /> : <Search size={16} />}
             <div className="site-pal-field">
-              <span>{query}</span>
-              <span className="site-caret" />
-              {!query && <span className="site-pal-ph">Search issues, people, wiki, pages…</span>}
+              {/* The demo's typing, with its own caret. The real input takes over on focus. */}
+              {!own && (
+                <span className="site-pal-ghost" aria-hidden="true">
+                  <span>{query}</span>
+                  <span className="site-caret" />
+                  {!query && <span className="site-pal-ph">Search issues, people, wiki, pages…</span>}
+                </span>
+              )}
+              <input
+                type="text"
+                value={own ? query : ""}
+                placeholder={own ? "Try meera, release or bug" : undefined}
+                aria-label="Try a search in the example workspace"
+                autoComplete="off"
+                spellCheck={false}
+                maxLength={40}
+                onFocus={() => !own && type("")}
+                onChange={(e) => type(e.target.value)}
+                onKeyDown={onKey}
+              />
             </div>
             <Kbd>esc</Kbd>
           </div>
-          <div key={list.n} className={list.n > 0 && !reduced ? "site-pal-list is-fresh" : "site-pal-list"}>
+          <div key={list.n} className={list.n > 0 && !reduced && !own ? "site-pal-list is-fresh" : "site-pal-list"}>
             {list.groups.map(([label, rows]) => [
               <p key={label} className="site-pal-group">
                 {label}
               </p>,
               ...rows.map(([kind, text, hint]) => {
                 const Icon = ICON[kind];
-                const active = first;
-                first = false;
+                index++;
+                const active = list.active && index === cursor;
                 return (
-                  <div key={`${label}-${text}`} className={active ? "site-pal-row is-active" : "site-pal-row"}>
+                  <button
+                    key={`${label}-${text}`}
+                    type="button"
+                    tabIndex={-1} // reached with the arrow keys from the search box
+                    className={active ? "site-pal-row is-active" : "site-pal-row"}
+                    onClick={() => openRow(text)}
+                  >
                     <Icon size={16} />
                     <span className="site-pal-lbl">{text}</span>
                     {hint && <span className="site-pal-hint">{hint}</span>}
                     <CornerDownLeft size={14} className="site-pal-enter" />
-                  </div>
+                  </button>
                 );
               }),
             ])}
+            {own && rowCount === 0 && <p className="site-pal-none">Nothing by that name in this example. Try “meera” or “checkout”.</p>}
           </div>
           <div className="site-pal-foot">
             <span>
@@ -273,7 +357,7 @@ export function HeroSearchDemo({ answers }: { answers: Record<AnswerId, React.Re
       </div>
 
       <div className="site-try" role="group" aria-label="Try a search in the example">
-        <span className="site-try-label">Try</span>
+        <span className="site-try-label">Type your own, or try</span>
         {QUERIES.map((Q, i) => (
           <button key={Q.q} type="button" className="site-chip" aria-pressed={current === i} onClick={() => pick(i)}>
             {Q.q}

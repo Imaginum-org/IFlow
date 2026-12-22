@@ -1,5 +1,10 @@
 # IFlow website v2: "Where are we?"
 
+> **Changed 2026-12-22:** the serif and Inter are replaced by one family, Figtree, on the website and for the app's page
+> titles (the app's other text stays Inter). The static product miniatures on the homepage and Product page are now
+> video clips, the hero search can be typed in, and signed-in people get a "Welcome back" section at `/`. Where this
+> document says otherwise, the code is right.
+
 Design spec for the public website (header, footer, home, product, pricing, contact, security, privacy, terms, 404) and the visual shell of the auth pages. Written for the engineer who will build it.
 
 **Visual source of truth.** These prototypes match this spec. Open them straight from disk in a browser.

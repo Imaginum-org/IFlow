@@ -5,7 +5,7 @@ import { SectionNav } from "@/components/site/ScrollSpy";
 import { Slab } from "@/components/site/Slab";
 import { Crumb, Frame } from "@/components/site/mini/atoms";
 import { PersonView } from "@/components/site/mini/answers";
-import { VIEWS } from "@/components/site/mini/views";
+import { ProductVideo } from "@/components/site/ProductVideo";
 
 export const metadata: Metadata = {
   title: "Product · IFlow",
@@ -27,7 +27,7 @@ const MORE = [
 /**
  * A label pinned beside the large miniature (≥ 1280px only; the points list covers smaller
  * screens). `anchor` names the element in the view that the leader ends on: its data-anchor
- * value (see mini/views.tsx and the anchor list in site.css).
+ * value (see mini/answers.tsx and the anchor list in site.css).
  */
 type Annotation = { side: "l" | "r"; anchor: string; text: string };
 
@@ -40,10 +40,10 @@ type Spread = {
   points: string[];
   visual: React.ReactNode;
   annotations: Annotation[];
+  /** The visual is a product clip: wider, and with controls assistive tech can reach. */
+  clip?: boolean;
   slab?: boolean;
 };
-
-const projectCrumb = (last: string) => <Crumb trail={["Website relaunch"]} last={last} />;
 
 const SPREADS: Spread[] = [
   {
@@ -61,15 +61,9 @@ const SPREADS: Spread[] = [
       "Drag and drop, quick add and keyboard-friendly panels",
       "Comments with @mentions and screenshots, and the full history of every ticket",
     ],
-    visual: (
-      <Frame flow avatars={["RS", "MJ", "AK"]} crumb={projectCrumb(VIEWS.board.crumb)}>
-        <VIEWS.board.View />
-      </Frame>
-    ),
-    annotations: [
-      { side: "l", anchor: "board-todo", text: "Priorities, due dates, labels and several assignees per ticket" },
-      { side: "r", anchor: "board-shipped", text: "Comments with @mentions and screenshots on every ticket" },
-    ],
+    visual: <ProductVideo id="board" />,
+    clip: true,
+    annotations: [],
   },
   {
     id: "page-tracker",
@@ -83,15 +77,9 @@ const SPREADS: Spread[] = [
       "Mirrored to board tickets so nothing is tracked twice",
       "A full audit trail of who changed what",
     ],
-    visual: (
-      <Frame flow avatars={["AK", "RS", "MJ"]} crumb={projectCrumb(VIEWS.tracker.crumb)}>
-        <VIEWS.tracker.View />
-      </Frame>
-    ),
-    annotations: [
-      { side: "r", anchor: "tracker-review", text: "Reviews and approvals at every stage" },
-      { side: "r", anchor: "tracker-bugs", text: "Test cases with pass/fail, and bugs that block completion" },
-    ],
+    visual: <ProductVideo id="tracker" />,
+    clip: true,
+    annotations: [],
     slab: true,
   },
   {
@@ -101,16 +89,9 @@ const SPREADS: Spread[] = [
     title: "Schedule, run and remember meetings.",
     body: "Connect your workspace’s Google account once. Meetings created in IFlow go to everyone’s Google Calendar with a Meet link, and attendance comes back from Google Meet.",
     points: ["One-off and recurring meetings", "Move or cancel a single occurrence", "Who joined, when, and who didn’t"],
-    visual: (
-      <Frame flow avatars={["RS", "MJ", "DV"]} crumb={projectCrumb(VIEWS.meeting.crumb)}>
-        <VIEWS.meeting.View />
-      </Frame>
-    ),
-    annotations: [
-      { side: "l", anchor: "meeting-head", text: "One-off and recurring meetings" },
-      { side: "r", anchor: "meeting-missed", text: "Who joined, when, and who didn’t" },
-      { side: "l", anchor: "meeting-earlier", text: "Move or cancel a single occurrence" },
-    ],
+    visual: <ProductVideo id="meeting" />,
+    clip: true,
+    annotations: [],
   },
   {
     id: "wiki",
@@ -119,16 +100,9 @@ const SPREADS: Spread[] = [
     title: "A wiki the team keeps current.",
     body: "Write specs, onboarding guides and checklists together in real time. Each project has its own space, so docs sit next to the work they describe.",
     points: ["Live collaborative editing", "Headings, lists, quotes and code blocks", "Organised by project"],
-    visual: (
-      <Frame flow avatars={["AK", "RS"]} crumb={projectCrumb(VIEWS.wiki.crumb)}>
-        <VIEWS.wiki.View />
-      </Frame>
-    ),
-    annotations: [
-      { side: "l", anchor: "wiki-tree", text: "Organised by project" },
-      { side: "r", anchor: "wiki-live", text: "Live collaborative editing" },
-      { side: "r", anchor: "wiki-code", text: "Headings, lists, quotes and code blocks" },
-    ],
+    visual: <ProductVideo id="wiki" />,
+    clip: true,
+    annotations: [],
   },
   {
     id: "people",
@@ -173,8 +147,8 @@ function SpreadContent({ s }: { s: Spread }) {
           </ul>
         </div>
       </div>
-      <div className="site-spread-stage" aria-hidden="true">
-        <div className="site-spread-visual">
+      <div className="site-spread-stage" aria-hidden={s.clip ? undefined : true}>
+        <div className={s.clip ? "site-spread-clip" : "site-spread-visual"}>
           {s.visual}
           {s.annotations.map((a) => (
             <span

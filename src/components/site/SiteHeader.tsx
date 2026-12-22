@@ -66,7 +66,7 @@ export function SiteHeader({ nav }: { nav: SiteNavItem[] }) {
         return;
       }
       if (e.key !== "Tab" || !sheet || !btnRef.current) return;
-      const items = [btnRef.current, ...Array.from(sheet.querySelectorAll<HTMLElement>("a[href], button"))];
+      const items = [btnRef.current, ...Array.from(sheet.querySelectorAll<HTMLElement>("a[href], button")).filter((el) => el.offsetParent !== null)];
       const i = items.indexOf(document.activeElement as HTMLElement);
       if (e.shiftKey && i <= 0) {
         e.preventDefault();
@@ -123,6 +123,10 @@ export function SiteHeader({ nav }: { nav: SiteNavItem[] }) {
           <Link className={siteButton("primary", "sm", "site-header-cta-m")} href="/signup">
             Get started
           </Link>
+          {/* Replaces the two above when the page shows "Welcome back" (site.css, data-signed-in). */}
+          <Link className={siteButton("primary", "sm", "site-header-open")} href="/overview">
+            Open IFlow
+          </Link>
           <button
             ref={btnRef}
             type="button"
@@ -157,7 +161,12 @@ export function SiteHeader({ nav }: { nav: SiteNavItem[] }) {
             </li>
           ))}
         </ul>
-        <div className="site-sheet-actions">
+        <div className="site-sheet-actions site-sheet-open">
+          <Link className={siteButton("primary")} href="/overview" onClick={() => close(false)}>
+            Open IFlow
+          </Link>
+        </div>
+        <div className="site-sheet-actions site-sheet-guest">
           <Link className={siteButton("secondary")} href="/login" onClick={() => close(false)}>
             Sign in
           </Link>
