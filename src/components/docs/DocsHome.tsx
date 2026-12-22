@@ -32,7 +32,8 @@ function matches(doc: DocRow, filter: Filter, me: string): boolean {
   return doc.kind === "FILE" || provider === "other";
 }
 
-export function DocsHome({ projectName }: { projectName: string }) {
+/** `inBoard`: shown in a board's Docs tab, without the tree beside it. */
+export function DocsHome({ projectName, inBoard }: { projectName: string; inBoard?: boolean }) {
   const { docs, me, create } = useDocs();
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
@@ -51,8 +52,8 @@ export function DocsHome({ projectName }: { projectName: string }) {
             <h2 className="text-xl font-semibold text-foreground">Docs in {projectName}</h2>
             <p className="text-sm text-muted-foreground mt-0.5">Pages written here, Google Docs, Word and files, in one place.</p>
           </div>
-          {/* On large screens it is above the tree, next to this. */}
-          <div className="lg:hidden">
+          {/* Where the tree is shown (large screens), the button is above it. */}
+          <div className={inBoard ? undefined : "lg:hidden"}>
             <CreateMenu onCreate={(kind) => create(kind)} />
           </div>
         </div>

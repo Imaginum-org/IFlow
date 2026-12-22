@@ -4,11 +4,13 @@
  * (accepting an invite, where nobody is signed in yet): pass the company id explicitly.
  */
 import type { Department, Prisma } from "@prisma/client";
-import type { ScopedPrisma, Tx } from "@/lib/prisma";
 import { defaultBoardIds, defaultMemberIds, OPEN_DEFAULTS, type AccessDefaults, type Person } from "@/lib/authz/default-access";
 
-/** The scoped client, one of its transactions, or a base-client transaction (same API). */
-type Db = ScopedPrisma | Tx | Prisma.TransactionClient;
+/**
+ * The scoped client, one of its transactions, or a base-client transaction (same API). Named only by
+ * what is used here: having TypeScript compare the full client types exceeds its depth limit.
+ */
+type Db = { organization: object; board: object; user: object };
 const plain = (db: Db) => db as unknown as Prisma.TransactionClient;
 
 export async function loadAccessDefaults(db: Db, orgId: string): Promise<AccessDefaults> {

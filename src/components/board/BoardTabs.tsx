@@ -18,6 +18,7 @@ export function BoardTabs({ boardId, scrum }: { boardId: string; scrum: boolean 
     { href: base, label: "Board" },
     { href: `${base}/list`, label: "List" },
     { href: `${base}/calendar`, label: "Calendar" },
+    { href: `${base}/docs`, label: "Docs" },
     { href: `${base}/releases`, label: "Releases" },
     ...(scrum ? [{ href: `${base}/reports`, label: "Reports" }] : []),
   ];

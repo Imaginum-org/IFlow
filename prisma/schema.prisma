@@ -107,6 +107,8 @@ model Organization {
   expenseSplits        ExpenseSplit[]
   notebooks            Notebook[]
   docVersions          DocVersion[]
+  teams                Team[]
+  teamMembers          TeamMember[]
   trackerPages         TrackerPage[]
   workItems            WorkItem[]
   workItemSubmissions  WorkItemSubmission[]
@@ -255,6 +257,8 @@ model User {
   createdNotebooks       Notebook[]           @relation("NotebookCreator")
   editedNotebooks        Notebook[]           @relation("NotebookEditor")
   editedDocVersions      DocVersion[]         @relation("DocVersionEditor")
+  createdTeams           Team[]               @relation("TeamCreator")
+  teamMemberships        TeamMember[]
   ticketsAssigned        Ticket[]             @relation("AssignedTo")
   ticketsCreated         Ticket[]             @relation("CreatedBy")
   accessibleBoards       Board[]              @relation("BoardAccess")
@@ -872,6 +876,38 @@ model ExpenseSplit {
 // ─────────────────────────────────────────────────────────────────────────────
 // Wiki
 // ─────────────────────────────────────────────────────────────────────────────
+
+/// A group of people in the company, made by anyone in it. Being in a team gives no access to anything.
+model Team {
+  id             String       @id @default(cuid())
+  organizationId String       @default(dbgenerated("current_setting('app.org_id'::text)"))
+  name           String
+  description    String?
+  /// Anyone in the company can join by themselves; otherwise a member has to add them.
+  openToJoin     Boolean      @default(true)
+  createdById    String?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  createdBy      User?        @relation("TeamCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  members        TeamMember[]
+
+  @@unique([organizationId, name])
+}
+
+model TeamMember {
+  organizationId String       @default(dbgenerated("current_setting('app.org_id'::text)"))
+  teamId         String
+  userId         String
+  joinedAt       DateTime     @default(now())
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  team           Team         @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([teamId, userId])
+  @@index([userId])
+  @@index([organizationId])
+}
 
 enum DocKind {
   /// Written in IFlow.

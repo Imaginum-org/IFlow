@@ -1,5 +1,6 @@
 import {
   Users,
+  UsersRound,
   BarChart2,
   Settings,
   Home,
@@ -54,6 +55,7 @@ export const NAV_GROUPS: NavGroup[] = [
     label: "Team",
     items: [
       { label: "People", href: "/people", icon: Users, subtitle: "Your team members" },
+      { label: "Teams", href: "/teams", icon: UsersRound, subtitle: "Groups of people who work together" },
       { label: "Reports", href: "/reports", icon: BarChart2, subtitle: "Team throughput and productivity" },
       { label: "Project Expenses", href: "/expenses", icon: Banknote, subtitle: "Track expenses and shared splits" },
     ],

@@ -102,7 +102,8 @@ Slack-style team chat inside the workspace, tied to the issues. Code: `src/app/(
 ## Docs
 
 One place per project for everything written down (called Wiki until December 2026; `/wiki` links still work). Documents
-form a tree: any document can sit under another, up to 8 deep.
+form a tree: any document can sit under another, up to 8 deep. They are in the sidebar and in every board's **Docs** tab
+(the boards of one project share the same documents).
 
 | Feature | What it does | Who |
 |---|---|---|
@@ -121,6 +122,20 @@ Documents are rows of `Notebook`; `kind` is `PAGE`, `LINK` or `FILE`. A page's a
 from a page they have open, so people should reload after such a release.
 Code: `src/app/(app)/docs`, `src/components/docs`, `src/lib/docs`, `src/server/actions/doc.actions.ts`,
 `services/realtime`, [REALTIME.md](REALTIME.md).
+
+## Teams
+
+Named groups of people, in the sidebar under Team. A team page shows its people and every open issue assigned to them, as
+far as the reader may open those issues. Being in a team gives no access to anything.
+
+| Action | Who |
+|---|---|
+| Create a team | everyone |
+| Join | everyone, if the team is open to the workspace; otherwise a member adds people |
+| Edit, add people | the team's members, its creator, Admin, Manager |
+| Remove others, delete the team | its creator, Admin, Manager |
+
+Code: `src/app/(app)/teams`, `src/components/teams`, `src/lib/teams.ts`, `src/server/actions/team.actions.ts`.
 
 ## More
 
