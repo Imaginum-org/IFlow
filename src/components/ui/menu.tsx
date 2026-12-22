@@ -11,6 +11,7 @@
  *  - Escape closes and returns focus to the trigger. It calls preventDefault, so a
  *    Sheet or Dialog underneath stays open (see overlay.ts).
  *  - A press outside, or focus leaving the widget, closes it.
+ *  - It opens downwards, or upwards when it would be cut off below and there is more room above.
  * Menu keyboard
  *  - Trigger: Enter / Space / ArrowDown open on the first item, ArrowUp on the last.
  *  - Inside: ArrowUp / ArrowDown move (and wrap), Home / End jump, a letter jumps to
@@ -20,7 +21,7 @@
  */
 
 import Link from "next/link";
-import { createContext, useCallback, useContext, useEffect, useId, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 
 type Focus = "first" | "last" | "panel";
@@ -50,8 +51,29 @@ interface AnchoredProps {
 }
 
 const PANEL_BASE =
-  "absolute top-full mt-1.5 z-dropdown bg-popover text-popover-foreground rounded-xl shadow-pop border border-surface-border/60 outline-none animate-in fade-in zoom-in-95 duration-150";
-const ALIGN = { start: "left-0 origin-top-left", end: "right-0 origin-top-right", stretch: "left-0 right-0 origin-top" };
+  "absolute z-dropdown bg-popover text-popover-foreground rounded-xl shadow-pop border border-surface-border/60 outline-none animate-in fade-in zoom-in-95 duration-150";
+const ALIGN = { start: "left-0", end: "right-0", stretch: "left-0 right-0" };
+const ORIGIN = {
+  down: { start: "origin-top-left", end: "origin-top-right", stretch: "origin-top" },
+  up: { start: "origin-bottom-left", end: "origin-bottom-right", stretch: "origin-bottom" },
+};
+const placed = (align: keyof typeof ALIGN, up: boolean) => cn(up ? "bottom-full mb-1.5" : "top-full mt-1.5", ALIGN[align], ORIGIN[up ? "up" : "down"][align]);
+/** A menu is as wide as its longest item, not as its trigger (often a small icon button). `className` can set a width. */
+const MENU_WIDTH = "w-max min-w-44 max-w-[min(20rem,calc(100vw-2rem))]";
+
+/** Room above and below an element inside everything that would cut a panel off. */
+function roomAround(el: HTMLElement): { above: number; below: number } {
+  let top = 0;
+  let bottom = window.innerHeight;
+  for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+    if (getComputedStyle(p).overflowY === "visible") continue;
+    const r = p.getBoundingClientRect();
+    top = Math.max(top, r.top);
+    bottom = Math.min(bottom, r.bottom);
+  }
+  const r = el.getBoundingClientRect();
+  return { above: r.top - top, below: bottom - r.bottom };
+}
 
 /** Open/close state plus the dismissal rules both widgets share. */
 function useAnchored(
@@ -70,6 +92,15 @@ function useAnchored(
   const panelRef = useRef<HTMLDivElement>(null);
   const focusOnOpen = useRef<Focus>("panel");
   const panelId = useId();
+  const [up, setUp] = useState(false);
+
+  // Before it's painted: flip the panel up if it doesn't fit below.
+  useLayoutEffect(() => {
+    if (!open || !wrapperRef.current || !panelRef.current) return setUp(false);
+    const need = panelRef.current.offsetHeight + 10;
+    const { above, below } = roomAround(wrapperRef.current);
+    setUp(need > below && above > below);
+  }, [open]);
 
   const setOpen = useCallback((next: boolean) => {
     if (next === openRef.current) return;
@@ -145,7 +176,7 @@ function useAnchored(
     if (openRef.current && next && wrapperRef.current && !wrapperRef.current.contains(next)) setOpen(false);
   };
 
-  return { open, close, wrapperRef, panelRef, panelId, triggerProps, onWrapperBlur };
+  return { open, up, close, wrapperRef, panelRef, panelId, triggerProps, onWrapperBlur };
 }
 
 function menuItems(panel: HTMLElement): HTMLElement[] {
@@ -171,7 +202,7 @@ export function Popover({
   label: string;
 }) {
   const { trigger, children, align = "end", className, wrapperClassName } = props;
-  const { open, close, wrapperRef, panelRef, panelId, triggerProps, onWrapperBlur } = useAnchored("dialog", props);
+  const { open, up, close, wrapperRef, panelRef, panelId, triggerProps, onWrapperBlur } = useAnchored("dialog", props);
 
   return (
     <PopoverContext.Provider value={{ close }}>
@@ -190,7 +221,7 @@ export function Popover({
                 close();
               }
             }}
-            className={cn(PANEL_BASE, ALIGN[align], className)}
+            className={cn(PANEL_BASE, placed(align, up), className)}
           >
             {children}
           </div>
@@ -210,7 +241,7 @@ export function Menu({
   label: string;
 }) {
   const { trigger, children, align = "end", className, wrapperClassName } = props;
-  const { open, close, wrapperRef, panelRef, panelId, triggerProps, onWrapperBlur } = useAnchored("menu", props);
+  const { open, up, close, wrapperRef, panelRef, panelId, triggerProps, onWrapperBlur } = useAnchored("menu", props);
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     const panel = panelRef.current;
@@ -263,7 +294,7 @@ export function Menu({
             aria-label={label}
             tabIndex={-1}
             onKeyDown={onKeyDown}
-            className={cn(PANEL_BASE, ALIGN[align], "p-1.5", className)}
+            className={cn(PANEL_BASE, placed(align, up), align !== "stretch" && MENU_WIDTH, "p-1.5", className)}
           >
             {children}
           </div>
@@ -274,7 +305,7 @@ export function Menu({
 }
 
 const ITEM_BASE =
-  "w-full flex items-center gap-2.5 px-2 min-h-8 py-1 rounded-md text-sm text-left text-foreground/85 outline-none transition-colors hover:bg-surface-hover hover:text-foreground focus:bg-surface-hover focus:text-foreground disabled:opacity-50 disabled:pointer-events-none";
+  "w-full flex items-center gap-2.5 px-2 min-h-8 py-1 rounded-md text-sm text-left text-foreground/85 [&>svg]:shrink-0 outline-none transition-colors hover:bg-surface-hover hover:text-foreground focus:bg-surface-hover focus:text-foreground disabled:opacity-50 disabled:pointer-events-none";
 
 export function MenuItem({
   children,

@@ -1,18 +1,32 @@
 "use client";
 
-import { useState, useRef, useEffect, useMemo, useCallback } from "react";
+import { useState, useRef, useEffect, useMemo, useCallback, useImperativeHandle } from "react";
 import type { User } from "@prisma/client";
-import { ImagePlus, Loader2 } from "lucide-react";
+import { AtSign, ImagePlus, Loader2, Megaphone } from "lucide-react";
 import { toast } from "sonner";
 import { splitBodyByMentions } from "@/lib/mentions";
 import { avatarTextColor } from "@/components/shared/avatar-text";
-import { imageFiles, RichText, useImageUploads, withSnippet } from "@/components/shared/ImageAttachments";
+import { ImageStrip, imageFiles, pastedImages, RichText, useAutoGrow, useImageUploads } from "@/components/shared/ImageAttachments";
+import { joinImages, splitImages } from "@/lib/image-text";
 import { cn } from "@/lib/utils";
 
 type Member = Pick<User, "id" | "displayName" | "avatarColor"> & {
   username?: string;
   isActive?: boolean;
 };
+
+/** Something to @mention that isn't one person, e.g. @channel. */
+type MentionGroup = { handle: string; label: string };
+type Option = { key: string; handle: string; label: string; member?: Member };
+
+/** What toolbar buttons can do to the text at the cursor. */
+export interface MentionInputHandle {
+  insert: (text: string) => void;
+  /** Puts marks around the selection (or an empty pair with the cursor inside); takes them off if they're there. */
+  wrap: (mark: string) => void;
+  /** Starts each selected line with `prefix`, or removes it when every line has it. */
+  prefixLines: (prefix: string) => void;
+}
 
 interface MentionInputProps {
   value: string;
@@ -36,13 +50,32 @@ interface MentionInputProps {
   focusKey?: string;
   /** The textarea's id (e.g. for a shortcut that focuses it). */
   id?: string;
+  ref?: React.Ref<MentionInputHandle>;
+  /** Shown first in the @ list. */
+  groups?: MentionGroup[];
+  /** More buttons after "attach image" and "mention". */
+  tools?: React.ReactNode;
+  /** The end of the button row (e.g. Send). */
+  actions?: React.ReactNode;
+  /** Whether images are still uploading: sending now would leave them behind. */
+  onUploadingChange?: (uploading: boolean) => void;
+  onEscape?: () => void;
+  /** Arrow up in an empty box (chat: edit your last message). */
+  onArrowUpEmpty?: () => void;
 }
+
+/** The small buttons under the text (also used by the chat composer). */
+export const TOOL_BUTTON =
+  "h-7 w-7 shrink-0 flex items-center justify-center rounded-md text-muted-foreground hover:text-foreground hover:bg-surface-hover transition-colors disabled:opacity-60 focus-visible:outline-none focus-visible:shadow-focus";
 
 function initialsOf(name: string) {
   return name.split(" ").slice(0, 2).map((w) => w[0]).join("").toUpperCase();
 }
 
-/** Textarea with @mention autocomplete (member list + search filter). */
+/**
+ * Textarea with @mention autocomplete (member list + search filter) and images. `value` holds the
+ * images as markdown after the text; here they are pictures under the text (src/lib/image-text.ts).
+ */
 export function MentionInput({
   value,
   onChange,
@@ -59,6 +92,13 @@ export function MentionInput({
   onTyping,
   focusKey,
   id,
+  ref,
+  groups,
+  tools,
+  actions,
+  onUploadingChange,
+  onEscape,
+  onArrowUpEmpty,
 }: MentionInputProps) {
   const [open, setOpen] = useState(false);
   const [highlight, setHighlight] = useState(0);
@@ -71,44 +111,54 @@ export function MentionInput({
   valueRef.current = value;
   const [dragOver, setDragOver] = useState(false);
 
-  // Screenshots: paste, drop or pick; each lands as ![name](url) on its own line at the cursor.
+  const { text, images } = useMemo(() => splitImages(value), [value]);
+  useAutoGrow(textareaRef, text, 260);
+  const setText = (t: string) => {
+    valueRef.current = joinImages(t, images);
+    onChange(valueRef.current);
+  };
+
+  // Screenshots: paste, drop or pick; each is kept after the text and shown as a picture.
   const insertImage = useCallback(
     (snippet: string) => {
-      const el = textareaRef.current;
-      const { next, cursor } = withSnippet(el, valueRef.current, snippet);
+      const now = splitImages(valueRef.current);
+      const next = joinImages(now.text, [...now.images, { raw: snippet }]);
       if (maxLength && next.length > maxLength) {
-        toast.error("Not enough room left in this comment for another image");
+        toast.error("Not enough room left here for another image");
         return;
       }
       valueRef.current = next;
       onChange(next);
-      requestAnimationFrame(() => {
-        el?.focus();
-        el?.setSelectionRange(cursor, cursor);
-      });
+      requestAnimationFrame(() => textareaRef.current?.focus({ preventScroll: true }));
     },
     [maxLength, onChange]
   );
-  const { uploading, handleFiles } = useImageUploads(insertImage);
+  const { pending, uploading, handleFiles } = useImageUploads(insertImage);
+  const uploadingRef = useRef(onUploadingChange);
+  uploadingRef.current = onUploadingChange;
+  useEffect(() => uploadingRef.current?.(uploading > 0), [uploading]);
 
   const activeMembers = useMemo(
     () => members.filter((m) => m.isActive !== false),
     [members]
   );
 
-  const suggestions = useMemo(() => {
+  const suggestions = useMemo((): Option[] => {
     const q = token.toLowerCase();
-    return activeMembers
-      .filter(
-        (m) =>
-          (m.username ?? "").toLowerCase().includes(q) ||
-          m.displayName.toLowerCase().includes(q)
-      )
-      .slice(0, 7);
-  }, [activeMembers, token]);
+    const wide = (groups ?? []).filter((g) => g.handle.startsWith(q)).map((g) => ({ key: `group:${g.handle}`, handle: g.handle, label: g.label }));
+    const people = activeMembers
+      .filter((m) => (m.username ?? "").toLowerCase().includes(q) || m.displayName.toLowerCase().includes(q))
+      .slice(0, 7)
+      .map((m) => ({ key: m.id, handle: m.username ?? m.displayName.toLowerCase().replace(/\s+/g, "_"), label: m.displayName, member: m }));
+    // While searching, people come first: Enter after "@ch" should pick Charu before @channel.
+    return q ? [...people, ...wide] : [...wide, ...people];
+  }, [activeMembers, groups, token]);
 
   useEffect(() => {
-    if (autoFocus) textareaRef.current?.focus();
+    const el = textareaRef.current;
+    if (!autoFocus || !el) return;
+    el.focus();
+    el.setSelectionRange(el.value.length, el.value.length); // editing starts at the end of the text
   }, [autoFocus, focusKey]);
 
   useEffect(() => setHighlight(0), [token]);
@@ -132,22 +182,55 @@ export function MentionInput({
     }
   };
 
-  const pick = (m: Member) => {
-    if (tokenStart === null) return;
-    const username = m.username ?? m.displayName.toLowerCase().replace(/\s+/g, "_");
-    const before = value.slice(0, tokenStart);
-    const after = value.slice(textareaRef.current?.selectionStart ?? value.length);
-    const next = `${before}@${username} ${after}`;
-    onChange(next);
-    setOpen(false);
+  /** Replace the text between two positions, and select from `selStart` to `selEnd` afterwards. */
+  const replace = (start: number, end: number, insert: string, selStart: number, selEnd = selStart) => {
+    const next = text.slice(0, start) + insert + text.slice(end);
+    setText(next);
     requestAnimationFrame(() => {
       const el = textareaRef.current;
-      if (el) {
-        const pos = before.length + username.length + 2;
-        el.focus();
-        el.setSelectionRange(pos, pos);
-      }
+      if (!el) return;
+      el.focus();
+      el.setSelectionRange(selStart, selEnd);
+      updateToken(next, selEnd);
     });
+  };
+  const selection = () => ({ start: textareaRef.current?.selectionStart ?? text.length, end: textareaRef.current?.selectionEnd ?? text.length });
+
+  const pick = (o: Option) => {
+    if (tokenStart === null) return;
+    setOpen(false);
+    replace(tokenStart, textareaRef.current?.selectionStart ?? text.length, `@${o.handle} `, tokenStart + o.handle.length + 2);
+  };
+  const insert = (t: string) => {
+    const { start, end } = selection();
+    replace(start, end, t, start + t.length);
+  };
+  const startMention = () => {
+    const { start } = selection();
+    insert(start > 0 && !/[\s(>"']/.test(text[start - 1]!) ? " @" : "@");
+  };
+  const wrap = (mark: string) => {
+    let { start, end } = selection();
+    while (start < end && /\s/.test(text[start]!)) start++;
+    while (end > start && /\s/.test(text[end - 1]!)) end--;
+    const inner = text.slice(start, end);
+    const n = mark.length;
+    if (start >= n && text.slice(start - n, start) === mark && text.slice(end, end + n) === mark) replace(start - n, end + n, inner, start - n, end - n);
+    else replace(start, end, mark + inner + mark, start + n, end + n);
+  };
+  const prefixLines = (prefix: string) => {
+    const { start, end } = selection();
+    const from = text.lastIndexOf("\n", start - 1) + 1;
+    const nl = text.indexOf("\n", end);
+    const to = nl < 0 ? text.length : nl;
+    const lines = text.slice(from, to).split("\n");
+    const out = (lines.every((l) => l.startsWith(prefix)) ? lines.map((l) => l.slice(prefix.length)) : lines.map((l) => prefix + l)).join("\n");
+    replace(from, to, out, from + out.length);
+  };
+  useImperativeHandle(ref, () => ({ insert, wrap, prefixLines }));
+  const submit = () => {
+    if (uploading > 0) return void toast("The image is still uploading. Try again in a moment.");
+    onSubmit();
   };
 
   return (
@@ -167,12 +250,13 @@ export function MentionInput({
         handleFiles(files);
       }}
     >
+      <div className="rounded-xl bg-surface-base border border-surface-border focus-within:border-primary/60 transition-colors">
       <textarea
         id={id}
         ref={textareaRef}
-        value={value}
+        value={text}
         onChange={(e) => {
-          onChange(e.target.value);
+          setText(e.target.value);
           updateToken(e.target.value, e.target.selectionStart ?? e.target.value.length);
           if (e.target.value) onTyping?.();
         }}
@@ -189,13 +273,19 @@ export function MentionInput({
             }
             if (e.key === "Escape") { e.preventDefault(); setOpen(false); return; } // keep the panel open
           }
+          if (e.key === "Escape" && onEscape) { e.preventDefault(); onEscape(); return; }
+          if (e.key === "ArrowUp" && onArrowUpEmpty && !value && !e.shiftKey) { e.preventDefault(); onArrowUpEmpty(); return; }
+          if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && tools) {
+            const mark = { b: "*", i: "_", e: "`" }[e.key.toLowerCase()];
+            if (mark) { e.preventDefault(); wrap(mark); return; }
+          }
           if (e.key === "Enter" && (e.ctrlKey || e.metaKey || (submitOnEnter && !e.shiftKey && !e.nativeEvent.isComposing))) {
             e.preventDefault();
-            onSubmit();
+            submit();
           }
         }}
         onPaste={(e) => {
-          const files = imageFiles(e.clipboardData?.items);
+          const files = submitting ? [] : pastedImages(e.clipboardData);
           if (files.length === 0) return; // normal text paste
           e.preventDefault();
           handleFiles(files);
@@ -203,21 +293,41 @@ export function MentionInput({
         onBlur={() => setTimeout(() => setOpen(false), 150)}
         rows={rows}
         placeholder={placeholder ?? "Leave a comment… (type @ to mention)"}
-        className="w-full px-3 py-2.5 pr-10 rounded-xl text-sm text-foreground bg-surface-base border border-surface-border outline-none resize-none placeholder:text-tertiary focus:border-primary/60 transition-colors"
+        className="block w-full px-3 pt-2.5 pb-1 text-sm leading-6 text-foreground bg-transparent outline-none resize-none placeholder:text-tertiary"
         aria-label={ariaLabel ?? "Comment body"}
         aria-expanded={open}
         aria-autocomplete="list"
       />
+      <ImageStrip
+        images={images}
+        pending={pending}
+        disabled={submitting}
+        onRemove={(i) => {
+          valueRef.current = joinImages(text, images.filter((_, j) => j !== i));
+          onChange(valueRef.current);
+        }}
+        className="px-3 py-2"
+      />
+      <div className="flex items-center gap-0.5 px-1.5 pb-1.5">
       <button
         type="button"
         onClick={() => fileRef.current?.click()}
         disabled={submitting || uploading > 0}
-        className="absolute right-2 top-2 h-7 w-7 flex items-center justify-center rounded-md text-muted-foreground hover:text-foreground hover:bg-surface-hover transition-colors disabled:opacity-60"
+        className={TOOL_BUTTON}
         aria-label={uploading > 0 ? "Uploading image" : "Attach image"}
         title="Attach image"
       >
-        {uploading > 0 ? <Loader2 size={14} className="animate-spin" /> : <ImagePlus size={14} />}
+        {uploading > 0 ? <Loader2 size={15} className="animate-spin" /> : <ImagePlus size={15} />}
       </button>
+      {(members.length > 0 || !!groups?.length) && (
+        <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={startMention} disabled={submitting} className={TOOL_BUTTON} aria-label="Mention someone" title="Mention someone (@)">
+          <AtSign size={15} />
+        </button>
+      )}
+      {tools}
+      {actions && <div className="ml-auto flex items-center gap-1">{actions}</div>}
+      </div>
+      </div>
       <input
         ref={fileRef}
         type="file"
@@ -237,13 +347,14 @@ export function MentionInput({
           aria-label="Mention someone"
         >
           <p className="px-3 pt-2 pb-1 text-xs font-medium text-muted-foreground sticky top-0 bg-surface-elevated">
-            {token ? `Matching “${token}”` : "Team members"}
+            {token ? `Matching “${token}”` : "Mention someone"}
           </p>
-          {suggestions.map((m, i) => (
+          {suggestions.map((o, i) => (
             <button
-              key={m.id}
+              key={o.key}
+              type="button"
               ref={i === highlight ? highlightRef : undefined}
-              onMouseDown={(e) => { e.preventDefault(); pick(m); }}
+              onMouseDown={(e) => { e.preventDefault(); pick(o); }}
               onMouseEnter={() => setHighlight(i)}
               className={`w-full flex items-center gap-2.5 px-3 py-2 text-left transition-colors border-l-2 ${
                 i === highlight ? "bg-primary/15 border-primary" : "border-transparent"
@@ -251,15 +362,21 @@ export function MentionInput({
               role="option"
               aria-selected={i === highlight}
             >
-              <span
-                className="w-6 h-6 rounded-full flex items-center justify-center text-white text-2xs font-semibold flex-shrink-0"
-                style={{ background: m.avatarColor, color: avatarTextColor(m.avatarColor) }}
-              >
-                {initialsOf(m.displayName)}
-              </span>
+              {o.member ? (
+                <span
+                  className="w-6 h-6 rounded-full flex items-center justify-center text-white text-2xs font-semibold flex-shrink-0"
+                  style={{ background: o.member.avatarColor, color: avatarTextColor(o.member.avatarColor) }}
+                >
+                  {initialsOf(o.label)}
+                </span>
+              ) : (
+                <span className="w-6 h-6 rounded-full bg-primary/15 text-primary flex items-center justify-center flex-shrink-0">
+                  <Megaphone size={13} />
+                </span>
+              )}
               <span className="min-w-0">
-                <span className="block text-sm font-semibold text-foreground truncate">{m.displayName}</span>
-                <span className="block text-2xs text-muted-foreground font-mono truncate">@{m.username ?? m.displayName}</span>
+                <span className="block text-sm font-semibold text-foreground truncate">{o.label}</span>
+                <span className="block text-2xs text-muted-foreground font-mono truncate">@{o.handle}</span>
               </span>
             </button>
           ))}

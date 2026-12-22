@@ -4,8 +4,8 @@
  * and resolves them against a user list (username or displayName).
  */
 
-// A mention starts at string start or after whitespace / ( / > / quote
-const BOUNDARY = String.raw`(?:^|[\s(>"'])`;
+// A mention starts at string start or after whitespace / ( / > / quote / a chat formatting mark
+const BOUNDARY = String.raw`(?:^|[\s(>"'*_~])`;
 
 export function extractMentionedUserIds(
   body: string,

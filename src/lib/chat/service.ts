@@ -345,10 +345,12 @@ export async function conversationInfo(
     canManage: boolean;
   };
   mentionable: ChatUser[];
+  /** When the viewer last read it; null for someone who isn't a member. */
+  lastReadAt: string | null;
 }> {
   const c = await prisma.channel.findUniqueOrThrow({
     where: { id: access.id },
-    select: { id: true, kind: true, name: true, topic: true, isDefault: true, dmKey: true, _count: { select: { members: true } } },
+    select: { id: true, kind: true, name: true, topic: true, isDefault: true, dmKey: true, _count: { select: { members: true } }, members: { where: { userId: viewer.id }, select: { lastReadAt: true } } },
   });
   const members =
     c.kind === "PUBLIC"
@@ -377,5 +379,6 @@ export async function conversationInfo(
       canManage: c.kind !== "DM" && (viewer.role === "ADMIN" || access.createdById === viewer.id),
     },
     mentionable: people.filter((u) => u.id !== viewer.id).map(toUser),
+    lastReadAt: c.members[0]?.lastReadAt.toISOString() ?? null,
   };
 }

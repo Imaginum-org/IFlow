@@ -1,3 +1,5 @@
+import { plainLine } from "./format";
+
 /**
  * Team chat rules that both the server and the browser use (no database access here).
  */
@@ -19,6 +21,21 @@ export const QUICK_EMOJI = ["👍", "❤️", "😂", "🎉", "👀", "✅"] as 
 export type ChatEmoji = (typeof CHAT_EMOJI)[number];
 export function isChatEmoji(s: unknown): s is ChatEmoji {
   return typeof s === "string" && (CHAT_EMOJI as readonly string[]).includes(s);
+}
+
+/** What the message box's emoji button offers (messages can hold any emoji). */
+export const COMPOSER_EMOJI = [
+  ...CHAT_EMOJI,
+  "🙂", "😊", "😉", "😍", "😎", "🤩", "🥳", "😇",
+  "🤣", "😬", "🙄", "😴", "😭", "😡", "🤯", "🤷",
+  "👋", "🤝", "💪", "🤞", "👌", "✌️", "👇", "👉",
+  "💬", "📌", "📅", "📎", "🐛", "🔧", "🎯", "🏆",
+] as const;
+
+/** Notifies every member of the channel. Not in direct messages. */
+export const EVERYONE_HANDLES = ["channel", "everyone"] as const;
+export function mentionsEveryone(body: string): boolean {
+  return /(?:^|[\s(>"'*_~])@(?:channel|everyone)(?![a-z0-9_])/i.test(body);
 }
 
 /**
@@ -73,7 +90,7 @@ export function titleFromMessage(body: string, max = 120): string {
   const text = body
     .replace(/!\[[^\]\n]*\]\([^)\s]+\)/g, "[image]")
     .split("\n")
-    .map((l) => l.trim())
+    .map(plainLine)
     .find((l) => l && l !== "[image]");
   if (!text) return "Issue from chat";
   return text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text;

@@ -2,55 +2,23 @@
 
 import { memo, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { CornerDownRight, Link2, Lock, MessageSquareText, MoreHorizontal, Pencil, SmilePlus, SquarePlus, Trash2 } from "lucide-react";
+import { Copy, CornerDownRight, Link2, Lock, MailOpen, MessageSquareText, MoreHorizontal, Pencil, SmilePlus, SquarePlus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
+import { MentionInput } from "@/components/board/MentionInput";
 import { Avatar } from "@/components/shared/Avatar";
 import { RichText } from "@/components/shared/ImageAttachments";
 import { stageOf, StageIcon, TypeIcon } from "@/components/shared/StatusGlyphs";
 import { useClock } from "@/components/shared/clock";
-import { Menu, MenuItem, MenuSeparator, Popover, useCloseOverlay, useConfirm } from "@/components/ui";
-import { splitBodyByMentions } from "@/lib/mentions";
+import { Button, Menu, MenuItem, MenuSeparator, Popover, useCloseOverlay, useConfirm } from "@/components/ui";
+import { splitImages } from "@/lib/image-text";
 import { CHAT_EMOJI, MAX_MESSAGE_LENGTH, QUICK_EMOJI, timeLabel } from "@/lib/chat/rules";
-import type { ChatMessage } from "@/lib/chat/types";
+import type { ChatMessage, ChatUser } from "@/lib/chat/types";
 import { deleteMessage, editMessage, toggleReaction } from "@/server/actions/chat.actions";
+import { EVERYONE } from "./Composer";
+import { renderChatText } from "./MessageText";
 import { cn } from "@/lib/utils";
 
 type IssuePreview = ChatMessage["issues"][number];
-
-/** @mentions highlighted and issue keys the viewer can open turned into links. */
-function renderChatText(text: string, issues: IssuePreview[], viewerUsername?: string) {
-  const byKey = new Map(issues.map((i) => [i.key, i]));
-  const keyRe = byKey.size ? new RegExp(`\\b(${[...byKey.keys()].map((k) => k.replace(/[-]/g, "\\-")).join("|")})\\b`, "g") : null;
-  return splitBodyByMentions(text).map((p, i) => {
-    if (p.isMention) {
-      const lead = p.text.match(/^\s*/)?.[0] ?? "";
-      const handle = p.text.slice(lead.length);
-      const self = viewerUsername && handle.toLowerCase() === `@${viewerUsername.toLowerCase()}`;
-      return (
-        <span key={i}>
-          {lead}
-          <span className={cn("font-medium rounded px-0.5", self ? "bg-amber-400/25 text-foreground" : "text-primary bg-primary/10")}>{handle}</span>
-        </span>
-      );
-    }
-    if (!keyRe) return <span key={i}>{p.text}</span>;
-    const pieces = p.text.split(keyRe);
-    return (
-      <span key={i}>
-        {pieces.map((piece, j) => {
-          const issue = byKey.get(piece);
-          return issue ? (
-            <Link key={j} href={issue.href} className="font-mono text-[0.92em] font-medium text-primary hover:underline" title={issue.title}>
-              {piece}
-            </Link>
-          ) : (
-            piece
-          );
-        })}
-      </span>
-    );
-  });
-}
 
 function IssueCard({ issue }: { issue: IssuePreview }) {
   const stage = stageOf(issue.status);
@@ -114,13 +82,21 @@ export type MessageItemProps = {
   msg: ChatMessage;
   continued: boolean;
   viewer: { id: string; username?: string };
+  /** Who can be @mentioned here. */
+  people: ChatUser[];
+  isDm: boolean;
   /** Member of a channel that isn't archived: can react, reply and edit their own. */
   canWrite: boolean;
   /** Admin or the channel's creator: can delete anyone's message. */
   canModerate: boolean;
   inThread?: boolean;
   highlighted?: boolean;
+  /** Changes to a new number when the message should open for editing (arrow up in the box). */
+  editRequest?: number;
   onReply?: (msg: ChatMessage) => void;
+  onMarkUnread?: (msg: ChatMessage) => void;
+  /** Opens a direct message with someone. */
+  onOpenPerson?: (userId: string) => void;
   onCreateIssue?: (msg: ChatMessage) => void;
   onChanged: (msg: ChatMessage) => void;
   onDeleted: (id: string) => void;
@@ -130,11 +106,16 @@ export const MessageItem = memo(function MessageItem({
   msg,
   continued,
   viewer,
+  people,
+  isDm,
   canWrite,
   canModerate,
   inThread,
   highlighted,
+  editRequest = 0,
   onReply,
+  onMarkUnread,
+  onOpenPerson,
   onCreateIssue,
   onChanged,
   onDeleted,
@@ -144,6 +125,7 @@ export const MessageItem = memo(function MessageItem({
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(msg.body);
   const [busy, setBusy] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const { confirm, dialog } = useConfirm();
   const mine = msg.author?.id === viewer.id;
@@ -152,6 +134,15 @@ export const MessageItem = memo(function MessageItem({
   useEffect(() => {
     if (highlighted) ref.current?.scrollIntoView({ block: "center" });
   }, [highlighted]);
+
+  const bodyRef = useRef(msg.body);
+  bodyRef.current = msg.body;
+  useEffect(() => {
+    if (!editRequest) return;
+    setDraft(bodyRef.current);
+    setEditing(true);
+    ref.current?.scrollIntoView({ block: "nearest" });
+  }, [editRequest]);
 
   if (msg.deleted) {
     // A deleted message stays as a placeholder only while its thread has replies.
@@ -183,6 +174,7 @@ export const MessageItem = memo(function MessageItem({
   };
   const saveEdit = async () => {
     const body = draft.trim();
+    if (busy || uploading) return;
     if (!body || body === msg.body) return setEditing(false);
     setBusy(true);
     const res = await editMessage({ messageId: msg.id, body });
@@ -203,6 +195,18 @@ export const MessageItem = memo(function MessageItem({
     if (!res.success) return toast.error(res.error);
     onDeleted(msg.id);
   };
+  const copyText = async () => {
+    try {
+      await navigator.clipboard.writeText(splitImages(msg.body).text);
+      toast.success("Text copied");
+    } catch {
+      toast.error("Couldn't copy the text");
+    }
+  };
+  const cancelEdit = () => {
+    setEditing(false);
+    setDraft(msg.body);
+  };
   const copyLink = async () => {
     const url = `${window.location.origin}/chat/${msg.channelId}?${msg.parentId ? `thread=${msg.parentId}&` : ""}m=${msg.id}`;
     try {
@@ -218,7 +222,7 @@ export const MessageItem = memo(function MessageItem({
       ref={ref}
       id={`m-${msg.id}`}
       className={cn(
-        "group/msg relative flex items-start gap-3 px-2 -mx-2 rounded-lg hover:bg-surface-hover/50 focus-within:bg-surface-hover/50",
+        "group/msg relative flex items-start gap-3 px-2 -mx-2 rounded-lg hover:bg-surface-hover/50 focus-within:bg-surface-hover/50 has-[[aria-expanded=true]]:z-20",
         continued ? "py-0.5" : "pt-2 pb-0.5",
         highlighted && "chat-flash",
       )}
@@ -235,7 +239,13 @@ export const MessageItem = memo(function MessageItem({
       <div className="min-w-0 flex-1">
         {!continued && (
           <div className="flex items-baseline gap-2">
-            <span className="text-sm font-semibold text-foreground">{msg.author?.displayName ?? "Deleted account"}</span>
+            {msg.author && !mine && !isDm && onOpenPerson ? (
+              <button type="button" onClick={() => onOpenPerson(msg.author!.id)} className="text-sm font-semibold text-foreground hover:underline" title={`Message ${msg.author.displayName}`}>
+                {msg.author.displayName}
+              </button>
+            ) : (
+              <span className="text-sm font-semibold text-foreground">{msg.author?.displayName ?? "Deleted account"}</span>
+            )}
             <time dateTime={msg.createdAt} className="text-2xs text-tertiary tabular-nums">
               {time}
             </time>
@@ -245,34 +255,37 @@ export const MessageItem = memo(function MessageItem({
 
         {editing ? (
           <div className="mt-1">
-            <textarea
-              autoFocus
+            <MentionInput
               value={draft}
+              onChange={setDraft}
+              onSubmit={saveEdit}
+              onEscape={cancelEdit}
+              onUploadingChange={setUploading}
+              members={people}
+              groups={isDm ? undefined : EVERYONE}
               maxLength={MAX_MESSAGE_LENGTH}
-              onChange={(e) => setDraft(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.shiftKey) {
-                  e.preventDefault();
-                  saveEdit();
-                }
-                if (e.key === "Escape") {
-                  e.preventDefault();
-                  setEditing(false);
-                  setDraft(msg.body);
-                }
-              }}
-              rows={Math.min(8, draft.split("\n").length + 1)}
-              aria-label="Edit message"
-              className="w-full px-3 py-2 rounded-lg text-sm text-foreground bg-surface-base border border-primary/50 outline-none resize-none"
+              submitOnEnter
+              submitting={busy}
+              rows={1}
+              autoFocus
+              ariaLabel="Edit message"
+              hint="Enter to save, Esc to cancel"
+              actions={
+                <>
+                  <Button size="sm" variant="ghost" onClick={cancelEdit}>
+                    Cancel
+                  </Button>
+                  <Button size="sm" variant="primary" onClick={saveEdit} disabled={busy || uploading || !draft.trim()}>
+                    {busy ? "Saving…" : "Save"}
+                  </Button>
+                </>
+              }
             />
-            <p className="text-2xs text-tertiary mt-1">
-              Enter to save, Esc to cancel{busy ? " · Saving…" : ""}
-            </p>
           </div>
         ) : (
           <RichText
             text={msg.body}
-            renderText={(t) => renderChatText(t, msg.issues, viewer.username)}
+            renderText={(t) => renderChatText(t, { issues: msg.issues, viewerUsername: viewer.username, people, onOpenPerson: isDm ? undefined : onOpenPerson })}
             className="text-sm text-foreground/90 leading-6"
           />
         )}
@@ -314,7 +327,7 @@ export const MessageItem = memo(function MessageItem({
 
       {/* Actions, shown on hover or keyboard focus */}
       {!editing && (
-        <div className="absolute -top-3 right-2 hidden group-hover/msg:flex group-focus-within/msg:flex items-center gap-0.5 rounded-lg border border-surface-border bg-surface-elevated shadow-pop p-0.5 z-10">
+        <div className="absolute -top-3 right-2 hidden group-hover/msg:flex group-focus-within/msg:flex has-[[aria-expanded=true]]:flex items-center gap-0.5 rounded-lg border border-surface-border bg-surface-elevated shadow-pop p-0.5 z-10">
           {canWrite &&
             QUICK_EMOJI.slice(0, 3).map((e) => (
               <button key={e} type="button" onClick={() => react(e)} className="h-7 w-7 rounded-md text-[15px] hover:bg-surface-hover" aria-label={`React with ${e}`}>
@@ -354,9 +367,19 @@ export const MessageItem = memo(function MessageItem({
                 Create issue from message
               </MenuItem>
             )}
+            {splitImages(msg.body).text.trim() && (
+              <MenuItem icon={<Copy size={14} />} onSelect={copyText}>
+                Copy text
+              </MenuItem>
+            )}
             <MenuItem icon={<Link2 size={14} />} onSelect={copyLink}>
               Copy link
             </MenuItem>
+            {onMarkUnread && !inThread && (
+              <MenuItem icon={<MailOpen size={14} />} onSelect={() => onMarkUnread(msg)}>
+                Mark unread from here
+              </MenuItem>
+            )}
             {mine && canWrite && (
               <MenuItem
                 icon={<Pencil size={14} />}

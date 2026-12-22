@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { extractMentionedUserIds } from "@/lib/mentions";
 import { previewText } from "@/lib/notify";
 import { log } from "@/lib/log";
+import { EVERYONE_HANDLES, mentionsEveryone } from "./rules";
 import { pushChat } from "./push";
 
 export const CHAT_MENTION = "CHAT_MENTION";
@@ -20,7 +21,7 @@ export const messageLink = (channelId: string, messageId: string, threadId?: str
 
 /**
  * People @mentioned in a message who can read the channel (anyone active for a public
- * channel, members otherwise). Returns their ids so reply notices can skip them.
+ * channel, members otherwise), and all its members for @channel. Returns their ids so reply notices can skip them.
  */
 export async function notifyChatMentions(args: {
   channel: ChannelInfo;
@@ -38,14 +39,21 @@ export async function notifyChatMentions(args: {
       },
       select: { id: true, username: true, displayName: true },
     });
-    const ids = extractMentionedUserIds(args.body, candidates, args.actor.id);
+    const named = extractMentionedUserIds(args.body, candidates, args.actor.id);
+    // Someone's own username wins over the group name.
+    const taken = candidates.some((u) => (EVERYONE_HANDLES as readonly string[]).includes(u.username?.toLowerCase() ?? ""));
+    const all = args.channel.kind !== "DM" && !taken && mentionsEveryone(args.body);
+    const members = all
+      ? await prisma.channelMember.findMany({ where: { channelId: args.channel.id, userId: { not: args.actor.id }, user: { isActive: true } }, select: { userId: true } })
+      : [];
+    const ids = [...new Set([...named, ...members.map((m) => m.userId)])];
     if (ids.length === 0) return [];
     await prisma.notification.createMany({
       data: ids.map((userId) => ({
         userId,
         actorId: args.actor.id,
         type: CHAT_MENTION,
-        title: `${args.actor.displayName} mentioned you in ${where(args.channel)}`,
+        title: `${args.actor.displayName} mentioned ${named.includes(userId) ? "you" : "everyone"} in ${where(args.channel)}`,
         body: previewText(args.body, 200),
         link: messageLink(args.channel.id, args.messageId, args.threadId),
       })),

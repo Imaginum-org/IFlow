@@ -1,21 +1,21 @@
 "use client";
 
-import { Fragment, useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ChevronLeft, ChevronRight, ExternalLink, ImagePlus, Loader2, X } from "lucide-react";
 import { toast } from "sonner";
 import { getImageUploadSignature } from "@/server/actions/upload.actions";
+import { fromSegments, insertIntoSegments, parseImageText, toSegments, type TextImage, type TextPart } from "@/lib/image-text";
 import { cn } from "@/lib/utils";
-import { controlCls } from "@/components/ui/styles";
 
 /* ──────────────────────────────────────────────────────────────────────────
  * Images live inside ordinary text as markdown: ![name](https://res.cloudinary.com/…)
- * so any text field can carry screenshots without schema changes.
+ * so any text field can carry screenshots without schema changes (src/lib/image-text.ts).
+ * The text boxes show them as pictures, never as that markdown.
  * Only Cloudinary-hosted images are rendered as pictures; anything else stays text.
  * ────────────────────────────────────────────────────────────────────────── */
 
 const MAX_BYTES = 10 * 1024 * 1024;
-const IMAGE_RE = /!\[([^\]\n]{0,120})\]\((https:\/\/res\.cloudinary\.com\/[A-Za-z0-9_-]+\/image\/upload\/[^\s)]+)\)/g;
 
 /** Cloudinary delivery URL with a transformation inserted (thumbnails / auto format). */
 function withTransform(url: string, t: string) {
@@ -57,47 +57,128 @@ export function imageFiles(list: FileList | DataTransferItemList | null | undefi
 }
 
 /**
+ * The images in a paste. Copying from Word, Excel or a web page puts a picture of the text next to
+ * the text itself: that is a text paste, so it has none.
+ */
+export function pastedImages(data: DataTransfer | null): File[] {
+  return data?.getData("text/plain").trim() ? [] : imageFiles(data?.items);
+}
+
+/** An image still uploading, shown from the person's own copy of the file. */
+export type PendingImage = { id: number; preview: string };
+let pendingId = 0;
+
+/**
  * Uploads image files one by one and hands each finished snippet (`![name](url)`) to `insert`.
- * `uploading` counts the files still on their way. Used by ImageTextarea and the comment box.
+ * `pending` holds the files still on their way. Used by ImageTextarea and the comment box.
  */
 export function useImageUploads(insert: (snippet: string) => void) {
-  const [uploading, setUploading] = useState(0);
+  const [pending, setPending] = useState<PendingImage[]>([]);
   const insertRef = useRef(insert);
   insertRef.current = insert;
   const handleFiles = useCallback(async (files: File[]) => {
     if (files.length === 0) return;
-    setUploading((n) => n + files.length);
-    for (const file of files) {
+    const batch = files.map((file) => ({ file, id: ++pendingId, preview: URL.createObjectURL(file) }));
+    setPending((p) => [...p, ...batch.map(({ id, preview }) => ({ id, preview }))]);
+    for (const { file, id, preview } of batch) {
       try {
         const url = await uploadImage(file);
-        const name = (file.name && file.name !== "image.png" ? file.name.replace(/\.[a-z0-9]+$/i, "") : "screenshot").replace(/[[\]]/g, "").slice(0, 60);
+        const name = (file.name && file.name !== "image.png" ? file.name.replace(/\.[a-z0-9]+$/i, "") : "screenshot").replace(/[[\]\n]/g, "").slice(0, 60);
         insertRef.current(`![${name}](${url})`);
       } catch (e) {
         toast.error(e instanceof Error ? e.message : "Upload failed");
       } finally {
-        setUploading((n) => n - 1);
+        setPending((p) => p.filter((x) => x.id !== id));
+        URL.revokeObjectURL(preview);
       }
     }
   }, []);
-  return { uploading, handleFiles };
+  return { pending, uploading: pending.length, handleFiles };
 }
 
-/**
- * Puts `snippet` on its own line at the textarea's cursor (or the end). Returns the new text and
- * where the cursor goes after it.
- */
-export function withSnippet(el: HTMLTextAreaElement | null, current: string, snippet: string): { next: string; cursor: number } {
-  const start = el ? el.selectionStart : current.length;
-  const end = el ? el.selectionEnd : current.length;
-  const before = current.slice(0, start);
-  const after = current.slice(end);
-  const pre = before && !before.endsWith("\n") ? "\n" : "";
-  const post = after && !after.startsWith("\n") ? "\n" : "";
-  return { next: before + pre + snippet + post + after, cursor: (before + pre + snippet + post).length };
+/** Makes a textarea as tall as its text, up to `max` pixels. */
+export function useAutoGrow(ref: React.RefObject<HTMLTextAreaElement | null>, value: string, max: number) {
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, max)}px`;
+    el.style.overflowY = el.scrollHeight > max ? "auto" : "hidden";
+  }, [ref, value, max]);
+}
+
+/** The images in a text box: click one to see it full size, × to take it out, and those still uploading. */
+export function ImageStrip({
+  images,
+  pending = [],
+  onRemove,
+  disabled,
+  className,
+}: {
+  images: Pick<TextImage, "url" | "alt">[];
+  pending?: PendingImage[];
+  onRemove: (index: number) => void;
+  disabled?: boolean;
+  className?: string;
+}) {
+  const [open, setOpen] = useState<number | null>(null);
+  if (images.length === 0 && pending.length === 0) return null;
+  const frame = "relative h-20 min-w-16 max-w-44 overflow-hidden rounded-lg border border-surface-border bg-surface-base";
+  return (
+    <div className={cn("flex flex-wrap gap-2.5", className)}>
+      {images.map((img, i) => (
+        <div key={`${img.url}-${i}`} className="relative">
+          <button type="button" onClick={() => setOpen(i)} className={cn(frame, "block hover:border-foreground/25 transition-colors focus-visible:outline-none focus-visible:shadow-focus")} title="Click to view full size">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={thumbUrl(img.url)} alt={img.alt} className="block h-full w-auto min-w-16 max-w-44 object-cover" />
+          </button>
+          {!disabled && (
+            <button
+              type="button"
+              onClick={() => onRemove(i)}
+              className="absolute -right-1.5 -top-1.5 h-5 w-5 rounded-full border border-surface-border bg-surface-elevated text-muted-foreground hover:text-foreground shadow-pop inline-flex items-center justify-center focus-visible:outline-none focus-visible:shadow-focus"
+              aria-label={`Remove image ${img.alt}`}
+              title="Remove"
+            >
+              <X size={12} />
+            </button>
+          )}
+        </div>
+      ))}
+      {pending.map((p) => (
+        <div key={p.id} className={frame} role="status" aria-label="Uploading image">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={p.preview} alt="" className="block h-full w-auto min-w-16 max-w-44 object-cover opacity-45" />
+          <span className="absolute inset-0 flex items-center justify-center text-foreground">
+            <Loader2 size={18} className="animate-spin" />
+          </span>
+        </div>
+      ))}
+      {open !== null && images[open] && <Lightbox images={[...images]} index={open} onClose={() => setOpen(null)} />}
+    </div>
+  );
 }
 
 // ── Text box that accepts pasted / dropped / picked images ──────────────────
 
+function SegmentTextarea({ value, max, innerRef, className, ...props }: { value: string; max: number; innerRef: (el: HTMLTextAreaElement | null) => void } & React.ComponentProps<"textarea">) {
+  const ref = useRef<HTMLTextAreaElement | null>(null);
+  useAutoGrow(ref, value, max);
+  return (
+    <textarea
+      {...props}
+      ref={(el) => {
+        ref.current = el;
+        innerRef(el);
+      }}
+      value={value}
+      rows={1}
+      className={cn("block w-full bg-transparent outline-none resize-none text-sm leading-relaxed text-foreground placeholder:text-tertiary disabled:cursor-not-allowed", className)}
+    />
+  );
+}
+
+/** A text field that holds screenshots: each shows as a picture where it was pasted, with room to write before and after. */
 export function ImageTextarea({
   value,
   onValueChange,
@@ -109,7 +190,10 @@ export function ImageTextarea({
   minHeight = 80,
   bare,
   onKeyDown,
+  id,
   "aria-label": ariaLabel,
+  "aria-describedby": describedBy,
+  "aria-invalid": invalid,
 }: {
   value: string;
   onValueChange: (v: string) => void;
@@ -122,33 +206,53 @@ export function ImageTextarea({
   /** Render without the control border (when the parent draws its own frame). */
   bare?: boolean;
   onKeyDown?: React.KeyboardEventHandler<HTMLTextAreaElement>;
+  id?: string;
   "aria-label"?: string;
+  "aria-describedby"?: string;
+  "aria-invalid"?: boolean;
 }) {
-  const ref = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const boxes = useRef<(HTMLTextAreaElement | null)[]>([]);
+  /** The text the cursor was last in: new images go there. */
+  const active = useRef(-1);
   const valueRef = useRef(value);
   valueRef.current = value;
   const [dragOver, setDragOver] = useState(false);
+  const { texts, groups } = toSegments(value);
 
   const insertAtCursor = useCallback(
     (snippet: string) => {
-      const el = ref.current;
-      const { next, cursor } = withSnippet(el, valueRef.current, snippet);
+      const count = toSegments(valueRef.current).texts.length;
+      const index = active.current < 0 || active.current >= count ? count - 1 : active.current;
+      const el = boxes.current[index];
+      const at = active.current < 0 || !el ? Number.MAX_SAFE_INTEGER : el.selectionStart;
+      const { next, focus } = insertIntoSegments(valueRef.current, index, at, active.current < 0 || !el ? at : el.selectionEnd, snippet);
       if (maxLength && next.length > maxLength) {
         toast.error("Not enough room left in this field for another image");
         return;
       }
       valueRef.current = next;
+      active.current = focus;
       onValueChange(next);
       requestAnimationFrame(() => {
-        el?.focus();
-        el?.setSelectionRange(cursor, cursor);
+        const box = boxes.current[focus];
+        box?.focus({ preventScroll: true });
+        box?.setSelectionRange(0, 0);
       });
     },
     [maxLength, onValueChange]
   );
-  const { uploading, handleFiles } = useImageUploads(insertAtCursor);
+  const { pending, uploading, handleFiles } = useImageUploads(insertAtCursor);
 
+  const setText = (i: number, text: string) => onValueChange(fromSegments({ groups, texts: texts.map((t, j) => (j === i ? text : t)) }));
+  const removeImage = (g: number, i: number) => {
+    const kept = groups.map((group, j) => (j === g ? group.filter((_, k) => k !== i) : group));
+    if (kept[g]!.length > 0) return onValueChange(fromSegments({ texts, groups: kept }));
+    // The last picture of a group: the text before and after it becomes one again.
+    const joined = [texts[g], texts[g + 1]].filter(Boolean).join("\n");
+    active.current = -1;
+    onValueChange(fromSegments({ texts: [...texts.slice(0, g), joined, ...texts.slice(g + 2)], groups: kept.filter((_, j) => j !== g) }));
+  };
 
   return (
     <div
@@ -167,25 +271,58 @@ export function ImageTextarea({
         handleFiles(files);
       }}
     >
-      <textarea
-        ref={ref}
-        value={value}
-        onChange={(e) => onValueChange(e.target.value)}
-        onPaste={(e) => {
-          const files = imageFiles(e.clipboardData?.items);
-          if (files.length === 0) return; // normal text paste
-          e.preventDefault();
-          handleFiles(files);
-        }}
-        onKeyDown={onKeyDown}
-        placeholder={placeholder}
-        maxLength={maxLength}
-        disabled={disabled}
-        autoFocus={autoFocus}
-        aria-label={ariaLabel}
+      <div
+        className={cn(
+          "cursor-text",
+          !bare &&
+            "bg-surface-elevated border border-surface-border rounded-lg px-2.5 py-[6px] transition-[border-color,box-shadow] hover:border-foreground/20 focus-within:border-primary focus-within:shadow-ring",
+          !bare && invalid && "border-red-500/70",
+          disabled && "opacity-60 cursor-not-allowed",
+        )}
         style={{ minHeight }}
-        className={cn(bare ? "w-full bg-transparent outline-none resize-y text-sm placeholder:text-tertiary" : controlCls, "leading-relaxed resize-y", className)}
-      />
+        onMouseDown={(e) => {
+          // Pressing the empty space under the text puts the cursor at its end.
+          if (e.target !== e.currentTarget || disabled) return;
+          e.preventDefault();
+          const box = boxes.current[texts.length - 1];
+          box?.focus();
+          box?.setSelectionRange(box.value.length, box.value.length);
+        }}
+      >
+        {texts.map((text, i) => (
+          <Fragment key={i}>
+            {i > 0 && <ImageStrip images={groups[i - 1]!} onRemove={(k) => removeImage(i - 1, k)} disabled={disabled} className="py-2" />}
+            <SegmentTextarea
+              innerRef={(el) => {
+                boxes.current[i] = el;
+              }}
+              id={i === 0 ? id : undefined}
+              value={text}
+              max={480}
+              onFocus={() => {
+                active.current = i;
+              }}
+              onChange={(e) => setText(i, e.target.value)}
+              onPaste={(e) => {
+                const files = pastedImages(e.clipboardData);
+                if (files.length === 0) return; // normal text paste
+                e.preventDefault();
+                handleFiles(files);
+              }}
+              onKeyDown={onKeyDown}
+              placeholder={value ? undefined : placeholder}
+              maxLength={maxLength ? Math.max(0, maxLength - (value.length - text.length)) : undefined}
+              disabled={disabled}
+              autoFocus={autoFocus && i === 0}
+              aria-label={i === 0 ? ariaLabel : `${ariaLabel ?? "Text"}, after image ${i}`}
+              aria-describedby={i === 0 ? describedBy : undefined}
+              aria-invalid={i === 0 ? invalid : undefined}
+              className={className}
+            />
+          </Fragment>
+        ))}
+        <ImageStrip images={[]} pending={pending} onRemove={() => {}} className="py-2" />
+      </div>
       <div className={cn("flex items-center justify-between gap-2 text-xs text-muted-foreground", bare ? "mt-1" : "mt-1.5")}>
         <span className="truncate">{uploading > 0 ? null : "Paste or drop a screenshot to attach it"}</span>
         {uploading > 0 ? (
@@ -220,21 +357,6 @@ export function ImageTextarea({
 
 // ── Display: text with image thumbnails ─────────────────────────────────────
 
-type Part = { kind: "text"; text: string } | { kind: "image"; url: string; alt: string };
-
-function parse(text: string): Part[] {
-  const parts: Part[] = [];
-  let last = 0;
-  for (const m of text.matchAll(IMAGE_RE)) {
-    const i = m.index ?? 0;
-    if (i > last) parts.push({ kind: "text", text: text.slice(last, i) });
-    parts.push({ kind: "image", alt: m[1] || "image", url: m[2] });
-    last = i + m[0].length;
-  }
-  if (last < text.length) parts.push({ kind: "text", text: text.slice(last) });
-  return parts;
-}
-
 /** Plain text (whitespace preserved) with attached images shown as clickable thumbnails. */
 export function RichText({
   text,
@@ -248,12 +370,12 @@ export function RichText({
 }) {
   const [open, setOpen] = useState<number | null>(null);
   if (!text) return null;
-  const parts = parse(text);
-  const images = parts.filter((p): p is Extract<Part, { kind: "image" }> => p.kind === "image");
+  const parts = parseImageText(text);
+  const images = parts.filter((p): p is Extract<TextPart, { kind: "image" }> => p.kind === "image");
   if (images.length === 0) return <div className={cn("whitespace-pre-wrap break-words", className)}>{renderText ? renderText(text) : text}</div>;
 
   // Group consecutive images (ignoring whitespace-only text between them) into one strip.
-  const blocks: (Part | Extract<Part, { kind: "image" }>[])[] = [];
+  const blocks: (TextPart | Extract<TextPart, { kind: "image" }>[])[] = [];
   for (const p of parts) {
     if (p.kind === "text" && !p.text.trim() && Array.isArray(blocks[blocks.length - 1])) continue;
     if (p.kind === "image") {

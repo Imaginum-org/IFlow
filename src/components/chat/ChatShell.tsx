@@ -8,7 +8,7 @@ import { CREATE_ISSUE_EVENT, type CreateIssuePreset } from "@/components/board/C
 import type { Branding } from "@/lib/branding";
 import { titleFromMessage } from "@/lib/chat/rules";
 import type { ChatChannelSummary, ChatMessage, ChatUser } from "@/lib/chat/types";
-import { linkIssueToMessage } from "@/server/actions/chat.actions";
+import { linkIssueToMessage, openDirectMessage } from "@/server/actions/chat.actions";
 import { useOptionalChat } from "./ChatProvider";
 import { ChannelSidebar } from "./ChannelSidebar";
 import { Conversation, type ConversationChannel } from "./Conversation";
@@ -22,7 +22,7 @@ export type ChatShellProps = {
   channels: ChatChannelSummary[];
   people: ChatUser[];
   projects: { id: string; name: string }[];
-  current: { channel: ConversationChannel; messages: ChatMessage[]; hasMore: boolean; mentionable: ChatUser[] } | null;
+  current: { channel: ConversationChannel; messages: ChatMessage[]; hasMore: boolean; lastReadAt: string | null; mentionable: ChatUser[] } | null;
   threadId: string | null;
   highlightId: string | null;
 };
@@ -93,6 +93,16 @@ export function ChatShell({ viewer, branding, channels: initialChannels, people,
     [current, chat],
   );
 
+  const openPerson = useCallback(
+    async (userId: string) => {
+      const res = await openDirectMessage({ userIds: [userId] });
+      if (!res.success) return void toast.error(res.error);
+      void reloadChannels();
+      router.push(`/chat/${res.data.id}`);
+    },
+    [reloadChannels, router],
+  );
+
   const canModerate = viewer.role === "ADMIN" || !!current?.channel.canManage;
 
   return (
@@ -114,11 +124,13 @@ export function ChatShell({ viewer, branding, channels: initialChannels, people,
             channel={current.channel}
             initial={current.messages}
             initialHasMore={current.hasMore}
+            lastReadAt={current.lastReadAt}
             viewer={viewer}
             people={current.mentionable}
             canModerate={canModerate}
             highlightId={threadId ? null : highlightId}
             onOpenThread={openThread}
+            onOpenPerson={openPerson}
             onOpenDetails={() => setDialog("details")}
             onCreateIssue={createIssue}
             onJoined={() => {
@@ -141,6 +153,7 @@ export function ChatShell({ viewer, branding, channels: initialChannels, people,
               canWrite={current.channel.member && !current.channel.archived}
               highlightId={highlightId}
               onClose={closeThread}
+              onOpenPerson={openPerson}
               onCreateIssue={createIssue}
             />
           )}

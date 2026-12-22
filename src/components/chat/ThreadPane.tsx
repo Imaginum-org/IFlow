@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 import { Spinner } from "@/components/ui";
 import { useClock } from "@/components/shared/clock";
@@ -24,6 +24,7 @@ export function ThreadPane({
   canWrite,
   highlightId,
   onClose,
+  onOpenPerson,
   onCreateIssue,
 }: {
   rootId: string;
@@ -34,6 +35,7 @@ export function ThreadPane({
   canWrite: boolean;
   highlightId: string | null;
   onClose: () => void;
+  onOpenPerson: (userId: string) => void;
   onCreateIssue: (msg: ChatMessage) => void;
 }) {
   const clock = useClock();
@@ -66,6 +68,11 @@ export function ThreadPane({
     [markDeleted, chat, channel.id, rootId],
   );
   const root = messages.find((m) => m.id === rootId);
+  const [edit, setEdit] = useState<{ id: string; n: number } | null>(null);
+  const editLast = () => {
+    const last = [...messages].reverse().find((m) => m.author?.id === viewer.id && m.kind === "USER" && !m.deleted);
+    if (last) setEdit((e) => ({ id: last.id, n: (e?.n ?? 0) + 1 }));
+  };
   const replies = messages.filter((m) => m.id !== rootId && !m.deleted);
 
   useEffect(() => {
@@ -101,6 +108,10 @@ export function ThreadPane({
                 msg={root}
                 continued={false}
                 viewer={viewer}
+                people={people}
+                isDm={channel.kind === "DM"}
+                onOpenPerson={onOpenPerson}
+                editRequest={edit?.id === root.id ? edit.n : 0}
                 canWrite={canWrite}
                 canModerate={canModerate}
                 inThread
@@ -122,6 +133,10 @@ export function ThreadPane({
                 msg={m}
                 continued={continuesGroup(replies[i - 1] && groupKey(replies[i - 1]!), groupKey(m), clock?.timeZone)}
                 viewer={viewer}
+                people={people}
+                isDm={channel.kind === "DM"}
+                onOpenPerson={onOpenPerson}
+                editRequest={edit?.id === m.id ? edit.n : 0}
                 canWrite={canWrite}
                 canModerate={canModerate}
                 inThread
@@ -136,7 +151,7 @@ export function ThreadPane({
       </div>
       {canWrite && (
         <div className="shrink-0 px-4 pb-3 pt-1">
-          <Composer channelId={channel.id} parentId={rootId} placeholder="Reply in thread…" people={people} autoFocus onSent={changed} />
+          <Composer channelId={channel.id} parentId={rootId} placeholder="Reply in thread…" people={people} isDm={channel.kind === "DM"} autoFocus onEditLast={editLast} onSent={changed} />
         </div>
       )}
     </aside>

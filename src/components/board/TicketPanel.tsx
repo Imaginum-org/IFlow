@@ -219,6 +219,7 @@ export function TicketPanel({ ticket: initialTicket, allUsers, allLabels, allCol
   const [editingDesc, setEditingDesc] = useState(false);
   const [commentBody, setCommentBody] = useState("");
   const [isSubmittingComment, setIsSubmittingComment] = useState(false);
+  const [commentUploading, setCommentUploading] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<"comments" | "activity">("comments");
@@ -916,9 +917,9 @@ export function TicketPanel({ ticket: initialTicket, allUsers, allLabels, allCol
                             </div>
                             {editingCommentId === comment.id ? (
                               <div>
-                                <MentionInput value={editBody} onChange={setEditBody} onSubmit={() => saveCommentEdit(comment.id)} members={allUsers} maxLength={2000} autoFocus hint={null} />
+                                <MentionInput value={editBody} onChange={setEditBody} onSubmit={() => saveCommentEdit(comment.id)} members={allUsers} maxLength={2000} autoFocus hint={null} onUploadingChange={setCommentUploading} />
                                 <div className="flex gap-2 mt-2">
-                                  <button type="button" onClick={() => saveCommentEdit(comment.id)} disabled={!editBody.trim()} className="px-3 py-1.5 rounded-lg text-xs font-semibold disabled:opacity-40" style={{ background: "hsl(var(--primary))", color: "hsl(var(--primary-foreground))" }}>
+                                  <button type="button" onClick={() => saveCommentEdit(comment.id)} disabled={!editBody.trim() || commentUploading} className="px-3 py-1.5 rounded-lg text-xs font-semibold disabled:opacity-40" style={{ background: "hsl(var(--primary))", color: "hsl(var(--primary-foreground))" }}>
                                     Save
                                   </button>
                                   <button type="button" onClick={() => setEditingCommentId(null)} className="px-3 py-1.5 rounded-lg text-xs font-semibold text-muted-foreground hover:text-foreground">
@@ -956,12 +957,13 @@ export function TicketPanel({ ticket: initialTicket, allUsers, allLabels, allCol
                           onSubmit={handleAddComment}
                           members={allUsers}
                           submitting={isSubmittingComment}
+                          onUploadingChange={setCommentUploading}
                           maxLength={2000}
                         />
                         <div className="flex justify-end mt-2">
                           <button
                             onClick={handleAddComment}
-                            disabled={!commentBody.trim() || isSubmittingComment}
+                            disabled={!commentBody.trim() || isSubmittingComment || commentUploading}
                             className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold text-white transition-opacity disabled:opacity-40"
                             style={{ background: "hsl(var(--primary))", color: "hsl(var(--primary-foreground))" }}
                           >

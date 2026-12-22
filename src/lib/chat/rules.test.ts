@@ -10,6 +10,7 @@ import {
   encodeCursor,
   isChatEmoji,
   isUnread,
+  mentionsEveryone,
   issueKeysIn,
   normalizeChannelName,
   peopleLabel,
@@ -90,4 +91,9 @@ test("days are counted in the company's time zone, not the server's", () => {
   const b = { authorId: "u1", kind: "USER", createdAt: "2026-12-12T18:30:30Z" };
   assert.equal(continuesGroup(a, b, "Asia/Kolkata"), false);
   assert.equal(continuesGroup(a, b, "UTC"), true);
+});
+
+test("@channel and @everyone reach the whole channel; look-alikes don't", () => {
+  for (const s of ["@channel standup", "hi @everyone!", "(@channel)", "*@channel*"]) assert.ok(mentionsEveryone(s), s);
+  for (const s of ["channel", "me@channel.com", "@channels", "@channel_x", "@every"]) assert.ok(!mentionsEveryone(s), s);
 });

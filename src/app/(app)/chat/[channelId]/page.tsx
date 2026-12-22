@@ -29,7 +29,7 @@ export default async function ChatChannelPage({
       channels={base.channels}
       people={base.people}
       projects={base.projects}
-      current={{ channel: info.channel, messages: page.messages, hasMore: page.hasMore, mentionable: info.mentionable }}
+      current={{ channel: info.channel, messages: page.messages, hasMore: page.hasMore, lastReadAt: info.lastReadAt, mentionable: info.mentionable }}
       threadId={sp.thread && ID.test(sp.thread) ? sp.thread : null}
       highlightId={sp.m && ID.test(sp.m) ? sp.m : null}
     />

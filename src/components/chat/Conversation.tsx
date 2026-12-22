@@ -2,14 +2,14 @@
 
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Archive, ChevronLeft, Hash, Info, Lock, Users } from "lucide-react";
+import { Archive, ArrowDown, ChevronLeft, Hash, Info, Lock, Users } from "lucide-react";
 import { toast } from "sonner";
 import { Avatar } from "@/components/shared/Avatar";
 import { useClock } from "@/components/shared/clock";
 import { Button, Spinner } from "@/components/ui";
 import { continuesGroup, dayKeyOf, dayLabel, encodeCursor } from "@/lib/chat/rules";
 import type { ChatChannelDetail, ChatMessage, ChatUser } from "@/lib/chat/types";
-import { joinChannel, markChannelRead } from "@/server/actions/chat.actions";
+import { joinChannel, markChannelRead, markUnreadFrom } from "@/server/actions/chat.actions";
 import { useOptionalChat } from "./ChatProvider";
 import { Composer } from "./Composer";
 import { useLiveMessages, useTyping } from "./live";
@@ -52,11 +52,13 @@ export function Conversation({
   channel,
   initial,
   initialHasMore,
+  lastReadAt,
   viewer,
   people,
   canModerate,
   highlightId,
   onOpenThread,
+  onOpenPerson,
   onOpenDetails,
   onCreateIssue,
   onJoined,
@@ -65,11 +67,14 @@ export function Conversation({
   channel: ConversationChannel;
   initial: ChatMessage[];
   initialHasMore: boolean;
+  /** When the viewer last read this conversation, before opening it now. */
+  lastReadAt: string | null;
   viewer: { id: string; username?: string };
   people: ChatUser[];
   canModerate: boolean;
   highlightId: string | null;
   onOpenThread: (msg: ChatMessage) => void;
+  onOpenPerson: (userId: string) => void;
   onOpenDetails: () => void;
   onCreateIssue: (msg: ChatMessage) => void;
   onJoined: () => void;
@@ -86,6 +91,13 @@ export function Conversation({
   const atBottom = useRef(true);
   const prevHeight = useRef<number | null>(null);
   const lastCount = useRef(initial.length);
+  // Messages from others after this time sit under a "New" line, until the viewer writes something.
+  const [newSince, setNewSince] = useState(lastReadAt);
+  // "Mark unread" holds until the conversation is opened again or the viewer writes in it.
+  const keepUnread = useRef(false);
+  const [away, setAway] = useState(false);
+  const [missed, setMissed] = useState(false);
+  const [edit, setEdit] = useState<{ id: string; n: number } | null>(null);
   const typing = useTyping(channel.id, viewer.id);
 
   const { messages, setMessages, upsert, markDeleted } = useLiveMessages({
@@ -101,6 +113,7 @@ export function Conversation({
 
   // This conversation is on screen: it's read, and the badge drops it.
   useEffect(() => {
+    if (keepUnread.current) return;
     chat?.setActiveChannel(channel.id);
     try {
       window.localStorage.setItem(LAST_CHANNEL_KEY, channel.id);
@@ -111,7 +124,7 @@ export function Conversation({
   useEffect(() => {
     if (!member) return;
     const mark = () => {
-      if (document.visibilityState !== "visible") return;
+      if (document.visibilityState !== "visible" || keepUnread.current) return;
       chat?.markSeen(channel.id);
       void markChannelRead({ channelId: channel.id });
     };
@@ -133,6 +146,8 @@ export function Conversation({
       prevHeight.current = null;
     } else if (atBottom.current && !(highlightId && lastCount.current === initial.length && messages === initial)) {
       el.scrollTop = el.scrollHeight;
+    } else if (messages.length > lastCount.current && !atBottom.current) {
+      setMissed(true);
     }
     lastCount.current = messages.length;
   }, [messages, highlightId, initial]);
@@ -163,7 +178,10 @@ export function Conversation({
   const onScroll = () => {
     const el = scrollRef.current;
     if (!el) return;
-    atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+    const below = el.scrollHeight - el.scrollTop - el.clientHeight;
+    atBottom.current = below < 80;
+    setAway(below > 240);
+    if (atBottom.current) setMissed(false);
     if (el.scrollTop < 120 && hasMore && !loadingOlder) void loadOlder();
   };
 
@@ -175,6 +193,29 @@ export function Conversation({
     setMember(true);
     onJoined();
   };
+
+  const toLatest = () => {
+    const el = scrollRef.current;
+    if (!el) return;
+    atBottom.current = true;
+    el.scrollTop = el.scrollHeight;
+  };
+
+  const markUnread = useCallback(
+    async (m: ChatMessage) => {
+      keepUnread.current = true;
+      const res = await markUnreadFrom({ messageId: m.id });
+      if (!res.success) {
+        keepUnread.current = false;
+        return toast.error(res.error);
+      }
+      setNewSince(res.data.lastReadAt);
+      chat?.setActiveChannel(null);
+      chat?.markUnread(channel.id);
+      toast.success("Marked unread");
+    },
+    [chat, channel.id],
+  );
 
   // An open thread on this message hears about changes made here.
   const changed = useCallback(
@@ -193,6 +234,12 @@ export function Conversation({
   );
 
   const visible = messages.filter((m) => !m.deleted || m.replyCount > 0);
+  const isNew = (m: ChatMessage) => !!newSince && m.createdAt > newSince && (m.author?.id !== viewer.id || keepUnread.current);
+  const firstNew = visible.find(isNew)?.id;
+  const editLast = () => {
+    const last = [...messages].reverse().find((m) => m.author?.id === viewer.id && m.kind === "USER" && !m.deleted);
+    if (last) setEdit((e) => ({ id: last.id, n: (e?.n ?? 0) + 1 }));
+  };
   const canWrite = member && !channel.archived;
   const placeholder = channel.kind === "DM" ? `Message ${channel.label}` : `Message #${channel.label}`;
 
@@ -237,7 +284,16 @@ export function Conversation({
       </header>
 
       {/* Messages */}
-      <div ref={scrollRef} onScroll={onScroll} className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-3 sm:px-5 pt-3 pb-2" role="log" aria-live="polite" aria-relevant="additions">
+      <div className="relative flex-1 min-h-0 flex flex-col">
+      <div
+        ref={scrollRef}
+        onScroll={onScroll}
+        // A picture that finishes loading pushes the newest message down: stay with it.
+        onLoadCapture={() => {
+          const el = scrollRef.current;
+          if (el && atBottom.current) el.scrollTop = el.scrollHeight;
+        }}
+        className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-3 sm:px-5 pt-3 pb-2" role="log" aria-live="polite" aria-relevant="additions">
         {hasMore ? (
           <div className="flex justify-center py-2">
             <Button size="sm" variant="ghost" onClick={loadOlder} disabled={loadingOlder}>
@@ -261,9 +317,20 @@ export function Conversation({
                   </span>
                 </div>
               )}
+              {m.id === firstNew && (
+                <div className="relative flex items-center my-2" role="separator" aria-label="New messages">
+                  <span className="flex-1 h-px bg-danger/50" />
+                  <span className="pl-2 text-2xs font-semibold text-danger">New</span>
+                </div>
+              )}
               <MessageItem
                 msg={m}
-                continued={!newDay && !m.deleted && continuesGroup(prev && groupKey(prev), groupKey(m), tz)}
+                people={people}
+                isDm={channel.kind === "DM"}
+                editRequest={edit?.id === m.id ? edit.n : 0}
+                onMarkUnread={member ? markUnread : undefined}
+                onOpenPerson={onOpenPerson}
+                continued={!newDay && !m.deleted && m.id !== firstNew && continuesGroup(prev && groupKey(prev), groupKey(m), tz)}
                 viewer={viewer}
                 canWrite={canWrite}
                 canModerate={canModerate}
@@ -276,6 +343,19 @@ export function Conversation({
             </Fragment>
           );
         })}
+      </div>
+      {(away || missed) && (
+        <button
+          type="button"
+          onClick={toLatest}
+          className={cn(
+            "absolute bottom-2 left-1/2 -translate-x-1/2 z-10 h-8 px-3 inline-flex items-center gap-1.5 rounded-full border text-xs font-medium shadow-pop transition-colors focus-visible:outline-none focus-visible:shadow-focus",
+            missed ? "bg-primary border-primary text-primary-foreground hover:bg-primary/90" : "bg-surface-elevated border-surface-border text-foreground hover:bg-surface-hover",
+          )}
+        >
+          <ArrowDown size={13} /> {missed ? "New messages" : "Jump to latest"}
+        </button>
+      )}
       </div>
 
       {/* Typing, and the box (or why there isn't one) */}
@@ -301,9 +381,16 @@ export function Conversation({
             channelId={channel.id}
             placeholder={placeholder}
             people={people}
+            isDm={channel.kind === "DM"}
             autoFocus
+            onEditLast={editLast}
             onSent={(m) => {
               atBottom.current = true;
+              setNewSince(null);
+              if (keepUnread.current) {
+                keepUnread.current = false;
+                chat?.setActiveChannel(channel.id);
+              }
               upsert(m);
             }}
           />

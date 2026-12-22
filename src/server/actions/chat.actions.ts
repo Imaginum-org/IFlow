@@ -7,7 +7,7 @@ import { log } from "@/lib/log";
 import { rateLimit } from "@/lib/rate-limit";
 import { assertTicketAccess, BoardAccessError, viewerOf } from "@/lib/authz/boards";
 import { ChatAccessError, canManageChannel, channelMemberIds, readableChannel, writableChannel, type ChatViewer } from "@/lib/chat/access";
-import { channelNameProblem, dmKeyOf, dmMembersOf, isChatEmoji, normalizeChannelName, peopleLabel } from "@/lib/chat/rules";
+import { channelNameProblem, dmKeyOf, dmMembersOf, isChatEmoji, mentionsEveryone, normalizeChannelName, peopleLabel } from "@/lib/chat/rules";
 import { messageSelect, serializeMessages } from "@/lib/chat/service";
 import { notifyChatMentions, notifyThreadReply } from "@/lib/chat/notify";
 import { pushChat } from "@/lib/chat/push";
@@ -338,6 +338,10 @@ export async function sendMessage(input: unknown): Promise<Result<ChatMessage>> 
     if (await limited(`chat:send:${user.id}`, 60, 60_000)) return { success: false, error: "You're sending messages too fast. Wait a moment." };
     const channel = await writableChannel(parsed.data.channelId, user);
 
+    if (channel.kind !== "DM" && mentionsEveryone(parsed.data.body) && (await limited(`chat:everyone:${user.id}`, 10, 60 * 60_000))) {
+      return { success: false, error: "You've notified everyone 10 times this hour. Send it without @channel, or try later." };
+    }
+
     let rootId: string | null = null;
     if (parsed.data.parentId) {
       const parent = await prisma.message.findFirst({ where: { id: parsed.data.parentId, channelId: channel.id }, select: { id: true, parentId: true } });
@@ -481,6 +485,24 @@ export async function markChannelRead(input: unknown): Promise<Result<{ id: stri
     return { success: true, data: { id: parsed.data.channelId } };
   } catch (error) {
     return fail(error, "chat.mark_read_failed", "Couldn't update");
+  }
+}
+
+/** Makes the conversation unread again for the viewer, starting at one of its top-level messages. */
+export async function markUnreadFrom(input: unknown): Promise<Result<{ lastReadAt: string }>> {
+  try {
+    const user = await me();
+    if (!user) return UNAUTHORIZED;
+    const parsed = v.messageIdSchema.safeParse(input);
+    if (!parsed.success) return firstError(parsed.error);
+    const message = await prisma.message.findFirst({ where: { id: parsed.data.messageId, parentId: null }, select: { channelId: true, createdAt: true } });
+    const channel = message ? await readableChannel(message.channelId, user) : null;
+    if (!message || !channel?.member) return { success: false, error: "Message not found" };
+    const lastReadAt = new Date(message.createdAt.getTime() - 1);
+    await prisma.channelMember.updateMany({ where: { channelId: channel.id, userId: user.id }, data: { lastReadAt } });
+    return { success: true, data: { lastReadAt: lastReadAt.toISOString() } };
+  } catch (error) {
+    return fail(error, "chat.mark_unread_failed", "Couldn't mark it unread");
   }
 }
 

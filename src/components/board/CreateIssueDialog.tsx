@@ -7,7 +7,8 @@ import { X } from "lucide-react";
 import type { Priority } from "@prisma/client";
 import { createTicket } from "@/server/actions/ticket.actions";
 import { getCreateIssueOptions, type CreateIssueOptions } from "@/server/actions/create-issue.actions";
-import { Button, Dialog, Field, Input, Select, Textarea, hasOpenOverlay } from "@/components/ui";
+import { ImageTextarea } from "@/components/shared/ImageAttachments";
+import { Button, Dialog, Field, Input, Select, hasOpenOverlay } from "@/components/ui";
 import { PRIORITY_LABEL, TYPE_LABEL, TypeIcon } from "@/components/shared/StatusGlyphs";
 import { avatarTextColor } from "@/components/shared/avatar-text";
 import { STANDALONE_TICKET_TYPES, type StandaloneTicketType } from "@/lib/board/issue-types";
@@ -287,10 +288,10 @@ function CreateIssueDialog({
         </Field>
 
         <Field label="Description" hint="Optional. ⌘/Ctrl + Enter creates the issue.">
-          <Textarea
+          <ImageTextarea
             value={description}
             maxLength={5000}
-            onChange={(e) => setDescription(e.target.value)}
+            onValueChange={setDescription}
             placeholder={type === "BUG" ? "Steps to reproduce, what you expected, what happened" : "Details, links, acceptance criteria"}
           />
         </Field>
