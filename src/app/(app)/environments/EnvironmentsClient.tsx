@@ -1,5 +1,6 @@
 "use client";
 
+import { PageHeader } from "@/components/ui/PageHeader";
 import { useState } from "react";
 import { Plus, Server, Lock, KeyRound, Trash2, Users, Search, Loader2 } from "lucide-react";
 import { Badge, Button, Dialog, EmptyState, Field, IconButton, Input, Select, useConfirm } from "@/components/ui";
@@ -177,30 +178,27 @@ export function EnvironmentsClient({
     <div className="w-full h-full flex flex-col">
       <div className="flex-1 overflow-y-auto custom-scrollbar">
         <div className="px-4 sm:px-6 lg:px-10 py-6 max-w-[1440px] mx-auto space-y-5 animate-fade-in">
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="relative w-full sm:w-72">
+          <PageHeader sketch={environments.length ? "branch" : undefined} title="Environments" description={<><b className="font-semibold text-foreground tabular-nums">{environments.length}</b> environment{environments.length === 1 ? "" : "s"}. Values are encrypted; only people you share with can open them.</>}>
+            <div className="relative w-full sm:w-64">
               <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
               <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search environments…" className="pl-9" aria-label="Search environments" />
             </div>
-            <span className="text-sm text-muted-foreground hidden sm:block">
-              <b className="text-foreground tabular-nums">{environments.length}</b> environment{environments.length === 1 ? "" : "s"}
-            </span>
             {isAdmin && (
-              <Button variant="primary" className="ml-auto" onClick={() => setIsModalOpen(true)}>
+              <Button variant="primary" onClick={() => setIsModalOpen(true)}>
                 <Plus size={15} /> New environment
               </Button>
             )}
-          </div>
+          </PageHeader>
 
           {environments.length === 0 ? (
             <EmptyState
-              icon={<Server size={22} />}
+              sketch="branch"
               title="No environments yet"
               description="Environments store API keys and secrets securely, per project, with read and write access you control."
               action={isAdmin ? <Button variant="primary" onClick={() => setIsModalOpen(true)}><Plus size={15} /> Create environment</Button> : undefined}
             />
           ) : visible.length === 0 ? (
-            <EmptyState icon={<Search size={22} />} title="No environments match" description={`Nothing matches “${query}”.`} action={<Button onClick={() => setQuery("")}>Clear search</Button>} />
+            <EmptyState sketch="search" title="No environments match" description={`Nothing matches “${query}”.`} action={<Button onClick={() => setQuery("")}>Clear search</Button>} />
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
               {visible.map((env) => (

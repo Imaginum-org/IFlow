@@ -1,5 +1,6 @@
 "use client";
 
+import { PageHeader } from "@/components/ui/PageHeader";
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { BarChart, Bar, Cell as CellFill, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, LabelList } from "recharts";
@@ -64,6 +65,9 @@ function legacyReport(velocityData: Record<string, string | number>[], workloadD
 const TEAM = SERIES_COLORS[0];
 const AXIS_TICK = { fill: "hsl(var(--muted-foreground))", fontSize: 12 };
 const inr = (n: number) => `₹${Math.round(n).toLocaleString("en-IN")}`;
+
+/** One soft colour per summary tile, the same four as on Overview. */
+const TILE_TINT = ["tile-petrol", "tile-mint", "tile-coral", "tile-marker"];
 
 export function ReportsClient({
   stats,
@@ -136,9 +140,8 @@ export function ReportsClient({
   const tableRows = [...report.table].sort((a, b) => b.completed - a.completed || b.open - a.open || a.displayName.localeCompare(b.displayName));
 
   return (
-    <div className="px-4 sm:px-6 lg:px-10 py-6 max-w-[1440px] mx-auto animate-fade-in pb-24">
-      {/* Controls */}
-      <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
+    <div className="w-full px-4 sm:px-6 lg:px-10 py-6 max-w-[1440px] mx-auto animate-fade-in pb-24">
+      <PageHeader sketch="chart" title="Reports" description="Counts use each issue’s finish date in your company’s time zone." className="mb-6">
         <Segmented
           aria-label="Date range"
           value={currentRange as "week" | "30d"}
@@ -148,15 +151,14 @@ export function ReportsClient({
             { value: "30d", label: "Last 4 weeks" },
           ]}
         />
-        <p className="text-xs text-muted-foreground">Counts use each issue’s finish date in your company’s time zone.</p>
-      </div>
+      </PageHeader>
 
       {/* Summary tiles: the number is the point, so no chart */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-px overflow-hidden rounded-xl border border-surface-border bg-surface-border shadow-card mb-6">
-        {tiles.map((t) => (
-          <div key={t.label} className="bg-surface-elevated px-5 py-4 min-w-0">
-            <p className="text-xs text-muted-foreground">{t.label}</p>
-            <p className={`text-[26px] leading-none font-semibold tracking-[-0.02em] tabular-nums mt-2.5 ${t.alert ? "text-danger" : "text-foreground"}`}>{t.value}</p>
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-8">
+        {tiles.map((t, i) => (
+          <div key={t.label} className={`rounded-2xl px-5 py-4 min-w-0 ${TILE_TINT[i % TILE_TINT.length]}`}>
+            <p className="text-sm font-semibold text-foreground">{t.label}</p>
+            <p className={`text-display text-[34px] !leading-none tabular-nums mt-3 ${t.alert ? "text-danger" : "text-foreground"}`}>{t.value}</p>
             <p className="text-xs text-muted-foreground mt-2 truncate">{t.sub}</p>
           </div>
         ))}

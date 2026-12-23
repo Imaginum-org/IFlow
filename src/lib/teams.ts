@@ -19,6 +19,6 @@ export function teamRights(me: { id: string; role: string }, team: { createdById
   return { manage, edit: manage || team.isMember, join: !team.isMember && (team.openToJoin || manage) };
 }
 
-const COLORS = ["#5B5FEF", "#EC6A52", "#1EAE7C", "#D1495B", "#C79A3D", "#D9713C", "#7C3AED", "#059669"];
+const COLORS = ["#0B6A80", "#EC6A52", "#1EAE7C", "#D1495B", "#C79A3D", "#D9713C", "#7C3AED", "#059669"];
 /** A team keeps its colour when it is renamed. */
 export const teamColor = (id: string) => COLORS[[...id].reduce((n, ch) => (n * 31 + ch.charCodeAt(0)) % 9973, 7) % COLORS.length]!;

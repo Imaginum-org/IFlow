@@ -51,7 +51,7 @@ interface AnchoredProps {
 }
 
 const PANEL_BASE =
-  "absolute z-dropdown bg-popover text-popover-foreground rounded-xl shadow-pop border border-surface-border/60 outline-none animate-in fade-in zoom-in-95 duration-150";
+  "sheet absolute z-dropdown bg-popover text-popover-foreground rounded-xl shadow-pop border border-surface-border/60 outline-none animate-in fade-in zoom-in-95 duration-150";
 const ALIGN = { start: "left-0", end: "right-0", stretch: "left-0 right-0" };
 const ORIGIN = {
   down: { start: "origin-top-left", end: "origin-top-right", stretch: "origin-top" },

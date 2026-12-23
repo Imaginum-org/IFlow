@@ -21,22 +21,19 @@ export function Avatar({ name, color, displayName, avatarColor, size = "md" }: A
     .toUpperCase();
 
   const sizeClasses = {
-    xs: "w-5 h-5 text-2xs",
+    xs: "w-5 h-5 text-[8.5px] tracking-[-0.02em]",
     sm: "w-8 h-8 text-2xs",
     md: "w-10 h-10 text-sm",
     lg: "w-12 h-12 text-md",
-    xl: "w-full h-full text-[28px]",
+    xl: "w-[88px] h-[88px] text-[30px]",
   };
-
-  const isXl = size === "xl";
 
   return (
     <div
-      className={`rounded-full flex items-center justify-center text-white font-semibold flex-shrink-0 overflow-hidden ${!isXl ? sizeClasses[size] : ""}`}
+      className={`rounded-full flex items-center justify-center text-white font-semibold flex-shrink-0 overflow-hidden ${sizeClasses[size]}`}
       style={{ 
         background: finalColor,
         color: avatarTextColor(finalColor),
-        ...(isXl ? { width: "100%", height: "100%", fontSize: "28px" } : {})
       }}
     >
       {initials}

@@ -80,7 +80,7 @@ export function KeyboardShortcuts({ onOpenSearch }: { onOpenSearch: () => void }
           <div className="grid sm:grid-cols-2 gap-x-8 gap-y-6">
             {SHORTCUT_GROUPS.map((g) => (
               <section key={g.title}>
-                <h3 className="text-xs font-semibold uppercase tracking-[0.05em] text-muted-foreground mb-2">{g.title}</h3>
+                <h3 className="text-sm font-semibold text-foreground mb-2">{g.title}</h3>
                 <ul className="divide-y divide-surface-border/70">
                   {g.items.map((it) => (
                     <li key={it.label} className="flex items-center justify-between gap-3 py-2 text-sm">

@@ -7,7 +7,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowDown, ArrowUp, Download, GitPullRequest, SearchX } from "lucide-react";
+import { ArrowDown, ArrowUp, Download, GitPullRequest } from "lucide-react";
 import { toast } from "sonner";
 import type { Label } from "@prisma/client";
 import { Button, EmptyState, Spinner } from "@/components/ui";
@@ -212,7 +212,7 @@ export function IssueList({
         {rows.length === 0 ? (
           <div className="p-8">
             <EmptyState
-              icon={<SearchX size={22} />}
+              sketch="search"
               title={query.replace(/(^|&)(sort|dir)=[^&]*/g, "") ? "No issues match these filters" : "No issues yet"}
               description={query ? "Try fewer filters, or clear them." : "Create an issue and it shows up here."}
             />

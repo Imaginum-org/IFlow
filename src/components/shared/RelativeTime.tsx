@@ -22,7 +22,7 @@ export function RelativeTime({ date, className = "" }: RelativeTimeProps) {
   return (
     <time
       dateTime={valid ? d.toISOString() : undefined}
-      className={`font-mono text-xs text-muted-foreground ${className}`}
+      className={`tabular-nums text-xs text-muted-foreground ${className}`}
       title={valid && hydrated ? d.toLocaleString() : undefined}
     >
       {valid && clock ? relativeLabel(d, clock.now, clock.timeZone) : ""}

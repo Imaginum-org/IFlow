@@ -27,7 +27,7 @@ export function MobileTabBar({ myTasksCount = 0, pendingReviews = 0 }: { myTasks
 
   return (
     <nav
-      className="lg:hidden fixed inset-x-0 bottom-0 z-40 border-t border-surface-border bg-background/95 supports-[backdrop-filter]:bg-background/80 backdrop-blur-lg pb-[env(safe-area-inset-bottom)]"
+      className="lg:hidden fixed inset-x-0 bottom-0 z-40 chrome bg-chrome pb-[env(safe-area-inset-bottom)]"
       aria-label="Primary"
     >
       <ul className="grid grid-cols-5 h-14">
@@ -41,7 +41,7 @@ export function MobileTabBar({ myTasksCount = 0, pendingReviews = 0 }: { myTasks
                 aria-current={active ? "page" : undefined}
                 className={cn(
                   "relative h-full flex flex-col items-center justify-center gap-0.5 text-2xs font-medium transition-colors active:scale-95",
-                  active ? "text-foreground" : "text-muted-foreground"
+                  active ? "text-primary" : "text-muted-foreground"
                 )}
               >
                 <span className="relative">

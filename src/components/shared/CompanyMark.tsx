@@ -23,7 +23,7 @@ export function CompanyMark({ branding, size = 28, className }: { branding: Pick
       </span>
     );
   }
-  const bg = branding.brandColor ?? "#5B5FEF";
+  const bg = branding.brandColor ?? "#0B6A80";
   return (
     <span
       className={cn("shrink-0 inline-flex items-center justify-center font-semibold select-none", className)}

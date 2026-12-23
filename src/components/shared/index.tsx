@@ -6,7 +6,7 @@ interface DepartmentTagProps {
 }
 
 const DEPT_CONFIG: Record<Department, { color: string; label: string }> = {
-  DEV: { color: "#5B5FEF", label: "Dev" },
+  DEV: { color: "#0F86A3", label: "Dev" },
   DESIGN: { color: "#EC6A52", label: "Design" },
   MARKETING: { color: "#1EAE7C", label: "Marketing" },
   GENERAL: { color: "hsl(var(--text-secondary))", label: "General" },
@@ -65,7 +65,7 @@ export function Avatar({ displayName, avatarColor, size = "md", className = "", 
     sm: "w-6 h-6 text-2xs",
     md: "w-8 h-8 text-xs",
     lg: "w-10 h-10 text-base",
-    xl: "w-full h-full text-[32px]",
+    xl: "w-[88px] h-[88px] text-[32px]",
   };
 
   return (

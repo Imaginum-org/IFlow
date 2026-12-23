@@ -55,7 +55,7 @@ export function ProjectSwitcher({
   }
 
   const badge = (
-    <span className="w-5 h-5 rounded bg-foreground text-background flex items-center justify-center flex-shrink-0 text-2xs font-semibold uppercase" aria-hidden="true">
+    <span className="w-5 h-5 rounded-md bg-marker text-marker-ink flex items-center justify-center flex-shrink-0 text-2xs font-semibold uppercase" aria-hidden="true">
       {activeProject.name.trim().charAt(0) || <Folder size={11} />}
     </span>
   );
@@ -64,7 +64,7 @@ export function ProjectSwitcher({
     <div className="relative">
       {collapsed ? (
         // The collapsed rail is too narrow for the list; expand the sidebar to switch.
-        <div className="w-full flex items-center justify-center h-9 rounded-lg bg-surface-elevated border border-surface-border" title={activeProject.name} aria-label={`Project: ${activeProject.name}`} role="img">
+        <div className="w-full flex items-center justify-center h-9 rounded-lg bg-foreground/[0.07]" title={activeProject.name} aria-label={`Project: ${activeProject.name}`} role="img">
           {badge}
         </div>
       ) : (
@@ -75,7 +75,7 @@ export function ProjectSwitcher({
           trigger={(props) => (
             <button
               {...props}
-              className="w-full flex items-center justify-between gap-2 h-9 px-2 rounded-lg bg-surface-elevated border border-surface-border hover:border-foreground/20 transition-colors focus-visible:outline-none focus-visible:shadow-focus"
+              className="w-full flex items-center justify-between gap-2 h-9 px-2 rounded-lg bg-foreground/[0.07] border border-transparent hover:bg-foreground/[0.12] transition-colors focus-visible:outline-none focus-visible:shadow-focus"
               aria-label={`Project: ${activeProject.name}. Switch project`}
             >
               <span className="flex items-center gap-2 overflow-hidden">

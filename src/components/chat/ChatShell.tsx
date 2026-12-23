@@ -1,9 +1,10 @@
 "use client";
 
+import { Sketch } from "@/components/sketch";
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { MessagesSquare } from "lucide-react";
+import {  } from "lucide-react";
 import { CREATE_ISSUE_EVENT, type CreateIssuePreset } from "@/components/board/CreateIssueDialog";
 import type { Branding } from "@/lib/branding";
 import { titleFromMessage } from "@/lib/chat/rules";
@@ -161,8 +162,9 @@ export function ChatShell({ viewer, branding, channels: initialChannels, people,
       ) : (
         <div className="hidden lg:flex flex-1 items-center justify-center text-center p-10">
           <div>
-            <MessagesSquare size={28} className="mx-auto text-muted-foreground mb-3" />
-            <p className="text-sm text-muted-foreground">Pick a conversation, or start a new one.</p>
+            <Sketch name="chat" draw className="mx-auto w-52 text-foreground" />
+            <p className="note text-[20px] text-foreground mt-2">What’s on your mind?</p>
+            <p className="text-sm text-muted-foreground mt-1">Pick a conversation, or start a new one.</p>
           </div>
         </div>
       )}

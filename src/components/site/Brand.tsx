@@ -1,11 +1,11 @@
-import Image from "next/image";
 import Link from "next/link";
+import { LogoMark } from "@/components/shared/LogoMark";
 
-/** The IFlow mark + wordmark, linking home. The image is 178×368, shown 24px tall. */
-export function SiteBrand({ priority }: { priority?: boolean }) {
+/** The IFlow mark + wordmark, linking home, in the colour of the surface it sits on. */
+export function SiteBrand() {
   return (
     <Link href="/" className="site-brand" aria-label="IFlow home">
-      <Image src="/logo-large.png" alt="" width={12} height={24} priority={priority} />
+      <LogoMark />
       <span>IFlow</span>
     </Link>
   );
@@ -13,5 +13,5 @@ export function SiteBrand({ priority }: { priority?: boolean }) {
 
 /** The 16px mark used in the title bar of product miniatures. */
 export function FrameLogo() {
-  return <Image src="/logo-large.png" alt="" width={8} height={16} />;
+  return <LogoMark className="site-frame-logo" />;
 }

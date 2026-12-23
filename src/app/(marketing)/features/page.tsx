@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { ArrowRightLeft, BarChart3, BookOpen, Github, KeyRound, Layers, ListTodo, Receipt, ScrollText, SquareKanban, Upload, Users, UsersRound, Video, type LucideIcon } from "lucide-react";
 import { CtaSlab } from "@/components/site/CtaSlab";
 import { SectionNav } from "@/components/site/ScrollSpy";
+import { PageHead } from "@/components/site/PageHead";
 import { Slab } from "@/components/site/Slab";
 import { Crumb, Frame } from "@/components/site/mini/atoms";
 import { PersonView } from "@/components/site/mini/answers";
@@ -170,18 +171,14 @@ function SpreadContent({ s }: { s: Spread }) {
 export default function FeaturesPage() {
   return (
     <>
-      <section className="site-page-head" aria-labelledby="features-title">
-        <div className="site-wrap">
-          <h1 className="site-d1 site-page-title site-features-title" id="features-title">
-            Everything your team needs to ship, in one workspace.
-          </h1>
-          <p className="site-lead">
-            IFlow combines the planning of a tracker, the conversation of a chat app and the memory of a wiki, around the
-            way agencies and product teams actually deliver work: page by page.
-          </p>
-        </div>
-      </section>
+      <PageHead
+        id="features-title"
+        title="Everything your team needs to ship, in one workspace."
+        lead="IFlow combines the planning of a tracker, the conversation of a chat app and the memory of a wiki, around the way agencies and product teams actually deliver work: page by page."
+        sketch="board"
+      />
 
+      <div className="site-desk">
       <SectionNav
         label="Product sections"
         items={[...SPREADS.map((s) => ({ id: s.id, label: s.module })), { id: "more", label: "And more" }]}
@@ -190,7 +187,7 @@ export default function FeaturesPage() {
       {SPREADS.map((s) =>
         s.slab ? (
           <section key={s.id} id={s.id} className="site-spread-slab" aria-labelledby={`${s.id}-title`}>
-            <Slab ribbon="cta" id="tracker">
+            <Slab>
               <div className="site-spread-slab-in">
                 <SpreadContent s={s} />
               </div>
@@ -226,6 +223,7 @@ export default function FeaturesPage() {
       </section>
 
       <CtaSlab />
+      </div>
     </>
   );
 }

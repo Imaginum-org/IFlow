@@ -1,5 +1,7 @@
 "use client";
 
+import { Mark } from "@/components/sketch";
+import { PageHeader } from "@/components/ui/PageHeader";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
@@ -264,10 +266,7 @@ export function MyTasksClient({ initialTickets }: MyTasksClientProps) {
       {/* ── Header: title · completion · scope tabs ── */}
       <div className="px-4 sm:px-6 lg:px-10 pt-6">
         <div className="flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <h2 className="page-title">My tasks</h2>
-            <p className="text-sm text-muted-foreground mt-1">Everything assigned to you, across every board.</p>
-          </div>
+          <PageHeader sketch={counts.all ? "mug" : undefined} title="My tasks" description="Everything assigned to you, across every board." />
           <div className="flex items-center gap-3" title={`${counts.done} of ${counts.all} completed`}>
             <div className="sm:text-right">
               <p className="text-sm text-foreground tabular-nums">
@@ -288,8 +287,8 @@ export function MyTasksClient({ initialTickets }: MyTasksClientProps) {
                 key={s.value}
                 onClick={() => setScope(s.value)}
                 aria-current={active ? "page" : undefined}
-                className={`h-10 -mb-px flex items-center gap-1.5 border-b-[1.5px] text-sm whitespace-nowrap transition-colors ${
-                  active ? "border-foreground text-foreground font-medium" : "border-transparent text-muted-foreground hover:text-foreground"
+                className={`relative h-10 flex items-center gap-1.5 text-sm whitespace-nowrap transition-colors ${
+                  active ? "text-foreground font-semibold" : "text-muted-foreground hover:text-foreground"
                 }`}
               >
                 {s.label}
@@ -300,6 +299,7 @@ export function MyTasksClient({ initialTickets }: MyTasksClientProps) {
                 >
                   {counts[s.value]}
                 </span>
+                {active && <Mark name="underline" draw stretch className="sk-tab" />}
               </button>
             );
           })}
@@ -358,7 +358,7 @@ export function MyTasksClient({ initialTickets }: MyTasksClientProps) {
         {groups.length === 0 ? (
           <div className="px-4 sm:px-6 lg:px-10 pt-10">
             <EmptyState
-              icon={<CheckCircle2 />}
+              sketch="mug"
               title={
                 initialTickets.length === 0
                   ? "Nothing assigned to you yet"

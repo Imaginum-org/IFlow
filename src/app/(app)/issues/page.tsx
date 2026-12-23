@@ -1,3 +1,4 @@
+import { PageHeader } from "@/components/ui/PageHeader";
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import { getCachedBoards, getCachedLabels, getCachedSession, getCachedUsers } from "@/lib/queries";
@@ -27,12 +28,7 @@ export default async function AllIssuesPage({ searchParams }: Props) {
   return (
     <div className="flex flex-col h-full overflow-hidden flex-1">
       <header className="flex-shrink-0 border-b border-surface-border px-4 sm:px-6 pt-5 pb-4">
-        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-          <h2 className="page-title">All issues</h2>
-          <span className="text-sm text-muted-foreground tabular-nums">
-            {list.total ?? list.rows.length} issue{list.total === 1 ? "" : "s"} across {boards.length} board{boards.length === 1 ? "" : "s"}
-          </span>
-        </div>
+        <PageHeader sketch="search" title="All issues" description={`${list.total ?? list.rows.length} issue${list.total === 1 ? "" : "s"} across ${boards.length} board${boards.length === 1 ? "" : "s"}`} />
       </header>
       <Suspense>
         <IssueList

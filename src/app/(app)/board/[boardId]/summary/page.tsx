@@ -7,7 +7,7 @@ import { prisma } from "@/lib/prisma";
 import { BoardViewHeader } from "@/components/board/BoardViewHeader";
 import { Avatar } from "@/components/shared/Avatar";
 import { RelativeTime } from "@/components/shared/RelativeTime";
-import { PriorityIcon, PRIORITY_LABEL, StageIcon, stageOf, TYPE_LABEL, TypeIcon } from "@/components/shared/StatusGlyphs";
+import { PriorityIcon, PRIORITY_LABEL, StageIcon, stageOf, TYPE_LABEL, TypeIcon, STAGE_COLOR } from "@/components/shared/StatusGlyphs";
 import { issueKey } from "@/lib/board/keys";
 import { activityVerb, breakdown, epicProgress, weekCounts, workload } from "@/lib/board/summary";
 import { cn } from "@/lib/utils";
@@ -21,13 +21,13 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 }
 
 const CATEGORY_COLOR: Record<string, string> = {
-  BACKLOG: "#A3A6BF",
-  TODO: "#7C83A8",
-  IN_PROGRESS: "#3B82F6",
-  IN_REVIEW: "#8B5CF6",
-  DONE: "#10B981",
+  BACKLOG: STAGE_COLOR.backlog,
+  TODO: STAGE_COLOR.todo,
+  IN_PROGRESS: STAGE_COLOR.progress,
+  IN_REVIEW: STAGE_COLOR.review,
+  DONE: STAGE_COLOR.done,
 };
-const PRIORITY_COLOR: Record<string, string> = { URGENT: "#E5484D", HIGH: "#F97316", MEDIUM: "#EAB308", LOW: "#3B82F6" };
+const PRIORITY_COLOR: Record<string, string> = { URGENT: "#E5484D", HIGH: "#F97316", MEDIUM: "#EAB308", LOW: "hsl(var(--foreground) / 0.38)" };
 
 function Panel({ title, hint, children, className }: { title: string; hint?: string; children: React.ReactNode; className?: string }) {
   return (
@@ -140,10 +140,10 @@ export default async function BoardSummaryPage({ params }: Props) {
   const progress = epicProgress(epics.map((e) => e.id), tickets, (id) => columnOf.get(id)?.category);
 
   const tiles = [
-    { icon: <CheckCircle2 size={18} />, tone: "bg-emerald-500/12 text-emerald-600 dark:text-emerald-400", value: week.done, label: "done", hint: "in the last 7 days", href: `/board/${board.id}/list?status=DONE` },
-    { icon: <PencilLine size={18} />, tone: "bg-sky-500/12 text-sky-600 dark:text-sky-400", value: week.updated, label: "updated", hint: "in the last 7 days" },
-    { icon: <PlusCircle size={18} />, tone: "bg-violet-500/12 text-violet-600 dark:text-violet-400", value: week.created, label: "created", hint: "in the last 7 days" },
-    { icon: <CalendarClock size={18} />, tone: "bg-amber-500/12 text-amber-600 dark:text-amber-400", value: week.dueSoon, label: "due soon", hint: "in the next 7 days", href: `/board/${board.id}/list?due=week` },
+    { icon: <CheckCircle2 size={18} />, tint: "tile-mint", tone: "text-emerald-700 dark:text-emerald-400", value: week.done, label: "done", hint: "in the last 7 days", href: `/board/${board.id}/list?status=DONE` },
+    { icon: <PencilLine size={18} />, tint: "tile-petrol", tone: "text-primary", value: week.updated, label: "updated", hint: "in the last 7 days" },
+    { icon: <PlusCircle size={18} />, tint: "tile-coral", tone: "text-foreground", value: week.created, label: "created", hint: "in the last 7 days" },
+    { icon: <CalendarClock size={18} />, tint: "tile-marker", tone: "text-foreground", value: week.dueSoon, label: "due soon", hint: "in the next 7 days", href: `/board/${board.id}/list?due=week` },
   ];
 
   return (
@@ -155,10 +155,10 @@ export default async function BoardSummaryPage({ params }: Props) {
             {tiles.map((tile) => {
               const body = (
                 <>
-                  <span className={cn("w-10 h-10 rounded-full flex items-center justify-center shrink-0", tile.tone)}>{tile.icon}</span>
+                  <span className={cn("w-10 h-10 rounded-full bg-surface-elevated/80 flex items-center justify-center shrink-0", tile.tone)}>{tile.icon}</span>
                   <span className="min-w-0">
                     <span className="block text-sm text-foreground">
-                      <span className="text-xl font-semibold tabular-nums mr-1">{tile.value}</span>
+                      <span className="text-display text-[24px] tabular-nums mr-1.5">{tile.value}</span>
                       {tile.label}
                     </span>
                     <span className="block text-xs text-muted-foreground">{tile.hint}</span>
@@ -166,11 +166,11 @@ export default async function BoardSummaryPage({ params }: Props) {
                 </>
               );
               return tile.href ? (
-                <Link key={tile.label} href={tile.href} className="rounded-2xl bg-surface-base/80 px-4 py-3.5 flex items-center gap-3 hover:bg-surface-hover transition-colors focus-visible:outline-none focus-visible:shadow-focus">
+                <Link key={tile.label} href={tile.href} className={cn("rounded-2xl px-4 py-3.5 flex items-center gap-3 hover:brightness-[0.97] transition focus-visible:outline-none focus-visible:shadow-focus", tile.tint)}>
                   {body}
                 </Link>
               ) : (
-                <div key={tile.label} className="rounded-2xl bg-surface-base/80 px-4 py-3.5 flex items-center gap-3">
+                <div key={tile.label} className={cn("rounded-2xl px-4 py-3.5 flex items-center gap-3", tile.tint)}>
                   {body}
                 </div>
               );
@@ -182,7 +182,7 @@ export default async function BoardSummaryPage({ params }: Props) {
               <div className="flex flex-col sm:flex-row items-center gap-6">
                 <Donut
                   total={tickets.length}
-                  slices={status.map((s) => ({ label: s.label, count: s.count, color: CATEGORY_COLOR[columnOf.get(s.key)?.category ?? "TODO"] ?? "#7C83A8" }))}
+                  slices={status.map((s) => ({ label: s.label, count: s.count, color: CATEGORY_COLOR[columnOf.get(s.key)?.category ?? "TODO"] ?? STAGE_COLOR.todo }))}
                 />
                 <ul className="flex-1 w-full space-y-2">
                   {status.map((s) => {
@@ -308,14 +308,14 @@ export default async function BoardSummaryPage({ params }: Props) {
                         </div>
                         <div className="mt-1.5 flex h-2 rounded-full overflow-hidden bg-foreground/[0.07]" role="img" aria-label={`${p.done} done, ${p.inProgress} in progress, ${p.toDo} to do`}>
                           <span className="bg-emerald-500 transition-[width] duration-500" style={{ width: `${pct(p.done)}%` }} />
-                          <span className="bg-blue-500 transition-[width] duration-500" style={{ width: `${pct(p.inProgress)}%` }} />
+                          <span className="bg-amber-500 transition-[width] duration-500" style={{ width: `${pct(p.inProgress)}%` }} />
                         </div>
                       </li>
                     );
                   })}
                   <li className="flex items-center gap-4 pt-1 text-xs text-muted-foreground">
                     <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-emerald-500" />Done</span>
-                    <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-blue-500" />In progress</span>
+                    <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-amber-500" />In progress</span>
                     <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-foreground/20" />To do</span>
                   </li>
                 </ul>

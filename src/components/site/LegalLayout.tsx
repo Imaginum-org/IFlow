@@ -29,10 +29,11 @@ export function LegalLayout({
   const items = sections.map((s) => ({ id: slug(s.title), label: s.title }));
   return (
     <>
-      <header className="site-wrap site-legal-head">
-        <h1 className="site-d2">{title}</h1>
+      <header className="site-wrap site-legal-head site-on-petrol">
+        <h1 className="site-d1 site-page-title">{title}</h1>
         <p className="site-legal-updated">Last updated {updated}</p>
       </header>
+      <div className="site-desk">
       <div className="site-wrap site-legal-grid">
         <LegalToc items={items} />
         <div className="site-legal-main">
@@ -59,6 +60,7 @@ export function LegalLayout({
             ))}
           </div>
         </div>
+      </div>
       </div>
     </>
   );

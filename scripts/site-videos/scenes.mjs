@@ -2,7 +2,7 @@
 import { launch, person, BASE, sleep, glide, to, click, record } from "./lib.mjs";
 const SIZE = { width: 1120, height: 800 }, only = process.argv[2];
 const b = await launch();
-const prep = async (p, u, wait) => { await p.goto(BASE + u, { waitUntil: "networkidle" }); const c = p.getByRole("button", { name: /collapse/i }).first(); if (await c.isVisible().catch(() => false)) await c.click(); if (wait) await wait.waitFor(); await sleep(900); };
+const prep = async (p, u, wait) => { await p.goto(BASE + u, { waitUntil: "load" }); await sleep(1500); const c = p.getByRole("button", { name: /collapse/i }).first(); if (await c.isVisible().catch(() => false)) await c.click(); if (wait) await wait.waitFor(); await sleep(900); };
 const type = async (p, text, ms = 48) => { for (const ch of text) { await p.keyboard.type(ch); await sleep(ms + Math.random() * 26); } };
 const scenes = {
   async board() {

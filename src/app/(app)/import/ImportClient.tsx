@@ -119,7 +119,7 @@ export function ImportClient({ boards, members, initialBoardId }: { boards: Impo
   };
 
   return (
-    <div className="px-4 sm:px-6 lg:px-10 py-6 max-w-4xl mx-auto space-y-5 animate-fade-in">
+    <div className="w-full px-4 sm:px-6 lg:px-10 py-6 max-w-4xl mx-auto space-y-5 animate-fade-in">
       <div>
         <Link href={initialBoardId ? `/board/${initialBoardId}` : "/admin"} className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground">
           <ArrowLeft size={13} /> {initialBoardId ? "Board" : "Admin"}

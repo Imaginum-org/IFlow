@@ -3,93 +3,105 @@
 @tailwind utilities;
 
 @layer base {
-  :root {
+  :root, .sheet {
     /*
-     * IFlow Paper: the website's palette (docs/revamp/website-v2/DESIGN.md §3.1), so the product
-     * and the site look like one thing. Paper behind, white frames, ink text, indigo for actions.
-     * paper #F5F5FA · paper-sunken #ECECF4 · line #DADBE8 · ink #16162E · ink-2 #53546E ·
-     * ink-3 #6A6B85 · indigo #4A4DE0. Contrast checked: ink-2 ≥ 6.4:1 and ink-3 ≥ 4.5:1 on every
-     * surface below, indigo 6.1:1 on white.
+     * IFlow "Petrol and marker" (docs/revamp/look-v3.md). A deep petrol frame, a white sheet to
+     * work on, petrol for actions, and one marigold marker for "look here".
+     * petrol #0B3440 · action #0B6A80 · marker #FFC53D · coral #FF7A59 · ink #10262E · desk #F2F5F6.
+     * .sheet repeats the theme inside .chrome (menus that open from the petrol frame).
      */
     --background: 0 0% 100%;
-    --foreground: 240 35% 13%;
+    --foreground: 196 48% 12%;
     --card: 0 0% 100%;
-    --card-foreground: 240 35% 13%;
+    --card-foreground: 196 48% 12%;
     --popover: 0 0% 100%;
-    --popover-foreground: 240 35% 13%;
-    --primary: 239 71% 58%; /* indigo #4A4DE0: 6.1:1 with white */
+    --popover-foreground: 196 48% 12%;
+    --primary: 191 84% 27%; /* #0B6A80: 6.2:1 with white */
     --primary-foreground: 0 0% 100%;
-    --secondary: 240 27% 94%;
-    --secondary-foreground: 240 35% 13%;
-    --muted: 240 27% 94%;
-    --muted-foreground: 238 14% 38%;
+    --secondary: 192 22% 94%;
+    --secondary-foreground: 196 48% 12%;
+    --muted: 192 22% 94%;
+    --muted-foreground: 197 18% 34%;
     /* Quieter than muted, still ≥ 4.5:1 on surface-base and surface-elevated (FE-29). */
-    --text-tertiary: 238 11% 47%;
+    --text-tertiary: 197 14% 42%;
     /* Status text colours, ≥ 4.5:1 on this theme's surfaces (FE-30). Pair with an icon or word. */
-    --danger-text: 348 64% 47%;
-    --warning-text: 34 100% 30%;
-    --success-text: 159 78% 27%;
-    --accent: 240 27% 94%;
-    --accent-foreground: 240 35% 13%;
-    --destructive: 348 64% 47%;
+    --danger-text: 354 70% 45%;
+    --warning-text: 32 100% 29%;
+    --success-text: 156 80% 25%;
+    --accent: 192 22% 94%;
+    --accent-foreground: 196 48% 12%;
+    --destructive: 354 70% 45%;
     --destructive-foreground: 0 0% 100%;
-    --border: 236 23% 88%;
-    --input: 237 20% 82%;
-    --ring: 239 71% 58%;
-    --radius: 0.5rem;
+    --border: 194 20% 86%;
+    --input: 194 16% 78%;
+    --ring: 191 84% 27%;
+    --radius: 0.625rem;
 
-    --surface-base: 240 33% 97%; /* paper */
+    --surface-base: 192 24% 96%; /* desk */
     --surface-elevated: 0 0% 100%;
-    --surface-border: 240 23% 91%;
-    --surface-hover: 240 33% 95%;
-    --text-primary: 240 35% 13%;
-    --text-secondary: 238 14% 38%;
-    --editor-text: #16162e;
+    --surface-border: 194 20% 88%;
+    --surface-hover: 192 24% 94%;
+    --text-primary: 196 48% 12%;
+    --text-secondary: 197 18% 34%;
+    --editor-text: #10262e;
     color-scheme: light;
   }
-
-  .dark {
-    color-scheme: dark; /* native controls, scrollbars, date pickers */
-    /*
-     * IFlow Midnight: the website's company band and footer (#111233), a deep blue-black instead
-     * of neutral graphite, so dark mode is still recognisably IFlow. Text #F2F2FF / #A9AAD0.
-     */
-    --background: 238 47% 15%;
-    --foreground: 240 100% 97.5%;
-    --card: 239 45% 18.6%;
-    --card-foreground: 240 100% 97.5%;
-    --popover: 239 44% 19.5%;
-    --popover-foreground: 240 100% 97.5%;
-    --primary: 238 81% 68%;
-    --primary-foreground: 0 0% 100%;
-    --secondary: 239 40% 22%;
-    --secondary-foreground: 240 100% 97.5%;
-    --muted: 239 40% 22%;
-    --muted-foreground: 238 29% 74%;
-    /* Quieter than muted, still ≥ 4.5:1 on surface-base and surface-elevated (FE-29). */
-    --text-tertiary: 239 27% 66%;
-    /* Status text colours, ≥ 4.5:1 on this theme's surfaces (FE-30). Pair with an icon or word. */
-    --danger-text: 351 100% 76%;
-    --warning-text: 36 85% 65%;
-    --success-text: 157 60% 56%;
-    --accent: 239 40% 22%;
-    --accent-foreground: 240 100% 97.5%;
-    --destructive: 358 75% 59%;
-    --destructive-foreground: 0 0% 100%;
-    --border: 239 36% 27%;
-    --input: 239 32% 34.5%;
-    --ring: 239 100% 83%;
-
-    --surface-base: 238 50% 11%;
-    --surface-elevated: 239 45% 18.6%;
-    --surface-border: 239 36% 26%;
-    --surface-hover: 239 40% 22%;
-    --text-primary: 240 100% 97.5%;
-    --text-secondary: 238 29% 74%;
-    --editor-text: #f2f2ff;
+  :root {
+    /* The marker: highlights, "you are here", hand-drawn strokes. Never text on white. */
+    --marker: 43 100% 62%;
+    --marker-ink: 196 48% 12%;
+    --coral: 13 100% 67%;
+    /* The frame around the work (sidebar and top bar). See .chrome below. */
+    --chrome: 194 71% 14.7%;
+    --chrome-raised: 193 54% 20%;
+    --chrome-line: 193 44% 26%;
+    --chrome-fg: 190 40% 96%;
+    --chrome-muted: 191 24% 76%;
+    --chrome-quiet: 191 20% 66%;
+    --chrome-active: 0 0% 100%;
+    --chrome-active-fg: 196 48% 12%;
   }
 
-  .ocean {
+  .dark, .dark .sheet {
+    color-scheme: dark; /* native controls, scrollbars, date pickers */
+    /* IFlow Night: the petrol frame with the lights off. */
+    --background: 196 46% 10.5%;
+    --foreground: 188 30% 95%;
+    --card: 196 40% 14%;
+    --card-foreground: 188 30% 95%;
+    --popover: 196 38% 16%;
+    --popover-foreground: 188 30% 95%;
+    --primary: 187 58% 56%;
+    --primary-foreground: 196 60% 8%;
+    --secondary: 196 34% 18%;
+    --secondary-foreground: 188 30% 95%;
+    --muted: 196 34% 18%;
+    --muted-foreground: 191 18% 73%;
+    /* Quieter than muted, still ≥ 4.5:1 on surface-base and surface-elevated (FE-29). */
+    --text-tertiary: 191 14% 63%;
+    /* Status text colours, ≥ 4.5:1 on this theme's surfaces (FE-30). Pair with an icon or word. */
+    --danger-text: 354 100% 77%;
+    --warning-text: 40 92% 65%;
+    --success-text: 156 58% 58%;
+    --accent: 196 34% 18%;
+    --accent-foreground: 188 30% 95%;
+    --destructive: 356 74% 58%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 195 28% 23%;
+    --input: 195 24% 32%;
+    --ring: 187 70% 66%;
+
+    --surface-base: 197 50% 8%;
+    --surface-elevated: 196 40% 14%;
+    --surface-border: 195 28% 22%;
+    --surface-hover: 196 34% 18%;
+    --text-primary: 188 30% 95%;
+    --text-secondary: 191 18% 73%;
+    --editor-text: #eef6f7;
+  }
+  .dark { --chrome: 197 62% 6%; --chrome-raised: 196 42% 13%; --chrome-line: 195 32% 18%; --chrome-active: 194 38% 21%; --chrome-active-fg: 188 30% 97%; }
+
+  .ocean, .ocean .sheet {
     color-scheme: dark; /* native controls, scrollbars, date pickers */
     /* Night Owl — deep navy with bright cyan accent */
     --background: 222 47% 9%;
@@ -127,7 +139,8 @@
     --editor-text: #ffffff;
   }
 
-  .dracula {
+  /* forest and sunset are old theme names still stored in some browsers. */
+  .dracula, .dracula .sheet, .forest, .forest .sheet {
     color-scheme: dark; /* native controls, scrollbars, date pickers */
     /* Dracula — dark plum with purple/pink accents */
     --background: 231 15% 10%; /* #191A21 */
@@ -165,7 +178,7 @@
     --editor-text: #F8F8F2;
   }
 
-  .monokai {
+  .monokai, .monokai .sheet, .sunset, .sunset .sheet {
     color-scheme: dark; /* native controls, scrollbars, date pickers */
     /* Monokai Pro — warm charcoal with amber/green accents */
     --background: 0 0% 10%; /* #1A1A1A */
@@ -203,7 +216,7 @@
     --editor-text: #ffffff;
   }
 
-  .onedark {
+  .onedark, .onedark .sheet {
     color-scheme: dark; /* native controls, scrollbars, date pickers */
     /* One Dark Pro — Atom-style slate with sky-blue accent */
     --background: 220 13% 12%; /* #1E222A */
@@ -241,98 +254,31 @@
     --editor-text: #ABB2BF;
   }
 
-  /* Deprecated aliases: users who had forest/sunset stored fall back gracefully. */
-  .forest {
-    color-scheme: dark; /* native controls, scrollbars, date pickers */
-    --background: 231 15% 10%;
-    --foreground: 60 30% 96%;
-    --card: 232 14% 13%;
-    --card-foreground: 60 30% 96%;
-    --popover: 232 14% 13%;
-    --popover-foreground: 60 30% 96%;
-    --primary: 265 89% 78%;
-    --primary-foreground: 231 15% 12%;
-    --secondary: 232 14% 18%;
-    --secondary-foreground: 60 30% 96%;
-    --muted: 232 14% 18%;
-    --muted-foreground: 225 27% 68%;
-    /* Quieter than muted, still ≥ 4.5:1 on surface-base and surface-elevated (FE-29). */
-    --text-tertiary: 225 27% 57.5%;
-    /* Status text colours, ≥ 4.5:1 on this theme's surfaces (FE-30). Pair with an icon or word. */
-    --danger-text: 0 100% 71%;
-    --warning-text: 60 93% 70%;
-    --success-text: 135 94% 65%;
-    --accent: 232 14% 18%;
-    --accent-foreground: 60 30% 96%;
-    --destructive: 0 100% 67%;
-    --destructive-foreground: 60 30% 96%;
-    --border: 232 14% 22%;
-    --input: 232 14% 22%;
-    --ring: 265 89% 78%;
-    --surface-base: 231 15% 9%;
-    --surface-elevated: 232 14% 12%;
-    --surface-border: 232 14% 20%;
-    --surface-hover: var(--secondary);
-    --text-primary: 60 30% 96%;
-    --text-secondary: 225 27% 68%;
-    --editor-text: #F8F8F2;
-  }
-
-  .sunset {
-    color-scheme: dark; /* native controls, scrollbars, date pickers */
-    --background: 0 0% 10%;
-    --foreground: 0 0% 93%;
-    --card: 0 0% 13%;
-    --card-foreground: 0 0% 93%;
-    --popover: 0 0% 13%;
-    --popover-foreground: 0 0% 93%;
-    --primary: 46 100% 66%;
-    --primary-foreground: 0 0% 10%;
-    --secondary: 0 0% 17%;
-    --secondary-foreground: 0 0% 93%;
-    --muted: 0 0% 17%;
-    --muted-foreground: 0 0% 60%;
-    /* Quieter than muted, still ≥ 4.5:1 on surface-base and surface-elevated (FE-29). */
-    --text-tertiary: 0 0% 53%;
-    /* Status text colours, ≥ 4.5:1 on this theme's surfaces (FE-30). Pair with an icon or word. */
-    --danger-text: 345 100% 69%;
-    --warning-text: 45 100% 70%;
-    --success-text: 90 59% 66%;
-    --accent: 0 0% 17%;
-    --accent-foreground: 0 0% 93%;
-    --destructive: 0 100% 67%;
-    --destructive-foreground: 0 0% 98%;
-    --border: 0 0% 21%;
-    --input: 0 0% 21%;
-    --ring: 46 100% 66%;
-    --surface-base: 0 0% 9%;
-    --surface-elevated: 0 0% 12%;
-    --surface-border: 0 0% 19%;
-    --surface-hover: var(--secondary);
-    --text-primary: 0 0% 93%;
-    --text-secondary: 0 0% 60%;
-    --editor-text: #ffffff;
-  }
+  /* Each theme's frame: its own base colour, one step darker. */
+  .ocean { --chrome: 222 52% 5.5%; --chrome-raised: 220 38% 13%; --chrome-line: 218 33% 18%; --chrome-active: 218 34% 20%; --chrome-active-fg: 210 40% 98%; }
+  .dracula, .forest { --chrome: 231 17% 7%; --chrome-raised: 232 14% 15%; --chrome-line: 232 14% 19%; --chrome-active: 232 16% 23%; --chrome-active-fg: 60 30% 98%; }
+  .monokai, .sunset { --chrome: 0 0% 6.5%; --chrome-raised: 0 0% 14%; --chrome-line: 0 0% 18%; --chrome-active: 0 0% 21%; --chrome-active-fg: 0 0% 98%; }
+  .onedark { --chrome: 220 15% 8%; --chrome-raised: 220 13% 16%; --chrome-line: 220 13% 20%; --chrome-active: 220 14% 24%; --chrome-active-fg: 220 14% 96%; }
 }
 
 /*
  * Data-visualisation colours (charts, calendar chips). Fixed categorical order: assign
  * slot 1, 2, 3… to entities in a stable order and never cycle; a 9th entity folds into
  * "Other" (--series-other). Text never uses these; they mark identity next to text.
- * Validated with the dataviz validator (CVD ΔE ≥ 10.1, normal-vision ΔE ≥ 20.5 on adjacent
- * pairs) against the light surface (#fafafb) and the darkest dark surfaces (#0f0f10, #0c1322).
- * Light slots 2-5 are under 3:1 on white, so every use ships a text label or a table view.
+ * Validated with the dataviz validator (CVD ΔE ≥ 10.1, normal-vision ΔE ≥ 19.9 on adjacent
+ * pairs) against white and the night sheet (#0b2028). Slot 1 is the brand's petrol.
+ * Light slot 4 is under 3:1 on white, so every use ships a text label or a table view.
  */
 @layer base {
   :root {
-    --series-1: #257de0; --series-2: #f47230; --series-3: #00b894; --series-4: #f2a600;
-    --series-5: #ee7fac; --series-6: #008a17; --series-7: #6a4ce2; --series-8: #ec4647;
-    --series-other: #8a8a93;
-    --chart-grid: #e7e7e7; --chart-axis: #c2c2c2;
+    --series-1: #0f86a3; --series-2: #f2694a; --series-3: #12a88a; --series-4: #e0a000;
+    --series-5: #d9659f; --series-6: #4a8f1f; --series-7: #6f63d9; --series-8: #d6453d;
+    --series-other: #83939a;
+    --chart-grid: #e4eaec; --chart-axis: #bccacf;
   }
   :is(.dark, .ocean, .dracula, .monokai, .onedark, .forest, .sunset) {
-    --series-1: #338ced; --series-2: #e76624; --series-3: #00a888; --series-4: #d28e05;
-    --series-5: #e24d8b; --series-6: #0aac23; --series-7: #9887ef; --series-8: #eb6263;
+    --series-1: #1f93b0; --series-2: #e2603f; --series-3: #0fa583; --series-4: #c98a06;
+    --series-5: #d65590; --series-6: #5fa331; --series-7: #9086e8; --series-8: #e2605c;
     --series-other: #75757f;
     --chart-grid: rgba(255, 255, 255, 0.08); --chart-axis: rgba(255, 255, 255, 0.22);
   }
@@ -349,9 +295,8 @@
 
   body {
     @apply bg-background text-foreground;
-    /* Inter: single-storey a-free, open digits, disambiguated l/I */
-    font-feature-settings: "rlig" 1, "calt" 1, "cv11" 1, "ss01" 1, "ss03" 1;
-    letter-spacing: -0.003em;
+    font-feature-settings: "kern" 1, "liga" 1, "calt" 1;
+    letter-spacing: -0.002em;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
@@ -405,28 +350,56 @@
     @apply bg-surface-elevated rounded-xl shadow-raised;
   }
 
-  /*
-   * Page titles across the app, in the website's heading face (Figtree; Inter does all the
-   * other work). One class so every page heading matches.
-   */
+  /* Page titles across the app, in the heading face. One class so every page heading matches. */
   .page-title {
     font-family: var(--font-display), ui-sans-serif, system-ui, sans-serif;
     font-weight: 700;
-    font-size: 28px;
-    line-height: 1.15;
-    letter-spacing: -0.025em;
+    font-size: 27px;
+    line-height: 1.28; /* room for g and y inside truncated titles */
+    letter-spacing: -0.035em;
     color: hsl(var(--foreground));
   }
   @media (max-width: 639px) {
-    .page-title { font-size: 25px; }
+    .page-title { font-size: 24px; }
   }
-  /* Heading face for a few page-level moments, never for UI chrome. */
+  /* Heading face for section titles and a few page-level moments, never for UI chrome. */
   .text-display {
     font-family: var(--font-display), ui-sans-serif, system-ui, sans-serif;
     font-weight: 700;
-    letter-spacing: -0.025em;
-    line-height: 1.05;
+    letter-spacing: -0.035em;
+    line-height: 1.08;
   }
+  /* A hand-written note next to a drawing. */
+  .note { font-family: var(--font-marker), "Comic Sans MS", cursive; font-weight: 500; line-height: 1.25; letter-spacing: 0; }
+
+  /*
+   * The frame: sidebar and top bar. It swaps the theme's own tokens, so everything placed in it
+   * (buttons, menus' triggers, avatars) recolours itself; "primary" is the marker here.
+   * Panels that open from it carry .sheet, which puts the theme's normal tokens back.
+   */
+  .chrome {
+    --background: var(--chrome); --foreground: var(--chrome-fg);
+    --primary: var(--marker); --primary-foreground: var(--marker-ink); --ring: var(--marker);
+    --muted-foreground: var(--chrome-muted); --text-tertiary: var(--chrome-quiet); --text-primary: var(--chrome-fg); --text-secondary: var(--chrome-muted);
+    --surface-base: var(--chrome); --surface-elevated: var(--chrome-raised); --surface-hover: var(--chrome-raised); --surface-border: var(--chrome-line);
+    --border: var(--chrome-line); --input: var(--chrome-line); --secondary: var(--chrome-raised); --muted: var(--chrome-raised);
+    --danger-text: 8 100% 80%; --warning-text: 43 100% 68%; --success-text: 156 60% 66%;
+    color: hsl(var(--foreground));
+  }
+  .sheet { color: hsl(var(--foreground)); }
+
+  /* The desk: a soft area with a dot grid, for things that lie around on it. */
+  .desk { background: radial-gradient(hsl(var(--foreground) / 0.13) 1px, transparent 1.2px) 0 0 / 18px 18px hsl(var(--surface-base)); }
+  /* A paper note, a little crooked until you reach for it. Ink on paper in every theme. */
+  .sticky-note { position: relative; border-radius: 4px 4px 14px 4px; color: hsl(var(--marker-ink)); background: var(--note); box-shadow: 0 1px 1px hsl(196 60% 14% / 0.08), 0 10px 18px -12px hsl(196 60% 14% / 0.45); transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.22s; }
+  .sticky-note:nth-child(4n + 1) { transform: rotate(-1.1deg); }
+  .sticky-note:nth-child(4n + 2) { transform: rotate(0.8deg); }
+  .sticky-note:nth-child(4n + 3) { transform: rotate(-0.5deg); }
+  .sticky-note:nth-child(4n) { transform: rotate(1.2deg); }
+  .sticky-note:is(:hover, :focus-within) { transform: translateY(-3px); box-shadow: 0 1px 1px hsl(196 60% 14% / 0.08), 0 18px 26px -14px hsl(196 60% 14% / 0.5); }
+  .sticky-note::after { content: ""; position: absolute; right: 0; bottom: 0; width: 14px; height: 14px; border-radius: 0 0 14px 0; background: linear-gradient(135deg, hsl(196 60% 14% / 0.16) 0 50%, transparent 50%); pointer-events: none; }
+  .note-a { --note: #ffd263; } .note-b { --note: #c9e8ec; } .note-c { --note: #ffd0c2; } .note-d { --note: #d5efd9; }
+
 
   .skeleton {
     border-radius: 0.5rem;
@@ -496,15 +469,13 @@
   .doc-body .selectedCell::after { content: ""; position: absolute; inset: 0; background: hsl(var(--primary) / 0.14); pointer-events: none; }
   .doc-body .column-resize-handle { position: absolute; right: -2px; top: 0; bottom: 0; width: 4px; background: hsl(var(--primary)); pointer-events: none; }
   .doc-body.resize-cursor { cursor: col-resize; }
-  .doc-body [data-callout] { --tone: 239 82% 65%; margin: 1rem 0; padding: 0.65rem 1rem; border-radius: 8px; border-left: 4px solid hsl(var(--tone)); background: hsl(var(--tone) / 0.1); }
+  .doc-body [data-callout] { --tone: 191 78% 36%; margin: 1rem 0; padding: 0.65rem 1rem; border-radius: 8px; border-left: 4px solid hsl(var(--tone)); background: hsl(var(--tone) / 0.1); }
   .doc-body [data-callout="success"] { --tone: 159 70% 40%; }
   .doc-body [data-callout="warning"] { --tone: 38 85% 50%; }
   .doc-body [data-callout="danger"] { --tone: 353 65% 56%; }
   .doc-body [data-callout] > :first-child { margin-top: 0; }
   .doc-body [data-callout] > :last-child { margin-bottom: 0; }
   .doc-body p.is-editor-empty:first-child::before { content: attr(data-placeholder); float: left; height: 0; pointer-events: none; color: hsl(var(--muted-foreground)); }
-  .collaboration-cursor__caret { position: relative; margin: 0 -1px; border-left: 1px solid; border-right: 1px solid; pointer-events: none; word-break: normal; }
-  .collaboration-cursor__label { position: absolute; top: -1.6em; left: -1px; padding: 1px 6px; border-radius: 4px 4px 4px 0; color: #fff; font-size: 11px; font-weight: 600; line-height: normal; white-space: nowrap; user-select: none; }
 }
 
 @layer utilities {
@@ -615,47 +586,6 @@ body {
 }
 
 /*
- * The website's indigo slab, inside the app (Overview's opening panel). Same background, grain
- * and folded ribbon as the site (DESIGN §3.3, §5.3), with literal colours because site.css and
- * its --site-* tokens only exist on website pages. The ribbon is the site's <Ribbon>, so its
- * site-rb-* stops are styled here under .brand-slab, which outranks site.css when both load.
- * Fixed colours on purpose: the slab is the brand, the same in every theme.
- */
-.brand-slab {
-  position: relative;
-  isolation: isolate;
-  overflow: hidden;
-  border-radius: 24px;
-  color: #fff;
-  background:
-    radial-gradient(720px 460px at 92% -20%, #6466f4 0%, rgba(100, 102, 244, 0) 62%),
-    radial-gradient(620px 420px at -10% 120%, #3a3cc6 0%, rgba(58, 60, 198, 0) 64%),
-    #4a4de0;
-}
-.brand-slab::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  opacity: 0.09;
-  mix-blend-mode: overlay;
-  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 .55 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
-}
-.brand-slab :focus-visible { outline-color: #fff; }
-.brand-slab .site-ribbon { position: absolute; z-index: -1; height: auto; pointer-events: none; transform: rotate(-34deg); width: 620px; right: -120px; top: -300px; }
-.brand-slab .site-rb-front-a { stop-color: #fff; stop-opacity: 0.13; }
-.brand-slab .site-rb-front-b { stop-color: #fff; stop-opacity: 0.04; }
-.brand-slab .site-rb-back-a { stop-color: rgb(20 21 122); stop-opacity: 0.55; }
-.brand-slab .site-rb-back-b { stop-color: rgb(43 45 176); stop-opacity: 0.28; }
-.brand-slab .site-rb-back-c { stop-color: #fff; stop-opacity: 0.06; }
-.brand-slab .site-rb-crease { stroke: #fff; stroke-opacity: 0.22; }
-@media (max-width: 639px) {
-  .brand-slab { border-radius: 20px; }
-  .brand-slab .site-ribbon { width: 460px; right: -200px; top: -240px; }
-}
-
-/*
  * Status pills, as on the website (DESIGN §5.6): 22px, radius 6, a dot in the text colour.
  * The tint follows the theme's status text colour, so they read on paper and on midnight.
  */
@@ -676,14 +606,51 @@ body {
 .brand-pill-ok { background: hsl(var(--success-text) / 0.12); color: hsl(var(--success-text)); }
 .brand-pill-warn { background: hsl(var(--warning-text) / 0.12); color: hsl(var(--warning-text)); }
 .brand-pill-bad { background: hsl(var(--danger-text) / 0.12); color: hsl(var(--danger-text)); }
-.brand-pill-indigo { background: hsl(var(--primary) / 0.12); color: hsl(var(--primary)); }
-/* On the indigo slab: white chips with the site's deep text colours. */
-.brand-slab .brand-pill { background: #fff; }
-.brand-slab .brand-pill-ok { color: #0f7a55; }
-.brand-slab .brand-pill-warn { color: #9a5800; }
-.brand-slab .brand-pill-bad { color: #c42b4a; }
-.brand-slab .brand-pill-indigo { color: #3b3dc4; }
+.brand-pill-petrol { background: hsl(var(--primary) / 0.12); color: hsl(var(--primary)); }
 /* Chat: a linked message (?m=…) glows briefly so the eye finds it. */
 @keyframes chat-flash { 0%, 35% { background: hsl(var(--primary) / 0.14); } 100% { background: transparent; } }
 .chat-flash { animation: chat-flash 2.4s ease-out 1; }
 @media (prefers-reduced-motion: reduce) { .chat-flash { animation: none; background: hsl(var(--primary) / 0.08); } }
+
+/* Not in a @layer: Tailwind would drop the classes that are put together in code (sk-marker, sk-under-…). */
+/* ── Hand-drawn layer (src/components/sketch) ── */
+.sk { display: block; fill: none; stroke-linecap: round; stroke-linejoin: round; overflow: visible; }
+.sk-ink { stroke: currentColor; stroke-width: 2.7; }
+.sk-thin { stroke: currentColor; stroke-width: 1.8; opacity: 0.7; }
+.sk-marker { fill: hsl(var(--marker)); }
+.sk-coral { fill: hsl(var(--coral)); }
+.sk-tint { fill: hsl(var(--primary) / 0.2); }
+.sk-paper { fill: hsl(var(--surface-elevated)); }
+/* On dark themes the pen stays light and the patches calm down, so ink reads on top of them. */
+:is(.dark, .ocean, .dracula, .monokai, .onedark, .forest, .sunset) .sk:not(.sk-mark) :is(.sk-marker, .sk-coral) { fill-opacity: 0.42; }
+.sk-mark { color: hsl(var(--marker)); }
+.sk-draw :is(.sk-ink, .sk-thin) { stroke-dasharray: 1; stroke-dashoffset: 1; animation: sk-draw 0.7s cubic-bezier(0.5, 0, 0.2, 1) 0.15s forwards; }
+.sk-draw .sk-ink:nth-of-type(n + 2) { animation-delay: 0.5s; animation-duration: 0.35s; }
+.sk:not(.sk-mark).sk-draw .sk-thin { animation-delay: 0.7s; }
+@keyframes sk-draw { to { stroke-dashoffset: 0; } }
+@media (prefers-reduced-motion: reduce) { .sk.sk-draw :is(.sk-ink, .sk-thin) { animation: none !important; stroke-dasharray: none; stroke-dashoffset: 0; } }
+.sk-marked { position: relative; display: inline-block; isolation: isolate; }
+.sk-marked > .sk { position: absolute; z-index: -1; pointer-events: none; }
+.sk-under-underline { left: -1%; bottom: -0.2em; width: 102%; height: 0.24em; }
+.sk-under-swoosh { left: -1%; bottom: -0.24em; width: 104%; height: 0.3em; }
+.sk-under-circle { left: -8%; top: -8%; width: 116%; height: 122%; }
+.iflow-loader { stroke-dasharray: 1; stroke-dashoffset: 1; animation: iflow-loader 2.2s ease-in-out infinite; }
+@keyframes iflow-loader { 0% { stroke-dashoffset: 1; fill: transparent; } 45%, 62% { stroke-dashoffset: 0; fill: transparent; } 80%, 100% { stroke-dashoffset: 0; fill: currentColor; } }
+/* The marker line under the current tab. */
+.sk-tab { position: absolute; left: 0; right: 0; bottom: 0; width: 100%; height: 6px; }
+
+/* The four soft colours behind headline numbers, always in this order (.tiles applies them to its children). */
+.tile-petrol, .tiles > :nth-child(4n + 1) { background: hsl(var(--primary) / 0.09); }
+.tile-mint, .tiles > :nth-child(4n + 2) { background: rgb(16 185 129 / 0.12); }
+.tile-coral, .tiles > :nth-child(4n + 3) { background: hsl(var(--coral) / 0.16); }
+.tile-marker, .tiles > :nth-child(4n) { background: hsl(var(--marker) / 0.24); }
+:is(.dark, .ocean, .dracula, .monokai, .onedark, .forest, .sunset) :is(.tile-marker, .tiles > :nth-child(4n)) { background: hsl(var(--marker) / 0.13); }
+
+/* Other people's cursors in a document. Not in a @layer: the names exist only inside the editor library, so Tailwind would drop them. */
+.collaboration-cursor__caret { position: relative; margin: 0 -1px; border-left: 1px solid; border-right: 1px solid; pointer-events: none; word-break: normal; }
+.collaboration-cursor__label { position: absolute; top: -1.6em; left: -1px; padding: 1px 6px; border-radius: 4px 4px 4px 0; color: #fff; font-size: 11px; font-weight: 600; line-height: normal; white-space: nowrap; user-select: none; }
+
+/* Pop-up messages (sonner) in the app's own colours and font. `html` outranks the styles the library adds later. */
+html [data-sonner-toaster][data-sonner-theme] { font-family: var(--font-sans), system-ui, sans-serif; --normal-bg: hsl(var(--popover)); --normal-border: hsl(var(--border)); --normal-text: hsl(var(--popover-foreground)); }
+html [data-sonner-toast][data-styled="true"] { border-radius: 12px; }
+html [data-sonner-toast][data-styled="true"] [data-button]:not([data-cancel]) { height: 28px; padding: 0 12px; border-radius: 8px; background: hsl(var(--primary)); color: hsl(var(--primary-foreground)); font-weight: 600; }

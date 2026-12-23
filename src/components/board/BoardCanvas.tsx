@@ -373,7 +373,7 @@ export function BoardCanvas({ board, columns: initialColumns, currentUserId, can
 
       <DragOverlay>
         {activeTicket ? (
-          <div className="rotate-[1.5deg] shadow-xl rounded-lg">
+          <div className="rotate-[2.5deg] shadow-2xl rounded-[10px]">
             <TicketCard ticket={activeTicket} boardKey={board.key} isDragging />
           </div>
         ) : null}

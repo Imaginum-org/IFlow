@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, CheckSquare, LogOut, MoreHorizontal, Pencil, Trash2, UserMinus, UserPlus } from "lucide-react";
+import { ArrowLeft, LogOut, MoreHorizontal, Pencil, Trash2, UserMinus, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 import { Avatar } from "@/components/shared/Avatar";
 import { Button, EmptyState, IconButton, Menu, MenuItem, MenuSeparator, useConfirm } from "@/components/ui";
@@ -111,7 +111,7 @@ export function TeamView({ team, members, others, issues, issueCount, rights, me
         <section aria-labelledby="team-work-h" className="min-w-0">
           <h3 id="team-work-h" className="text-sm font-semibold text-foreground mb-2.5">Open issues <span className="font-normal text-muted-foreground">{issueCount}</span></h3>
           {issues.length === 0 ? (
-            <EmptyState icon={<CheckSquare />} title="Nothing open" description="Issues assigned to people in this team, on boards you can open, show up here." />
+            <EmptyState sketch="mug" title="Nothing open" description="Issues assigned to people in this team, on boards you can open, show up here." />
           ) : (
             <>
               <ul className="surface-card divide-y divide-surface-border">
@@ -123,7 +123,7 @@ export function TeamView({ team, members, others, issues, issueCount, rights, me
                       <p className="text-xs text-muted-foreground truncate">{i.key} · {i.status}</p>
                     </div>
                     <PriorityIcon priority={i.priority} />
-                    <span className="flex -space-x-1.5">
+                    <span className="flex -space-x-1">
                       {i.people.map((p) => (
                         <span key={p.id} title={p.displayName} className="relative rounded-full ring-2 ring-surface-elevated"><Avatar displayName={p.displayName} avatarColor={p.avatarColor} size="xs" /></span>
                       ))}

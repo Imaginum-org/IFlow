@@ -16,6 +16,7 @@
  * The answer cards are server-rendered and passed in as props; this island only switches
  * which one is shown. There are no global key listeners.
  */
+import { Mark } from "@/components/sketch";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { BookOpen, CornerDownLeft, House, Layers, LoaderCircle, Pause, Play, Search, SquareCheckBig, User, type LucideIcon } from "lucide-react";
 import { Kbd } from "./mini/atoms";
@@ -357,7 +358,10 @@ export function HeroSearchDemo({ answers }: { answers: Record<AnswerId, React.Re
       </div>
 
       <div className="site-try" role="group" aria-label="Try a search in the example">
-        <span className="site-try-label">Type your own, or try</span>
+        <span className="site-try-label">
+          <Mark name="down" draw width={2.6} />
+          Ask it something
+        </span>
         {QUERIES.map((Q, i) => (
           <button key={Q.q} type="button" className="site-chip" aria-pressed={current === i} onClick={() => pick(i)}>
             {Q.q}

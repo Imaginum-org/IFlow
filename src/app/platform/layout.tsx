@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { LogoMark } from "@/components/shared/LogoMark";
 import { requirePlatformAdmin } from "@/server/platform/guard";
 
 export const metadata: Metadata = { title: "IFlow staff console", robots: { index: false, follow: false } };
@@ -9,12 +10,12 @@ export default async function PlatformLayout({ children }: { children: React.Rea
   const session = await requirePlatformAdmin();
   return (
     <div className="platform-surface min-h-[100dvh] bg-background text-foreground">
-        <header className="border-b border-surface-border bg-surface-base">
+        <header className="chrome bg-[hsl(var(--chrome))] text-foreground">
           <div className="max-w-6xl mx-auto px-4 sm:px-5 h-14 flex items-center gap-4 sm:gap-6">
             <Link href="/platform" aria-label="IFlow staff console" className="flex items-center gap-2 shrink-0">
-              <img src="/logo-large.png" alt="" className="h-5 w-auto" />
+              <LogoMark className="h-5 w-auto" />
               <span className="hidden sm:inline text-base font-semibold">IFlow</span>
-              <span className="text-2xs font-medium px-1.5 h-5 inline-flex items-center rounded-md border border-warning/40 text-warning">
+              <span className="text-2xs font-medium px-1.5 h-5 inline-flex items-center rounded-md bg-marker text-marker-ink">
                 Staff
               </span>
             </Link>

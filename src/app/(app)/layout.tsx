@@ -16,6 +16,7 @@ import { getPendingReviewCount } from "@/lib/page-tracker/queries";
 import { AccountBanner } from "@/components/shared/AccountBanner";
 import { TopLoader } from "@/components/shared/TopLoader";
 import { MobileTabBar } from "@/components/shared/MobileTabBar";
+import { Sketch } from "@/components/sketch";
 import { CreateFirstProjectForm } from "@/components/shared/CreateFirstProjectForm";
 import { ViewerProvider } from "@/components/shared/ViewerContext";
 import { cookies } from "next/headers";
@@ -53,9 +54,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   if (!activeProject) {
     // Every part of the app lives inside a project, so this is the only way forward.
     return (
-      <main id="main-content" className="min-h-[100dvh] flex items-center justify-center p-6 sm:p-10 bg-background text-foreground">
-        <div className="w-full max-w-md">
-          <img src="/logo-large.png" alt="IFlow" className="h-7 w-auto mb-6" />
+      <main id="main-content" className="min-h-[100dvh] flex items-center justify-center p-3 sm:p-10 bg-[hsl(var(--chrome))] text-foreground">
+        <div className="sheet w-full max-w-lg rounded-2xl bg-surface-elevated p-6 sm:p-10 shadow-sheet">
+          <Sketch name="board" draw className="w-48 -ml-2 mb-5 text-foreground" />
           <h1 className="page-title">
             {isAdmin ? "Create your first project" : `${session.user.orgName} has no projects yet`}
           </h1>
@@ -105,7 +106,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         Skip to main content
       </a>
       <TopLoader />
-      <div className="flex h-[100dvh] overflow-hidden bg-surface-base">
+      <div className="flex h-[100dvh] overflow-hidden bg-chrome">
         <Sidebar
           isAdmin={isAdmin}
           isManager={session.user.role === "MANAGER"}
@@ -118,7 +119,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           branding={branding}
           prefs={parseNavPrefs((await cookies()).get(NAV_COOKIE)?.value)}
         />
-        <main className="flex-1 flex flex-col min-w-0 bg-background h-[100dvh] overflow-hidden lg:border-l lg:border-surface-border">
+        <main className="flex-1 flex flex-col min-w-0 h-[100dvh] overflow-hidden">
           <TopNav
             displayName={session.user.displayName}
             avatarColor={session.user.avatarColor}
@@ -127,18 +128,22 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             projects={projects}
             activeProject={activeProject}
             teamMembersCount={users.length}
+            workspace={branding.name}
             boards={boards.map(({ id, name }) => ({ id, name }))}
             createBoards={allBoards.flatMap((b) => {
               const project = projects.find((p) => p.id === b.projectId);
               return project ? [{ id: b.id, name: b.name, key: b.key, projectId: b.projectId, projectName: project.name }] : [];
             })}
           />
+          {/* The work: one white sheet lying on the petrol frame. */}
+          <div className="flex-1 min-h-0 flex flex-col overflow-hidden bg-background rounded-t-2xl lg:rounded-2xl lg:mr-2 lg:mb-2 shadow-sheet">
           {!session.user.hasVerifiedEmail && <AccountBanner userId={session.user.id} />}
           <div
             id="main-content"
             tabIndex={-1}
             className="flex-1 overflow-y-auto overflow-x-hidden overscroll-contain relative flex flex-col focus:outline-none pb-[calc(3.5rem+env(safe-area-inset-bottom))] lg:pb-0">
             {children}
+          </div>
           </div>
         </main>
         <MobileTabBar myTasksCount={myTasksCount} pendingReviews={pendingReviews} />

@@ -125,7 +125,7 @@ export const TicketCard = memo(function TicketCard({ ticket, boardKey, isDraggin
           setOpenTicketId(ticket.id);
         }
       }}
-      className={`shrink-0 cursor-pointer rounded-lg select-none relative group transition-[box-shadow,background-color] duration-150 focus-visible:outline-none focus-visible:shadow-focus ${
+      className={`shrink-0 cursor-pointer rounded-[10px] select-none relative group transition-[box-shadow,background-color] duration-150 focus-visible:outline-none focus-visible:shadow-focus ${
         ticket.flagged ? "bg-amber-50 dark:bg-amber-500/[0.13]" : "bg-surface-elevated"
       } ${
         isDragging ? "shadow-xl ring-1 ring-primary/40" : "shadow-raised hover:shadow-raised-hover"
@@ -149,7 +149,7 @@ export const TicketCard = memo(function TicketCard({ ticket, boardKey, isDraggin
         {/* Title first, as in Jira; the saving / more mark sits in the corner */}
         <div className="flex items-start gap-2">
           <p
-            className={`flex-1 text-sm leading-[1.45] ${isDone ? "text-muted-foreground" : "text-foreground"}`}
+            className={`flex-1 text-[13.5px] font-medium leading-[1.45] ${isDone ? "text-muted-foreground" : "text-foreground"}`}
             style={{ display: "-webkit-box", WebkitLineClamp: 3, WebkitBoxOrient: "vertical", overflow: "hidden" }}
           >
             {ticket.title}
@@ -164,14 +164,14 @@ export const TicketCard = memo(function TicketCard({ ticket, boardKey, isDraggin
           <div className="flex flex-wrap items-center gap-1">
             {ticket.parent && ticket.parent.type === "EPIC" && (
               <span
-                className="inline-flex items-center gap-1 max-w-full h-5 px-1.5 rounded bg-violet-500/[0.12] text-2xs font-semibold uppercase tracking-[0.02em] text-violet-700 dark:text-violet-300"
+                className="inline-flex items-center gap-1 max-w-full h-5 px-1.5 rounded bg-violet-500/[0.12] text-2xs font-semibold text-violet-700 dark:text-violet-300"
                 title={`Epic ${issueKey(boardKey, ticket.parent.number)}: ${ticket.parent.title}`}
               >
                 <span className="truncate max-w-[180px]">{ticket.parent.title}</span>
               </span>
             )}
             {visibleLabels.map((label) => (
-              <span key={label.id} className="h-5 inline-flex items-center gap-1 px-1.5 rounded bg-foreground/[0.05] text-2xs text-foreground/80 max-w-[120px]">
+              <span key={label.id} className="h-5 inline-flex items-center gap-1 px-1.5 rounded-md text-2xs font-medium text-foreground/85 max-w-[120px]" style={{ background: `color-mix(in srgb, ${label.color} 15%, transparent)` }}>
                 <span className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ background: label.color }} />
                 <span className="truncate">{label.name}</span>
               </span>
@@ -255,7 +255,7 @@ export const TicketCard = memo(function TicketCard({ ticket, boardKey, isDraggin
               <PriorityIcon priority={ticket.priority} size={14} />
             </span>
             {visibleAssignees.length > 0 ? (
-              <span className="flex -space-x-1.5">
+              <span className="flex -space-x-1">
                 {visibleAssignees.map((u) => (
                   <Avatar key={u.id} displayName={u.displayName} avatarColor={u.avatarColor} size="sm" className="ring-2 ring-surface-elevated" />
                 ))}

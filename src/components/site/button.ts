@@ -3,7 +3,7 @@
  * so a next/link or a ui-kit Button can look like a site button.
  * The look lives in src/styles/site.css (.site-btn, .site-btn-{size}, .site-btn-{variant}).
  */
-export type SiteButtonVariant = "primary" | "secondary" | "paper" | "outline-light";
+export type SiteButtonVariant = "primary" | "secondary" | "marker" | "outline-light";
 export type SiteButtonSize = "md" | "sm";
 
 export function siteButton(variant: SiteButtonVariant = "primary", size: SiteButtonSize = "md", className?: string) {

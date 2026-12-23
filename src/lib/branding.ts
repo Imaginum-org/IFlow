@@ -16,7 +16,7 @@ export type Branding = {
 };
 
 /** Colours offered in settings. Any #RRGGBB is accepted too. */
-export const BRAND_SWATCHES = ["#5B5FEF", "#2563EB", "#0EA5E9", "#0F766E", "#16A34A", "#CA8A04", "#EA580C", "#DC2626", "#DB2777", "#7C3AED", "#334155", "#111827"];
+export const BRAND_SWATCHES = ["#0B6A80", "#5B5FEF", "#2563EB", "#0EA5E9", "#0F766E", "#16A34A", "#CA8A04", "#EA580C", "#DC2626", "#DB2777", "#7C3AED", "#334155", "#111827"];
 
 /**
  * The real type of an uploaded logo, read from its first bytes (never the file name or

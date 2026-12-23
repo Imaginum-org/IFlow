@@ -106,7 +106,7 @@ export function DeploymentsClient() {
   );
 
   return (
-    <div className="px-4 sm:px-6 lg:px-10 py-6 max-w-5xl mx-auto space-y-5 animate-fade-in">
+    <div className="w-full px-4 sm:px-6 lg:px-10 py-6 max-w-5xl mx-auto space-y-5 animate-fade-in">
       <Toolbar title="Current status" description={lastRefreshed ? `Last checked ${lastRefreshed.toLocaleTimeString()} · auto-refreshes every 15s` : "Checking…"}>
         <Button onClick={fetchHealth} loading={loading}>
           {!loading && <RefreshCw size={14} />} Refresh

@@ -69,14 +69,14 @@ export function ProfileClient({
 
   const getActivityIcon = (action: string) => {
     switch (action) {
-      case "COMMENTED": return { icon: <MessageSquare size={15} />, tone: "bg-purple-500/10 text-purple-500" };
+      case "COMMENTED": return { icon: <MessageSquare size={15} />, tone: "bg-primary/10 text-primary" };
       case "LABEL_ADDED":
       case "LABEL_REMOVED": return { icon: <Tag size={15} />, tone: "bg-emerald-500/10 text-emerald-500" };
-      case "DUE_DATE_CHANGED": return { icon: <PenLine size={15} />, tone: "bg-sky-500/10 text-sky-500" };
+      case "DUE_DATE_CHANGED": return { icon: <PenLine size={15} />, tone: "bg-amber-500/10 text-amber-600 dark:text-amber-400" };
       case "PRIORITY_CHANGED": return { icon: <AlertCircle size={15} />, tone: "bg-orange-500/10 text-orange-500" };
-      case "ASSIGNED": return { icon: <UserPlus size={15} />, tone: "bg-indigo-500/10 text-indigo-500" };
+      case "ASSIGNED": return { icon: <UserPlus size={15} />, tone: "bg-primary/10 text-primary" };
       case "UNASSIGNED": return { icon: <UserMinus size={15} />, tone: "bg-slate-500/10 text-slate-500" };
-      case "CREATED": return { icon: <CheckCircle2 size={15} />, tone: "bg-blue-500/10 text-blue-500" };
+      case "CREATED": return { icon: <CheckCircle2 size={15} />, tone: "bg-primary/10 text-primary" };
       case "REOPENED": return { icon: <RotateCcw size={15} />, tone: "bg-amber-500/10 text-amber-500" };
       default: return { icon: <LayoutTemplate size={15} />, tone: "bg-primary/10 text-primary" };
     }
@@ -92,7 +92,7 @@ export function ProfileClient({
   const priorityTotal = priorityOrder.reduce((n, p) => n + (priorityMap[p] ?? 0), 0);
 
   return (
-    <div className="px-4 sm:px-6 lg:px-10 py-6 max-w-5xl mx-auto animate-fade-in pb-24 space-y-5">
+    <div className="w-full px-4 sm:px-6 lg:px-10 py-6 max-w-5xl mx-auto animate-fade-in pb-24 space-y-5">
       <Link href="/people" className="inline-flex items-center gap-1.5 text-sm font-semibold text-muted-foreground hover:text-foreground transition-colors">
         <ArrowLeft size={15} /> All people
       </Link>
@@ -155,7 +155,7 @@ export function ProfileClient({
         <CardHeader title="Recent activity" description="Latest changes made by this person" />
         <div className="p-5">
           {recentActivity.length === 0 ? (
-            <EmptyState className="py-8" icon={<MessageSquare size={20} />} title="No activity yet" description="Their issue updates and comments will appear here." />
+            <EmptyState className="py-8" sketch="chat" title="No activity yet" description="Their issue updates and comments will appear here." />
           ) : (
             <ul className="space-y-4">
               {recentActivity.map((log) => {

@@ -19,7 +19,7 @@ export async function chatBase() {
     defaultId,
     channels,
     branding,
-    people: users.filter((u) => u.id !== viewer.id).map((u) => ({ id: u.id, displayName: u.displayName, avatarColor: u.avatarColor ?? "#5B5FEF", username: u.username })),
+    people: users.filter((u) => u.id !== viewer.id).map((u) => ({ id: u.id, displayName: u.displayName, avatarColor: u.avatarColor ?? "#0B6A80", username: u.username })),
     projects: projects.map((p) => ({ id: p.id, name: p.name })),
   };
 }

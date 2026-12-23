@@ -1,5 +1,6 @@
 "use client";
 
+import { PageHeader } from "@/components/ui/PageHeader";
 import { useState, useEffect, useCallback, useRef } from "react";
 import { Search, ExternalLink, Star, GitFork, AlertCircle, Eye, Clock, GitCommit, Github, Info, ChevronRight, ArrowRight, Users, Code2, Activity, RefreshCw } from "lucide-react";
 import { motion, AnimatePresence, MotionConfig } from "framer-motion";
@@ -20,7 +21,7 @@ interface GithubTrackerProps {
 
 type LoadError = { code?: GithubErrorCode; message: string };
 
-const COLORS = ['#5B5FEF', '#10B981', '#F59E0B', '#EC4899', '#8B5CF6'];
+const COLORS = ["var(--series-1)", "var(--series-2)", "var(--series-3)", "var(--series-4)", "var(--series-5)"];
 
 /** Poll every 10 minutes; the server caches each repo for 5, so this never adds GitHub load. */
 const POLL_MS = 600_000;
@@ -184,7 +185,8 @@ export function GithubTracker({ projectId, initialRepo, isAdmin }: GithubTracker
     <div className="flex-1 overflow-y-auto custom-scrollbar px-4 sm:px-6 lg:px-10 py-6 animate-fade-in">
       <div className="max-w-6xl mx-auto space-y-8">
         
-        {/* Header & Search */}
+        <PageHeader sketch={initialRepo ? "branch" : undefined} title="GitHub Tracker" description="Live numbers and commits from any public repository." />
+
         <div>
           {isAdmin ? (
             <div className="bg-surface-elevated border border-surface-border rounded-xl p-4 shadow-card mb-6 relative">
@@ -224,7 +226,7 @@ export function GithubTracker({ projectId, initialRepo, isAdmin }: GithubTracker
           ) : (
             !initialRepo && (
               <EmptyState
-                icon={<Search />}
+                sketch="search"
                 title="No repository connected"
                 description="An admin hasn't connected a GitHub repository to this project yet."
               />
@@ -235,7 +237,7 @@ export function GithubTracker({ projectId, initialRepo, isAdmin }: GithubTracker
         {/* Admin, nothing tracked yet: same message the server's not_configured gives */}
         {isAdmin && !repoPath && !overview && (
           <EmptyState
-            icon={<Github />}
+            sketch="branch"
             title="No repository set"
             description="Paste a public GitHub repository URL above to show its activity here."
           />
@@ -255,7 +257,7 @@ export function GithubTracker({ projectId, initialRepo, isAdmin }: GithubTracker
               }
             />
           ) : (
-            <EmptyState icon={<Github />} title={copy.title} description={copy.description} />
+            <EmptyState sketch="branch" title={copy.title} description={copy.description} />
           )
         )}
 
@@ -310,7 +312,7 @@ export function GithubTracker({ projectId, initialRepo, isAdmin }: GithubTracker
                       {repoData.language && (
                         <>
                           <div className="flex items-center gap-1.5">
-                            <span className="w-2.5 h-2.5 rounded-full bg-[#3B82F6]"></span>
+                            <span className="w-2.5 h-2.5 rounded-full bg-primary"></span>
                             <span className="font-medium text-foreground/80">{repoData.language}</span>
                           </div>
                           <span className="text-tertiary">•</span>
@@ -349,7 +351,7 @@ export function GithubTracker({ projectId, initialRepo, isAdmin }: GithubTracker
                 <StatCard icon={Star} label="Stars" value={repoData.stars.toLocaleString()} color="text-yellow-500" />
                 <StatCard icon={GitFork} label="Forks" value={repoData.forks.toLocaleString()} color="text-emerald-500" />
                 <StatCard icon={AlertCircle} label="Open issues" value={repoData.openIssues.toLocaleString()} color="text-rose-500" />
-                <StatCard icon={Eye} label="Watchers" value={repoData.watchers.toLocaleString()} color="text-blue-500" />
+                <StatCard icon={Eye} label="Watchers" value={repoData.watchers.toLocaleString()} color="text-primary" />
               </div>
 
               {/* Charts & Details Grid */}

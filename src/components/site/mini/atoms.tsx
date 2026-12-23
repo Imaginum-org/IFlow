@@ -9,7 +9,7 @@ import { FrameLogo } from "../Brand";
 
 export const PEOPLE = {
   AK: { name: "Anika", c: "coral" },
-  RS: { name: "Rahul", c: "indigo" },
+  RS: { name: "Rahul", c: "petrol" },
   MJ: { name: "Meera", c: "green" },
   DV: { name: "Dev", c: "plum" },
 } as const;
@@ -33,7 +33,7 @@ export function Avatars({ who }: { who: Who[] }) {
   );
 }
 
-export type PillTone = "ok" | "warn" | "bad" | "indigo" | "plain";
+export type PillTone = "ok" | "warn" | "bad" | "petrol" | "plain";
 export function Pill({ tone, anchor, children }: { tone: PillTone; anchor?: string; children: React.ReactNode }) {
   return (
     <span className={`site-pill site-pill-${tone}`} data-anchor={anchor}>

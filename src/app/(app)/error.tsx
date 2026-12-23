@@ -4,6 +4,7 @@ import { useEffect, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { RotateCw } from "lucide-react";
+import { Sketch } from "@/components/sketch";
 import { Button, buttonStyles } from "@/components/ui";
 
 /**
@@ -28,6 +29,7 @@ export default function AppError({ error, reset }: { error: Error & { digest?: s
   return (
     <div role="alert" className="flex-1 flex items-center justify-center px-6 py-16">
       <div className="max-w-md">
+        <Sketch name="tangle" draw className="w-52 max-w-full -ml-2 mb-4 text-foreground" />
         <h1 className="page-title">This page didn’t load</h1>
         <p className="mt-2 text-base leading-relaxed text-muted-foreground">
           Something failed while loading it. Anything you had already saved is safe. Try again, or open another page

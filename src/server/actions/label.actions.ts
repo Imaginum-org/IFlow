@@ -13,11 +13,11 @@ const createLabelSchema = z.object({
   name: z.string().min(1, "Label name is required").max(30, "Max 30 characters"),
   color: z
     .string()
-    .regex(/^#[0-9A-Fa-f]{6}$/, "Color must be a hex code like #5B5FEF"),
+    .regex(/^#[0-9A-Fa-f]{6}$/, "Color must be a hex code like #0B6A80"),
 });
 
 const HEX_COLORS = [
-  "#5B5FEF",
+  "#0B6A80",
   "#007ACC",
   "#1EAE7C",
   "#C79A3D",

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import type { Metadata } from "next";
-import { ArrowLeft, Download, ScrollText } from "lucide-react";
+import { ArrowLeft, Download } from "lucide-react";
 import { getCachedSession, getCachedUsers } from "@/lib/queries";
 import { loadAudit, parseAuditFilters } from "@/lib/audit-query";
 import { AUDIT_CATEGORIES, auditActor, auditSentence } from "@/lib/audit-view";
@@ -38,7 +38,7 @@ export default async function AuditLogPage({ searchParams }: Props) {
   const fmt = new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" });
 
   return (
-    <div className="px-4 sm:px-6 lg:px-10 py-6 max-w-6xl mx-auto space-y-5 animate-fade-in">
+    <div className="w-full px-4 sm:px-6 lg:px-10 py-6 max-w-6xl mx-auto space-y-5 animate-fade-in">
       <div className="flex flex-wrap items-center gap-3">
         <Link href="/admin" className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
           <ArrowLeft size={14} /> Admin
@@ -99,7 +99,7 @@ export default async function AuditLogPage({ searchParams }: Props) {
         {rows.length === 0 ? (
           <EmptyState
             className="py-12"
-            icon={<ScrollText size={20} />}
+            sketch="docs"
             title={filtered || cursor ? "Nothing matches" : "Nothing recorded yet"}
             description={filtered || cursor ? "Try other filters." : "Admin changes will appear here."}
           />

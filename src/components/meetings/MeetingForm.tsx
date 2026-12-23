@@ -518,7 +518,7 @@ export function MeetingForm({ members, meeting, viewerTz, onClose, onSaved }: Pr
                         <p className="text-xs text-muted-foreground truncate">{email ?? <span className="text-amber-500">No email yet</span>} · {DEPT_LABEL[m.department] ?? m.department}</p>
                       </div>
                       {on && (
-                        <button type="button" onClick={() => setTeam((p) => ({ ...p, [m.id]: { optional: !p[m.id].optional } }))} className={cn("h-6 px-2 rounded-full text-2xs font-semibold border transition-colors", team[m.id].optional ? "border-sky-500/40 bg-sky-500/10 text-sky-600 dark:text-sky-400" : "border-surface-border text-muted-foreground hover:text-foreground")} title="Optional attendees aren't required to attend">
+                        <button type="button" onClick={() => setTeam((p) => ({ ...p, [m.id]: { optional: !p[m.id].optional } }))} className={cn("h-6 px-2 rounded-full text-2xs font-semibold border transition-colors", team[m.id].optional ? "border-primary/40 bg-primary/10 text-primary" : "border-surface-border text-muted-foreground hover:text-foreground")} title="Optional attendees aren't required to attend">
                           {team[m.id].optional ? "Optional" : "Required"}
                         </button>
                       )}
@@ -555,7 +555,7 @@ export function MeetingForm({ members, meeting, viewerTz, onClose, onSaved }: Pr
                   {guests.map((g) => (
                     <span key={g.email} className="inline-flex items-center gap-1.5 h-7 pl-2.5 pr-1 rounded-full border border-surface-border bg-surface-base text-sm">
                       {g.email}
-                      <button type="button" onClick={() => setGuests((p) => p.map((x) => (x.email === g.email ? { ...x, optional: !x.optional } : x)))} className={cn("h-5 px-1.5 rounded-full text-2xs font-semibold", g.optional ? "bg-sky-500/10 text-sky-600 dark:text-sky-400" : "text-muted-foreground hover:text-foreground")}>
+                      <button type="button" onClick={() => setGuests((p) => p.map((x) => (x.email === g.email ? { ...x, optional: !x.optional } : x)))} className={cn("h-5 px-1.5 rounded-full text-2xs font-semibold", g.optional ? "bg-primary/10 text-primary" : "text-muted-foreground hover:text-foreground")}>
                         {g.optional ? "Optional" : "Required"}
                       </button>
                       <button type="button" aria-label={`Remove ${g.email}`} onClick={() => setGuests((p) => p.filter((x) => x.email !== g.email))} className="w-5 h-5 rounded-full hover:bg-red-500/10 hover:text-red-500 flex items-center justify-center text-muted-foreground">

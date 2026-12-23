@@ -14,6 +14,7 @@ const config: Config = {
       fontFamily: {
         sans: ["var(--font-sans)", "ui-sans-serif", "system-ui", "sans-serif"],
         display: ["var(--font-display)", "ui-sans-serif", "system-ui", "sans-serif"],
+        marker: ["var(--font-marker)", "Comic Sans MS", "cursive"],
         mono: ["var(--font-jetbrains-mono)", "ui-monospace", "monospace"],
       },
       colors: {
@@ -49,9 +50,18 @@ const config: Config = {
         ring: "hsl(var(--ring))",
         // Brand
         accent: {
-          DEFAULT: "#5B5FEF",
-          hover: "#4B4FE0",
+          DEFAULT: "hsl(var(--primary))",
+          hover: "hsl(var(--primary))",
           foreground: "hsl(var(--accent-foreground))",
+        },
+        // The marigold marker ("you are here", highlights) and its ink. Never text on white.
+        marker: { DEFAULT: "hsl(var(--marker) / <alpha-value>)", ink: "hsl(var(--marker-ink) / <alpha-value>)" },
+        coral: "hsl(var(--coral) / <alpha-value>)",
+        // The petrol frame around the work (sidebar, top bar).
+        chrome: {
+          DEFAULT: "hsl(var(--chrome) / <alpha-value>)",
+          active: "hsl(var(--chrome-active) / <alpha-value>)",
+          "active-fg": "hsl(var(--chrome-active-fg) / <alpha-value>)",
         },
         // Department colors
         dept: {
@@ -124,28 +134,30 @@ const config: Config = {
 
       boxShadow: {
         // Crisp, low elevation. Shadows describe layering, not decoration. Tinted with the
-        // website's ink (#16162E) so they sit on paper the way the site's frames do.
-        sm: "0 1px 2px hsl(240 35% 13% / 0.05)",
-        DEFAULT: "0 1px 2px hsl(240 35% 13% / 0.06), 0 1px 1px hsl(240 35% 13% / 0.03)",
-        md: "0 4px 10px -3px hsl(240 35% 13% / 0.10), 0 2px 4px -2px hsl(240 35% 13% / 0.05)",
-        lg: "0 12px 24px -8px hsl(240 35% 13% / 0.16), 0 4px 8px -4px hsl(240 35% 13% / 0.06)",
-        xl: "0 20px 40px -12px hsl(240 35% 13% / 0.24), 0 6px 12px -6px hsl(240 35% 13% / 0.08)",
-        "2xl": "0 28px 64px -16px hsl(240 35% 13% / 0.34)",
-        card: "0 1px 1px hsl(240 35% 13% / 0.03)",
+        // petrol ink so they sit on paper the way the site's frames do.
+        sm: "0 1px 2px hsl(196 60% 14% / 0.05)",
+        DEFAULT: "0 1px 2px hsl(196 60% 14% / 0.06), 0 1px 1px hsl(196 60% 14% / 0.03)",
+        md: "0 4px 10px -3px hsl(196 60% 14% / 0.10), 0 2px 4px -2px hsl(196 60% 14% / 0.05)",
+        lg: "0 12px 24px -8px hsl(196 60% 14% / 0.16), 0 4px 8px -4px hsl(196 60% 14% / 0.06)",
+        xl: "0 20px 40px -12px hsl(196 60% 14% / 0.24), 0 6px 12px -6px hsl(196 60% 14% / 0.08)",
+        "2xl": "0 28px 64px -16px hsl(196 60% 14% / 0.34)",
+        card: "0 1px 1px hsl(196 60% 14% / 0.03)",
         // A card sitting on a lane (board cards, backlog rows when dragged): a hairline from the
         // theme's own border colour, so it shows on dark themes too, plus a soft drop.
-        raised: "0 0 0 1px hsl(var(--surface-border) / 0.7), 0 1px 1px hsl(240 35% 13% / 0.06), 0 1px 3px -1px hsl(240 35% 13% / 0.10)",
-        "raised-hover": "0 0 0 1px hsl(var(--foreground) / 0.14), 0 6px 14px -6px hsl(240 35% 13% / 0.22), 0 2px 4px -2px hsl(240 35% 13% / 0.08)",
+        raised: "0 0 0 1px hsl(var(--surface-border) / 0.7), 0 1px 1px hsl(196 60% 14% / 0.06), 0 1px 3px -1px hsl(196 60% 14% / 0.10)",
+        "raised-hover": "0 0 0 1px hsl(var(--foreground) / 0.14), 0 6px 14px -6px hsl(196 60% 14% / 0.22), 0 2px 4px -2px hsl(196 60% 14% / 0.08)",
         // The app's main white frame on paper (a softer take on the site's sh-2).
-        frame: "0 1px 2px hsl(240 35% 13% / 0.05), 0 10px 28px -16px hsl(240 35% 13% / 0.16)",
+        frame: "0 1px 2px hsl(196 60% 14% / 0.05), 0 10px 28px -16px hsl(196 60% 14% / 0.16)",
         // White chip on paper, as the site's module chips and secondary buttons (sh-1).
-        chip: "0 1px 2px hsl(240 35% 13% / 0.06), 0 1px 1px hsl(240 35% 13% / 0.04)",
-        pop: "0 0 0 1px hsl(var(--surface-border)), 0 12px 32px -8px hsl(240 35% 13% / 0.22), 0 4px 8px -4px hsl(240 35% 13% / 0.08)",
+        // The white sheet lying on the petrol frame.
+        sheet: "0 0 0 1px hsl(196 60% 6% / 0.16), 0 10px 30px -12px hsl(196 60% 4% / 0.5)",
+        chip: "0 1px 2px hsl(196 60% 14% / 0.06), 0 1px 1px hsl(196 60% 14% / 0.04)",
+        pop: "0 0 0 1px hsl(var(--surface-border)), 0 12px 32px -8px hsl(196 60% 14% / 0.22), 0 4px 8px -4px hsl(196 60% 14% / 0.08)",
         ring: "0 0 0 3px hsl(var(--primary) / 0.14)",
         // Keyboard focus: a solid ring with a background-coloured gap (>= 3:1 on every theme).
         focus: "0 0 0 2px hsl(var(--background)), 0 0 0 4px hsl(var(--ring))",
         // Pressable highlight for filled buttons.
-        btn: "inset 0 1px 0 hsl(0 0% 100% / 0.16), 0 1px 2px hsl(240 35% 13% / 0.16)",
+        btn: "inset 0 1px 0 hsl(0 0% 100% / 0.16), 0 1px 2px hsl(196 60% 14% / 0.16)",
       },
       borderRadius: {
         lg: "var(--radius)",

@@ -272,7 +272,7 @@ export function EnvironmentDetailClient({
 
             {variables.length === 0 ? (
               <div className="p-5">
-                <EmptyState icon={<KeyRound size={22} />} title="No variables yet" description={canWrite ? "Add your first variable above, or paste a whole .env file." : "Nobody has added variables to this environment yet."} />
+                <EmptyState sketch="docs" title="No variables yet" description={canWrite ? "Add your first variable above, or paste a whole .env file." : "Nobody has added variables to this environment yet."} />
               </div>
             ) : visible.length === 0 ? (
               <p className="p-8 text-center text-sm text-muted-foreground">No variables match “{query}”.</p>

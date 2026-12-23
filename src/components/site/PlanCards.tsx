@@ -14,7 +14,7 @@ export function PlanCards() {
       {PLANS.map((p) => (
         <article
           key={p.id}
-          className={p.highlighted ? "site-plan site-plan-rec site-on-indigo" : "site-plan"}
+          className={p.highlighted ? "site-plan site-plan-rec site-on-petrol" : "site-plan"}
           aria-labelledby={`site-plan-${p.id}`}
         >
           <header className="site-plan-name">
@@ -28,7 +28,7 @@ export function PlanCards() {
           </div>
           <p className="site-plan-seats">{p.seats}</p>
           <PlanEstimate id={p.id} />
-          <Link className={siteButton(p.highlighted ? "paper" : "secondary", "md", "site-plan-cta")} href={p.cta.href}>
+          <Link className={siteButton(p.highlighted ? "marker" : "secondary", "md", "site-plan-cta")} href={p.cta.href}>
             {p.cta.label}
           </Link>
           <ul className="site-plan-feats">

@@ -11,6 +11,7 @@ import { ProjectSwitcher } from "./ProjectSwitcher";
 import { deleteBoard } from "@/server/actions/board.actions";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import { boardTile } from "@/components/shared/board-tile";
 import { Menu, MenuItem, MenuSeparator, useConfirm, useModalOverlay } from "@/components/ui";
 import { flip, navPrefsCookie, shortBoardList, type NavPrefs } from "@/lib/nav-prefs";
 import { RECENT_ISSUES_EVENT, readRecentIssues, type RecentIssue } from "@/lib/shortcuts/recent-issues";
@@ -19,6 +20,8 @@ import { NAV_GROUPS, canSeeNavItem, type NavItem } from "./nav-config";
 import { useViewer } from "./ViewerContext";
 import { useOptionalChat } from "@/components/chat/ChatProvider";
 import { CompanyMark } from "./CompanyMark";
+import { LogoMark } from "./LogoMark";
+import { Sketch } from "@/components/sketch";
 import { useStarredBoards } from "./StarredBoards";
 import type { Branding } from "@/lib/branding";
 
@@ -38,9 +41,9 @@ interface SidebarProps {
   prefs: NavPrefs;
 }
 
-const ROW = "relative flex items-center h-10 lg:h-8 px-2 rounded-md text-base lg:text-sm transition-colors focus-visible:outline-none focus-visible:shadow-focus";
-const ROW_ON = "bg-primary/[0.09] text-primary font-medium before:absolute before:left-0 before:top-1.5 before:bottom-1.5 before:w-[3px] before:rounded-r-full before:bg-primary";
-const ROW_OFF = "text-foreground/75 hover:text-foreground hover:bg-foreground/[0.05]";
+const ROW = "relative flex items-center h-10 lg:h-8 px-2 rounded-lg text-base lg:text-sm transition-colors focus-visible:outline-none focus-visible:shadow-focus";
+const ROW_ON = "bg-chrome-active text-chrome-active-fg font-semibold shadow-sm";
+const ROW_OFF = "text-foreground/80 hover:text-foreground hover:bg-foreground/[0.09]";
 const RECENT = "Recent";
 const MORE = "More";
 
@@ -157,11 +160,11 @@ export function Sidebar({ isAdmin, isManager, projects, activeProject, boards, u
         aria-current={active ? "page" : undefined}
       >
         <span className="flex items-center gap-2.5 min-w-0">
-          <Icon size={16} className={cn("flex-shrink-0", active && "text-primary")} strokeWidth={active ? 2 : 1.75} />
+          <Icon size={16} className="flex-shrink-0" strokeWidth={active ? 2.25 : 1.75} />
           {!collapsed && <span className="truncate">{item.label}</span>}
         </span>
         {!collapsed && badge ? (
-          <span className="min-w-5 h-[18px] px-1 inline-flex items-center justify-center text-2xs font-medium rounded tabular-nums text-muted-foreground">{badge}</span>
+          <span className={cn("min-w-5 h-[18px] px-1.5 inline-flex items-center justify-center text-2xs font-semibold rounded-full tabular-nums", active ? "bg-chrome-active-fg/10" : item.label === "My Tasks" ? "bg-foreground/[0.12] text-foreground/90" : "bg-marker text-marker-ink")}>{badge}</span>
         ) : null}
         {collapsed && badge ? <span aria-hidden className="absolute top-1.5 right-1.5 h-1.5 w-1.5 rounded-full bg-primary" /> : null}
       </Link>
@@ -198,9 +201,9 @@ export function Sidebar({ isAdmin, isManager, projects, activeProject, boards, u
   };
 
   const SidebarContent = (
-    <nav className="flex flex-col h-full bg-surface-base" aria-label="Main navigation">
+    <nav className="relative flex flex-col h-full" aria-label="Main navigation">
       {/* Header — same height as the top bar so the chrome lines up */}
-      <div className={cn("h-14 shrink-0 flex items-center", collapsed ? "px-3 justify-center" : "pl-4 pr-2.5 justify-between")}>
+      <div className={cn("h-[52px] shrink-0 flex items-center", collapsed ? "px-3 justify-center" : "pl-4 pr-2.5 justify-between")}>
         {!collapsed ? (
           <>
             {branding?.name ? (
@@ -216,9 +219,7 @@ export function Sidebar({ isAdmin, isManager, projects, activeProject, boards, u
               </Link>
             ) : (
               <Link href="/overview" className="flex items-center gap-2 min-w-0">
-                <div className="relative w-5 h-6 flex-shrink-0">
-                  <img src="/logo-large.png" alt="IFlow Logo" className="w-full h-full object-contain" />
-                </div>
+                <LogoMark className="h-6 w-auto shrink-0 text-white" />
                 <span className="text-[17px] font-semibold text-foreground tracking-[-0.02em]">IFlow</span>
               </Link>
             )}
@@ -299,7 +300,7 @@ export function Sidebar({ isAdmin, isManager, projects, activeProject, boards, u
                   const active = board.id === activeBoardId;
                   const BoardIcon = getBoardIcon(board.name);
                   return (
-                    <div key={board.id} className="group relative">
+                    <div key={board.id} className={cn("group relative", active && "text-chrome-active-fg")}>
                       <Link
                         href={`/board/${board.id}`}
                         onClick={() => setMobileOpen(false)}
@@ -309,9 +310,11 @@ export function Sidebar({ isAdmin, isManager, projects, activeProject, boards, u
                         aria-current={active ? "page" : undefined}
                       >
                         <span className="flex items-center gap-2.5 overflow-hidden">
-                          <BoardIcon size={15} className={cn("flex-shrink-0", active && "text-primary")} strokeWidth={active ? 2 : 1.75} />
+                          <span className={cn("flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-[5px] text-marker-ink", boardTile(board.id))}>
+                            <BoardIcon size={12} strokeWidth={2.25} />
+                          </span>
                           {!collapsed && <span className="truncate">{board.name}</span>}
-                          {!collapsed && isStarred && <Star size={11} className="shrink-0 text-amber-500 fill-current" aria-label="Starred" />}
+                          {!collapsed && isStarred && <Star size={11} className={cn("shrink-0 fill-current", active ? "text-amber-500" : "text-marker")} aria-label="Starred" />}
                         </span>
                       </Link>
                       {!collapsed && (
@@ -324,7 +327,7 @@ export function Sidebar({ isAdmin, isManager, projects, activeProject, boards, u
                               type="button"
                               disabled={isDeleting === board.id}
                               aria-label={`Actions for ${board.name}`}
-                              className="h-6 w-6 flex items-center justify-center rounded text-muted-foreground hover:text-foreground hover:bg-foreground/[0.08] transition-opacity opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 aria-expanded:opacity-100 [@media(hover:none)]:opacity-100 focus-visible:outline-none focus-visible:shadow-focus"
+                              className="h-6 w-6 flex items-center justify-center rounded text-inherit hover:bg-[color-mix(in_srgb,currentColor_14%,transparent)] transition-opacity opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 aria-expanded:opacity-100 [@media(hover:none)]:opacity-100 focus-visible:outline-none focus-visible:shadow-focus"
                             >
                               <MoreHorizontal size={14} />
                             </button>
@@ -379,7 +382,9 @@ export function Sidebar({ isAdmin, isManager, projects, activeProject, boards, u
 
       {/* Footer */}
       {!collapsed && (
-        <div className="px-4 h-11 shrink-0 flex items-center justify-between">
+        <div className="relative px-4 h-11 shrink-0 flex items-center justify-between">
+          {/* A chalk drawing in the empty corner; tall windows only, so it never sits under links. */}
+          <Sketch name="plane" className="hidden [@media(min-height:960px)]:lg:block absolute right-3 bottom-11 w-24 opacity-25 pointer-events-none" />
           <a
             href="https://imaginumorg.vercel.app/"
             target="_blank"
@@ -390,7 +395,7 @@ export function Sidebar({ isAdmin, isManager, projects, activeProject, boards, u
             <img src="/imaginum_logo.png" alt="Imaginum" className="h-4 w-4 rounded-full object-cover opacity-80" />
             <span className="text-xs">IFlow by Imaginum</span>
           </a>
-          <span className="text-2xs font-mono text-tertiary select-none">v3.0</span>
+          <span className="text-2xs tabular-nums text-tertiary select-none">v4.0</span>
         </div>
       )}
     </nav>
@@ -415,9 +420,9 @@ export function Sidebar({ isAdmin, isManager, projects, activeProject, boards, u
         aria-modal={drawerOpen ? true : undefined}
         aria-label={drawerOpen ? "Navigation" : undefined}
         className={cn(
-          "fixed top-0 left-0 z-overlay h-[100dvh] w-[min(300px,86vw)] flex flex-col bg-surface-base shadow-2xl outline-none",
+          "fixed top-0 left-0 z-overlay h-[100dvh] w-[min(300px,86vw)] flex flex-col chrome bg-chrome outline-none",
           "pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] transition-transform duration-300 ease-out",
-          mobileOpen ? "translate-x-0" : "-translate-x-full",
+          mobileOpen ? "translate-x-0 shadow-2xl" : "-translate-x-full",
           "lg:static lg:z-auto lg:transform-none lg:shadow-none lg:h-full lg:flex-shrink-0 lg:p-0 lg:transition-[width]",
           collapsed ? "lg:w-[60px]" : "lg:w-[240px]"
         )}

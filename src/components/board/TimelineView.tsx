@@ -37,7 +37,7 @@ const ROW = 40;
 const LEFT = 300;
 
 const barColor = (i: TimelineIssue) =>
-  i.type === "EPIC" ? "bg-violet-500" : i.category === "DONE" ? "bg-emerald-500" : i.category === "IN_PROGRESS" || i.category === "IN_REVIEW" ? "bg-blue-500" : "bg-slate-400 dark:bg-slate-500";
+  i.type === "EPIC" ? "bg-violet-500" : i.category === "DONE" ? "bg-emerald-500" : i.category === "IN_REVIEW" ? "bg-primary" : i.category === "IN_PROGRESS" ? "bg-amber-500" : "bg-slate-400 dark:bg-slate-500";
 
 type Drag = { id: string; mode: "move" | "start" | "end"; x0: number; span: Span; delta: number };
 
@@ -285,7 +285,7 @@ export function TimelineView({
           <div className="relative" style={{ width: LEFT + width }}>
             {/* Header: months, then days or weeks */}
             <div className="sticky top-0 z-20 flex bg-surface-base border-b border-surface-border" style={{ height: 52 }}>
-              <div className="sticky left-0 z-10 shrink-0 bg-surface-base border-r border-surface-border flex items-end px-3 pb-2 text-2xs font-semibold uppercase tracking-[0.05em] text-muted-foreground" style={{ width: LEFT }}>
+              <div className="sticky left-0 z-10 shrink-0 bg-surface-base border-r border-surface-border flex items-end px-3 pb-2 text-xs font-semibold text-muted-foreground" style={{ width: LEFT }}>
                 Work
               </div>
               <div className="relative shrink-0" style={{ width }}>
@@ -325,7 +325,7 @@ export function TimelineView({
               {rows.loose.length > 0 && (
                 <>
                   <div className="flex border-b border-surface-border/60 bg-surface-base/60" style={{ height: 32 }}>
-                    <div className="sticky left-0 shrink-0 flex items-center px-3 text-2xs font-semibold uppercase tracking-[0.05em] text-muted-foreground bg-surface-base border-r border-surface-border" style={{ width: LEFT }}>
+                    <div className="sticky left-0 shrink-0 flex items-center px-3 text-xs font-semibold text-muted-foreground bg-surface-base border-r border-surface-border" style={{ width: LEFT }}>
                       Not in an epic
                     </div>
                   </div>

@@ -4,12 +4,12 @@
  * IFlow UI kit — the single visual vocabulary for the whole product.
  *
  * Rules (derived from Linear / Vercel Geist patterns):
- *  - Theme tokens only: no hard-coded surface/brand colors, so all 8 themes stay in sync.
- *  - Two-level radius scale: controls = rounded-lg (8px), surfaces = rounded-xl (12px).
+ *  - Theme tokens only: no hard-coded surface/brand colors, so every theme stays in sync.
+ *  - Two-level radius scale: controls = rounded-lg (10px), surfaces = rounded-xl and up.
  *  - Control heights: sm 28px · md 32px · lg 40px.
  *  - Quiet chrome: hairline borders, near-flat surfaces, neutral hover states.
- *  - Accent (brand indigo) is reserved for primary actions, focus and selection —
- *    never as decoration (no tinted icon tiles, glows or gradient text).
+ *  - Petrol is for actions, focus and selection. The marigold marker means "look here"; the
+ *    hand-drawn layer (components/sketch) appears on empty screens and headings, never in dense lists.
  *  - Every data surface has loading, empty and error states.
  */
 
@@ -19,6 +19,7 @@ import { AlertTriangle, Loader2, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { buttonStyles, controlCls, TONE_SOFT, type ButtonSize, type ButtonVariant, type Tone } from "./styles";
 import { useModalOverlay } from "./overlay";
+import { Sketch, type ArtName } from "@/components/sketch";
 
 // Pure helpers live in ./styles (server-safe); re-exported so callers can import everything from one place.
 export { buttonStyles, controlCls, TONE_SOFT };
@@ -185,18 +186,18 @@ export function StatCard({
         {icon && <span className={cn("flex items-center [&>svg]:w-[14px] [&>svg]:h-[14px]", TONE_TEXT[tone])}>{icon}</span>}
         <SectionLabel>{label}</SectionLabel>
       </div>
-      <p className="text-[26px] leading-none font-semibold tracking-[-0.02em] text-foreground mt-3 tabular-nums">{value}</p>
+      <p className="text-display text-[28px] !leading-none text-foreground mt-3 tabular-nums">{value}</p>
       {hint && <p className="text-xs text-muted-foreground mt-2">{hint}</p>}
     </Card>
   );
 }
 
 const TONE_TEXT: Record<Tone, string> = {
-  primary: "text-muted-foreground",
+  primary: "text-primary",
   success: "text-success",
   warning: "text-warning",
   danger: "text-red-500",
-  info: "text-sky-600 dark:text-sky-400",
+  info: "text-primary",
   purple: "text-purple-600 dark:text-purple-400",
   neutral: "text-muted-foreground",
 };
@@ -209,9 +210,8 @@ export function StatGroup({ className, children }: { className?: string; childre
   return (
     <div
       className={cn(
-        // One open strip: readings side by side with hairline dividers, no frame around them.
-        "grid overflow-hidden rounded-xl bg-surface-base/70",
-        "[&>*]:rounded-none [&>*]:border-0 [&>*]:shadow-none [&>*]:bg-transparent [&>*+*]:border-l [&>*+*]:border-surface-border/70",
+        // Readings side by side, one soft colour each (the same four, in the same order, everywhere).
+        "tiles grid gap-3 sm:gap-4 [&>*]:rounded-2xl [&>*]:border-0 [&>*]:shadow-none",
         className
       )}
     >
@@ -366,7 +366,7 @@ export function Segmented<T extends string>({
       role="radiogroup"
       aria-label={ariaLabel}
       onKeyDown={onKeyDown}
-      className={cn("inline-flex p-0.5 rounded-lg bg-foreground/[0.05] border border-surface-border", className)}
+      className={cn("inline-flex max-sm:max-w-full max-sm:overflow-x-auto no-scrollbar p-0.5 rounded-lg bg-foreground/[0.05] border border-surface-border", className)}
     >
       {options.map((o, i) => {
         const selected = i === selectedIndex;
@@ -379,7 +379,7 @@ export function Segmented<T extends string>({
             tabIndex={selected ? 0 : -1}
             onClick={() => onChange(o.value)}
             className={cn(
-              "h-7 px-2.5 rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:shadow-focus",
+              "h-7 flex-none px-2.5 rounded-md text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:shadow-focus",
               selected ? "bg-surface-elevated text-foreground shadow-sm ring-1 ring-surface-border" : "text-muted-foreground hover:text-foreground"
             )}
           >
@@ -397,7 +397,7 @@ export function Progress({ value, tone = "primary", className }: { value: number
     success: "bg-emerald-500",
     warning: "bg-amber-500",
     danger: "bg-red-500",
-    info: "bg-sky-500",
+    info: "bg-primary",
     purple: "bg-purple-500",
     neutral: "bg-muted-foreground",
   };
@@ -410,14 +410,15 @@ export function Progress({ value, tone = "primary", className }: { value: number
 
 // ── States ──────────────────────────────────────────────────────────────────
 
+/** An empty screen: a drawing of what belongs here, one line on why it's empty, one next step. */
 export function EmptyState({
-  icon,
+  sketch,
   title,
   description,
   action,
   className,
 }: {
-  icon?: React.ReactNode;
+  sketch?: ArtName;
   title: string;
   description?: string;
   /** One clear next step. */
@@ -427,16 +428,14 @@ export function EmptyState({
   return (
     <div
       className={cn(
-        "flex flex-col items-center justify-center text-center rounded-xl border border-dashed border-surface-border px-6 py-12",
+        "desk flex flex-col items-center justify-center text-center rounded-2xl px-6 pt-8 pb-10",
         className
       )}
     >
-      {icon && (
-        <div className="text-tertiary mb-3 [&>svg]:w-6 [&>svg]:h-6">{icon}</div>
-      )}
-      <h3 className="text-base font-semibold text-foreground">{title}</h3>
-      {description && <p className="text-sm text-muted-foreground mt-1 max-w-sm leading-relaxed">{description}</p>}
-      {action && <div className="mt-4">{action}</div>}
+      {sketch && <Sketch name={sketch} draw className="w-44 max-w-full mb-3 text-foreground" />}
+      <h3 className="text-display text-[18px] !leading-snug text-foreground">{title}</h3>
+      {description && <p className="text-sm text-muted-foreground mt-1.5 max-w-sm leading-relaxed">{description}</p>}
+      {action && <div className="mt-5">{action}</div>}
     </div>
   );
 }
@@ -500,7 +499,7 @@ function DialogPanel({ title, description, onClose, children, footer, size = "md
   const width = { sm: "sm:max-w-sm", md: "sm:max-w-lg", lg: "sm:max-w-2xl", xl: "sm:max-w-4xl" }[size];
   return (
     <div
-      className="fixed inset-0 z-modal bg-black/45 flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in"
+      className="fixed inset-0 z-modal bg-[hsl(196_60%_8%/0.55)] flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in"
       onMouseDown={(e) => e.target === e.currentTarget && onCloseRef.current()}
     >
       <div
@@ -511,13 +510,13 @@ function DialogPanel({ title, description, onClose, children, footer, size = "md
         aria-labelledby={titleId}
         aria-describedby={description ? descId : undefined}
         className={cn(
-          "bg-surface-elevated w-full max-h-[92vh] flex flex-col rounded-t-xl sm:rounded-xl shadow-2xl border border-surface-border overflow-hidden outline-none animate-in zoom-in-95 slide-in-from-bottom-4 sm:slide-in-from-bottom-0 duration-200",
+          "bg-surface-elevated w-full max-h-[92vh] flex flex-col rounded-t-2xl sm:rounded-2xl shadow-2xl border border-surface-border overflow-hidden outline-none animate-in zoom-in-95 slide-in-from-bottom-4 sm:slide-in-from-bottom-0 duration-200",
           width
         )}
       >
         <div className="px-5 py-4 border-b border-surface-border flex items-start justify-between gap-4 shrink-0">
           <div className="min-w-0">
-            <h2 id={titleId} className="text-base font-semibold text-foreground">
+            <h2 id={titleId} className="text-display text-[18px] !leading-snug text-foreground">
               {title}
             </h2>
             {description && (
@@ -567,7 +566,7 @@ export function Sheet({
 
   return (
     <div
-      className="fixed inset-0 z-overlay flex justify-end bg-black/35 animate-in fade-in duration-150"
+      className="fixed inset-0 z-overlay flex justify-end bg-[hsl(196_60%_8%/0.45)] animate-in fade-in duration-150"
       onMouseDown={(e) => e.target === e.currentTarget && onCloseRef.current()}
     >
       <aside

@@ -63,7 +63,7 @@ export const PLANS: Plan[] = [
     seats: "Up to 500 people",
     maxPeople: 500,
     cta: { label: "Talk to us", href: "/contact?plan=business" },
-    features: ["Everything in Team", "Audit log (on the roadmap)", "Environments with access control", "Priority support and onboarding call"],
+    features: ["Everything in Team", "Audit log", "Environments with access control", "Priority support and onboarding call"],
   },
   {
     id: "ENTERPRISE",
@@ -84,11 +84,11 @@ export const FAQ: { q: string; a: string }[] = [
   },
   {
     q: "Can we move from Jira or Trello?",
-    a: "Yes. Our team will help import your boards and tickets during onboarding on Team plans and above.",
+    a: "Yes. Admins can import a Jira or Trello export, with statuses, people, labels, comments, epics and sub-tasks. On Team plans and above our team can help you do it.",
   },
   {
     q: "Do you have team chat like Slack?",
-    a: "Comments, mentions and notifications are built in today. Real-time channels and direct messages are next on our roadmap.",
+    a: "Yes. Channels, direct messages and @mentions are built in, in the same workspace as your boards.",
   },
   {
     q: "What happens when the trial ends?",

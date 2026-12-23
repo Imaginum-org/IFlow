@@ -278,7 +278,7 @@ export async function getChannelDetails(input: unknown): Promise<Result<ChatChan
         _count: { select: { members: true } },
       },
     });
-    const members = c.members.map((m) => ({ ...m.user, avatarColor: m.user.avatarColor ?? "#5B5FEF" }));
+    const members = c.members.map((m) => ({ ...m.user, avatarColor: m.user.avatarColor ?? "#0B6A80" }));
     const dmUsers = c.dmKey ? members.filter((m) => m.id !== user.id && dmMembersOf(c.dmKey!).includes(m.id)) : [];
     return {
       success: true,

@@ -96,7 +96,7 @@ export function BoardToolbar({
       </div>
 
       {people.length > 0 && (
-        <div className="hidden md:flex items-center -space-x-1 mr-1.5" role="group" aria-label="Show one person's issues">
+        <div className="hidden md:flex items-center -space-x-0.5 mr-1.5" role="group" aria-label="Show one person's issues">
           {people.slice(0, 7).map((u) => {
             const on = assigneeId === u.id;
             const dimmed = assigneeId !== "all" && !on;

@@ -1,18 +1,30 @@
 import type { Metadata, Viewport } from "next";
-import { Figtree, Inter, JetBrains_Mono } from "next/font/google";
+import { Figtree, JetBrains_Mono, Parkinsans, Shantell_Sans } from "next/font/google";
 import "./globals.css";
 
-const inter = Inter({
+// Everything people read and click, on the website and in the app.
+const figtree = Figtree({
   subsets: ["latin"],
   variable: "--font-sans",
   display: "swap",
 });
 
-// The website's one typeface (headings and text), and the app's page titles. Variable weight.
-const figtree = Figtree({
+// Headings only.
+const parkinsans = Parkinsans({
   subsets: ["latin"],
   variable: "--font-display",
   display: "swap",
+  adjustFontFallback: false, // Next has no metrics for it
+  fallback: ["Figtree", "system-ui", "sans-serif"],
+});
+
+// The marker: a few hand-written notes next to the drawings, never interface text.
+const shantell = Shantell_Sans({
+  subsets: ["latin"],
+  weight: ["500"],
+  variable: "--font-marker",
+  display: "swap",
+  preload: false,
 });
 
 const jetbrainsMono = JetBrains_Mono({
@@ -41,8 +53,8 @@ export const viewport: Viewport = {
   // Let content extend under the notch / home indicator; the shell pads with safe-area insets.
   viewportFit: "cover",
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#f5f5fa" },
-    { media: "(prefers-color-scheme: dark)", color: "#111233" },
+    { media: "(prefers-color-scheme: light)", color: "#0b3440" },
+    { media: "(prefers-color-scheme: dark)", color: "#06161a" },
   ],
 };
 
@@ -55,7 +67,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" suppressHydrationWarning>
-      <body className={`${inter.variable} ${figtree.variable} ${jetbrainsMono.variable} font-sans antialiased`}>
+      <body className={`${figtree.variable} ${parkinsans.variable} ${shantell.variable} ${jetbrainsMono.variable} font-sans antialiased`}>
         <Providers>{children}</Providers>
       </body>
     </html>

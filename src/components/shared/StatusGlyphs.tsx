@@ -28,6 +28,15 @@ export function stageOf(column: string | { name: string; category?: ColumnCatego
   return "todo";
 }
 
+/** One colour per stage, wherever work is drawn: rings, lanes, bars and charts. */
+export const STAGE_COLOR: Record<Stage, string> = {
+  backlog: "hsl(var(--foreground) / 0.2)",
+  todo: "hsl(var(--foreground) / 0.38)",
+  progress: "#f59e0b",
+  review: "hsl(var(--primary))",
+  done: "#10b981",
+};
+
 /** Ring that fills as work moves right: dashed → empty → half → ¾ → checked. */
 export function StageIcon({ stage, size = 14 }: { stage: Stage; size?: number }) {
   const color = {

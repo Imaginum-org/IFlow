@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { formatDistanceToNow } from "date-fns";
-import { CheckCircle2, ClipboardCheck, MessageSquareWarning } from "lucide-react";
+import { CheckCircle2, MessageSquareWarning } from "lucide-react";
 import type { getReviewQueue } from "@/lib/page-tracker/queries";
 import { REVIEW_SLA_DAYS } from "@/lib/page-tracker/review-sla";
 import type { Workstream } from "@/lib/page-tracker/constants";
@@ -41,7 +41,7 @@ export function ReviewsClient({ data }: { data: Data }) {
             extra={overdue.length > 0 && <span className="text-sm text-danger">· {overdue.length} waiting over {REVIEW_SLA_DAYS} days</span>}
           />
           {data.awaiting.length === 0 ? (
-            <EmptyState icon={<ClipboardCheck />} title="Nothing to review" description="When someone submits work with you as reviewer, it shows up here." className="py-10" />
+            <EmptyState sketch="mug" title="Nothing to review" description="When someone submits work with you as reviewer, it shows up here." className="py-10" />
           ) : (
             <ul className={listCls}>
               {data.awaiting.map((i) => {

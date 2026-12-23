@@ -1,5 +1,8 @@
 # IFlow website v2: "Where are we?"
 
+> **Changed 2026-12-24:** colours, fonts and drawings now follow [../look-v3.md](../look-v3.md) (petrol field, white sheet,
+> marker). The indigo and lilac values and the ribbon below are history; layout, spacing and behaviour still apply.
+
 > **Changed 2026-12-22:** the serif and Inter are replaced by one family, Figtree, on the website and for the app's page
 > titles (the app's other text stays Inter). The static product miniatures on the homepage and Product page are now
 > video clips, the hero search can be typed in, and signed-in people get a "Welcome back" section at `/`. Where this

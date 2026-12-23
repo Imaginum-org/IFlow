@@ -1,5 +1,6 @@
 "use client";
 
+import { Mark } from "@/components/sketch";
 import { ImageTextarea, RichText } from "@/components/shared/ImageAttachments";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
@@ -435,12 +436,13 @@ export function WorkItemView({
                     aria-selected={tab === t.id}
                     onClick={() => setTab(t.id)}
                     className={cn(
-                      "h-10 -mb-px flex items-center gap-1.5 border-b-[1.5px] text-sm whitespace-nowrap transition-colors",
-                      tab === t.id ? "border-foreground text-foreground font-medium" : "border-transparent text-muted-foreground hover:text-foreground"
+                      "relative h-10 flex items-center gap-1.5 text-sm whitespace-nowrap transition-colors",
+                      tab === t.id ? "text-foreground font-semibold" : "text-muted-foreground hover:text-foreground"
                     )}
                   >
                     {t.label}
                     {!!t.count && <span className="text-xs text-muted-foreground tabular-nums">{t.count}</span>}
+                    {tab === t.id && <Mark name="underline" draw stretch className="sk-tab" />}
                   </button>
                 ))}
             </div>

@@ -37,7 +37,7 @@ export const TONE_SOFT: Record<Tone, string> = {
   success: "bg-emerald-500/10 text-success",
   warning: "bg-amber-500/10 text-warning",
   danger: "bg-red-500/10 text-red-500",
-  info: "bg-sky-500/10 text-sky-600 dark:text-sky-400",
+  info: "bg-primary/10 text-primary",
   purple: "bg-purple-500/10 text-purple-600 dark:text-purple-400",
   neutral: "bg-foreground/[0.06] text-muted-foreground",
 };

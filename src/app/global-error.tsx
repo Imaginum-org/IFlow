@@ -8,9 +8,9 @@ import { useEffect } from "react";
  * the visitor's light/dark preference.
  */
 const CSS = `
-  :root { color-scheme: light dark; --bg: #f7f7f8; --fg: #18181b; --muted: #5f5f6b; --line: #e4e4e9; --accent: #4b4fd6; --accent-fg: #fff; }
+  :root { color-scheme: light dark; --bg: #f2f5f6; --fg: #10262e; --muted: #4d626a; --line: #d9e1e4; --accent: #0b6a80; --accent-fg: #fff; }
   @media (prefers-color-scheme: dark) {
-    :root { --bg: #111114; --fg: #ececf1; --muted: #a1a1ad; --line: #2a2a31; --accent: #7b7ef0; --accent-fg: #0d0d12; }
+    :root { --bg: #0b2028; --fg: #e8f0f2; --muted: #9db3bb; --line: #21404b; --accent: #55bdd4; --accent-fg: #06161a; }
   }
   * { box-sizing: border-box; }
   body { margin: 0; min-height: 100dvh; display: flex; align-items: center; justify-content: center; padding: 24px;

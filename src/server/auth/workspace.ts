@@ -10,7 +10,7 @@ import { RESERVED_SLUGS, randomSuffix, slugify } from "@/lib/slug";
  * they use the unscoped client and always set organizationId explicitly.
  */
 
-export const AVATAR_COLORS = ["#5B5FEF", "#EC6A52", "#1EAE7C", "#D1495B", "#C79A3D", "#D9713C", "#7C3AED", "#059669"];
+export const AVATAR_COLORS = ["#0B6A80", "#EC6A52", "#1EAE7C", "#D1495B", "#C79A3D", "#D9713C", "#7C3AED", "#059669"];
 export const pickAvatarColor = () => AVATAR_COLORS[Math.floor(Math.random() * AVATAR_COLORS.length)]!;
 
 export async function uniqueOrgSlug(name: string): Promise<string> {
@@ -66,7 +66,7 @@ export async function seedWorkspace(tx: Prisma.TransactionClient, organizationId
   await tx.label.createMany({
     data: [
       { organizationId, name: "Bug", color: "#EF4444" },
-      { organizationId, name: "Feature", color: "#5B5FEF" },
+      { organizationId, name: "Feature", color: "#0B6A80" },
       { organizationId, name: "Improvement", color: "#10B981" },
     ],
   });

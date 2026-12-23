@@ -8,7 +8,8 @@ import type { Board, Column, Ticket, User, Label } from "@prisma/client";
 import { TicketCard } from "./TicketCard";
 import { QuickAddInput } from "./QuickAddInput";
 import { Plus, AlertTriangle, Settings2, Loader2 } from "lucide-react";
-import { StageIcon, stageOf } from "@/components/shared/StatusGlyphs";
+import { StageIcon, stageOf, type Stage } from "@/components/shared/StatusGlyphs";
+import { Mark } from "@/components/sketch";
 import { useUIStore } from "@/stores/ui.store";
 import { matchesBoardFilters } from "./board-dnd";
 import { useBoardFilters } from "./use-board-filters";
@@ -39,6 +40,9 @@ interface ColumnContainerProps {
   loadingMore?: boolean;
 }
 
+/** Pen colour of a lane's line: the same meaning as its stage icon. */
+const STAGE_LINE: Record<Stage, string> = { backlog: "!text-foreground/20", todo: "!text-foreground/30", progress: "!text-marker", review: "!text-primary", done: "!text-emerald-500" };
+
 export const ColumnContainer = memo(function ColumnContainer({ column, board, currentUserId, canEditColumns, onLoadMore, loadingMore = false }: ColumnContainerProps) {
   const [showQuickAdd, setShowQuickAdd] = useState(false);
   const setBoardSettings = useUIStore((s) => s.setBoardSettings);
@@ -59,15 +63,17 @@ export const ColumnContainer = memo(function ColumnContainer({ column, board, cu
     <div
       ref={setNodeRef}
       className={cn(
-        "board-column group/lane rounded-xl bg-surface-base transition-[background-color,box-shadow] duration-150",
+        "board-column group/lane rounded-2xl bg-surface-base transition-[background-color,box-shadow] duration-150",
         isOver && "bg-primary/[0.06] shadow-[inset_0_0_0_1.5px_hsl(var(--primary)/0.35)]"
       )}
     >
       {/* Column header */}
-      <div className="flex items-center justify-between h-10 pl-3 pr-1.5 shrink-0">
+      <div className="relative flex items-center justify-between h-11 pl-3.5 pr-2 mb-2 shrink-0">
+        {/* The lane's line, drawn in its stage colour. */}
+        <Mark name="underline" stretch width={3} className={cn("absolute left-3 right-3 bottom-0 h-[7px] w-[calc(100%-1.5rem)]", STAGE_LINE[stageOf(column)])} />
         <div className="flex items-center gap-2 min-w-0">
           <StageIcon stage={stageOf(column)} />
-          <h3 className="text-xs font-semibold uppercase tracking-[0.04em] text-muted-foreground truncate">{column.name}</h3>
+          <h3 className="text-sm font-semibold text-foreground truncate">{column.name}</h3>
           <span
             className={cn(
               "h-[18px] min-w-[18px] px-1.5 rounded-full text-2xs font-semibold tabular-nums inline-flex items-center justify-center",
@@ -108,7 +114,7 @@ export const ColumnContainer = memo(function ColumnContainer({ column, board, cu
       </div>
 
       {/* Cards */}
-      <div className="flex-1 overflow-y-auto no-scrollbar flex flex-col gap-1.5 px-1.5 pb-1.5 min-h-[96px]">
+      <div className="flex-1 overflow-y-auto no-scrollbar flex flex-col gap-2 px-2 pt-0.5 pb-2 min-h-[96px]">
         <SortableContext items={ticketIds} strategy={verticalListSortingStrategy}>
           {visibleTickets.map((ticket) => (
             <TicketCard key={ticket.id} ticket={ticket} boardKey={board.key} />
@@ -133,7 +139,10 @@ export const ColumnContainer = memo(function ColumnContainer({ column, board, cu
             {filteredOut > 0 ? (
               <p className="text-xs text-muted-foreground">{filteredOut} hidden by filters</p>
             ) : (
-              <p className="text-xs text-tertiary">Drop issues here</p>
+              <>
+                <Mark name="down" className="h-8 w-auto !text-tertiary" width={2.2} />
+                <p className="note mt-1 text-[15px] text-muted-foreground">Drop issues here</p>
+              </>
             )}
           </div>
         )}

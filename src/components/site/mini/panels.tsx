@@ -76,7 +76,7 @@ function Reviews() {
             <Avatar who={who} />
             <span className="site-grow">{page}</span>
             <span className="site-caption">{stage}</span>
-            <Pill tone="indigo">Review</Pill>
+            <Pill tone="petrol">Review</Pill>
           </li>
         ))}
       </ul>
@@ -248,8 +248,8 @@ function Admin() {
         <span>Meera can open</span>
       </p>
       <div className="site-meta">
-        <Pill tone="indigo">Engineering</Pill>
-        <Pill tone="indigo">Design</Pill>
+        <Pill tone="petrol">Engineering</Pill>
+        <Pill tone="petrol">Design</Pill>
         <Pill tone="plain">Marketing (no access)</Pill>
       </div>
     </Panel>

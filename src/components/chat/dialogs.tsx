@@ -1,5 +1,6 @@
 "use client";
 
+import { Mark } from "@/components/sketch";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Archive, Check, Hash, Lock, LogOut, Search, UserMinus, UserPlus, X } from "lucide-react";
@@ -421,9 +422,10 @@ export function ChannelDetailsDialog({
             role="tab"
             aria-selected={tab === t}
             onClick={() => setTab(t)}
-            className={cn("px-3 h-9 text-sm -mb-px border-b-2", tab === t ? "border-primary text-foreground font-medium" : "border-transparent text-muted-foreground hover:text-foreground")}
+            className={cn("relative px-3 h-9 text-sm", tab === t ? "text-foreground font-semibold" : "text-muted-foreground hover:text-foreground")}
           >
             {t === "about" ? "About" : `Members (${detail.members.length})`}
+            {tab === t && <Mark name="underline" draw stretch className="sk-tab" />}
           </button>
         ))}
       </div>

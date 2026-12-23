@@ -1,9 +1,10 @@
 "use client";
 
+import { PageHeader } from "@/components/ui/PageHeader";
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Plus, Search, UsersRound } from "lucide-react";
+import { Plus, Search } from "lucide-react";
 import { toast } from "sonner";
 import { Avatar } from "@/components/shared/Avatar";
 import { Button, EmptyState, Input } from "@/components/ui";
@@ -53,7 +54,7 @@ export function TeamsHome({ teams, people }: { teams: TeamCard[]; people: Person
               </div>
               {t.description && <p className="text-sm text-muted-foreground line-clamp-2">{t.description}</p>}
               <div className="mt-auto flex items-center justify-between min-h-8">
-                <div className="flex -space-x-1.5" aria-hidden>
+                <div className="flex -space-x-1" aria-hidden>
                   {t.people.slice(0, 6).map((p) => (
                     <span key={p.id} className="rounded-full ring-2 ring-surface-elevated"><Avatar displayName={p.displayName} avatarColor={p.avatarColor} size="xs" /></span>
                   ))}
@@ -71,17 +72,17 @@ export function TeamsHome({ teams, people }: { teams: TeamCard[]; people: Person
 
   return (
     <div className="px-4 sm:px-6 lg:px-10 py-6 max-w-[1440px] mx-auto w-full pb-24 space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="relative w-full sm:w-72">
+      <PageHeader sketch={teams.length ? "people" : undefined} title="Teams" description="Groups of people who work together, and everything they have open.">
+        <div className="relative w-full sm:w-64">
           <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
           <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search teams" aria-label="Search teams" className="!pl-9" />
         </div>
         <Button variant="primary" onClick={() => setCreating(true)}><Plus size={15} /> Create team</Button>
-      </div>
+      </PageHeader>
       {teams.length === 0 ? (
-        <EmptyState icon={<UsersRound />} title="No teams yet" description="Group the people who work together, and see everything they have open in one place." action={<Button variant="primary" onClick={() => setCreating(true)}>Create the first team</Button>} />
+        <EmptyState sketch="people" title="No teams yet" description="Group the people who work together, and see everything they have open in one place." action={<Button variant="primary" onClick={() => setCreating(true)}>Create the first team</Button>} />
       ) : shown.length === 0 ? (
-        <EmptyState icon={<Search />} title="No team by that name" action={<Button onClick={() => setQuery("")}>Show all teams</Button>} />
+        <EmptyState sketch="search" title="No team by that name" action={<Button onClick={() => setQuery("")}>Show all teams</Button>} />
       ) : (
         <>
           {group("Your teams", shown.filter((t) => t.mine))}

@@ -69,7 +69,7 @@ export function BoardSkeleton() {
 export function TableSkeleton({ rows = 8 }: { rows?: number }) {
   // Mirrors My Tasks: KPI row → toolbar → list
   return (
-    <div className="px-4 sm:px-6 lg:px-10 py-6 pb-24 max-w-[1440px] mx-auto space-y-5" role="status" aria-label="Loading tasks">
+    <div className="w-full px-4 sm:px-6 lg:px-10 py-6 pb-24 max-w-[1440px] mx-auto space-y-5" role="status" aria-label="Loading tasks">
       <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
         <Card className="col-span-2 md:col-span-3 xl:col-span-1 p-4 flex items-center gap-4">
           <Bar className="h-14 w-14 !rounded-full shrink-0" />
@@ -121,27 +121,25 @@ export function TableSkeleton({ rows = 8 }: { rows?: number }) {
 }
 
 export function PageSkeleton() {
-  // Mirrors Overview: toolbar → KPIs → chart + deadlines → projects + activity → team + health
+  // Mirrors Overview: hello + notes on the desk → figures → chart + deadlines → projects + activity
   return (
-    <div className="px-4 sm:px-6 lg:px-10 py-6 pb-20 max-w-[1440px] mx-auto space-y-6" role="status" aria-label="Loading dashboard">
-      <div className="flex justify-between gap-3">
-        <Bar className="h-10 w-72 !rounded-xl hidden md:block" />
-        <div className="flex gap-2 ml-auto">
-          <Bar className="h-9 w-40 !rounded-xl" />
-          <Bar className="h-9 w-40 !rounded-xl" />
+    <div className="w-full px-4 sm:px-6 lg:px-10 pt-6 sm:pt-8 pb-20 max-w-[1440px] mx-auto space-y-8" role="status" aria-label="Loading dashboard">
+      <div>
+        <Bar className="h-3.5 w-36" />
+        <Bar className="h-10 w-80 max-w-full mt-3" />
+        <Bar className="h-4 w-[420px] max-w-full mt-6" />
+        <div className="desk mt-7 rounded-2xl px-5 sm:px-7 pt-5 pb-7">
+          <Bar className="h-4 w-28" />
+          <div className="mt-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+            {[0, 1, 2, 3].map((i) => (
+              <Bar key={i} className={`h-[118px] ${i > 1 ? "hidden sm:block" : ""}`} />
+            ))}
+          </div>
         </div>
       </div>
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         {[0, 1, 2, 3].map((i) => (
-          <Card key={i} className="p-5 space-y-4">
-            <div className="flex justify-between">
-              <Bar className="h-10 w-10 !rounded-xl" />
-              <Bar className="h-8 w-20" />
-            </div>
-            <Bar className="h-3 w-24" />
-            <Bar className="h-8 w-16" />
-            <Bar className="h-3 w-32" />
-          </Card>
+          <Bar key={i} className="h-[112px] !rounded-2xl" />
         ))}
       </div>
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-4 sm:gap-6">
@@ -208,7 +206,7 @@ export function PageSkeleton() {
 
 export function ChartSkeleton() {
   return (
-    <div className="px-4 sm:px-6 lg:px-10 py-6 max-w-[1440px] mx-auto space-y-6 pb-24" role="status" aria-label="Loading reports">
+    <div className="w-full px-4 sm:px-6 lg:px-10 py-6 max-w-[1440px] mx-auto space-y-6 pb-24" role="status" aria-label="Loading reports">
       <Bar className="h-11 w-72 !rounded-full" />
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         {[0, 1, 2, 3].map((i) => (
@@ -229,7 +227,7 @@ export function ChartSkeleton() {
 
 export function PeopleSkeleton() {
   return (
-    <div className="px-4 sm:px-6 lg:px-10 py-6 max-w-[1440px] mx-auto pb-24 space-y-5" role="status" aria-label="Loading people">
+    <div className="w-full px-4 sm:px-6 lg:px-10 py-6 max-w-[1440px] mx-auto pb-24 space-y-5" role="status" aria-label="Loading people">
       <div className="flex flex-wrap gap-2">
         <Bar className="h-9 w-72 !rounded-xl" />
         <Bar className="h-9 w-32 !rounded-xl" />
@@ -260,7 +258,7 @@ export function PeopleSkeleton() {
 
 export function ProfileSkeleton() {
   return (
-    <div className="px-4 sm:px-6 lg:px-10 py-6 max-w-5xl mx-auto space-y-5 pb-24" role="status" aria-label="Loading profile">
+    <div className="w-full px-4 sm:px-6 lg:px-10 py-6 max-w-5xl mx-auto space-y-5 pb-24" role="status" aria-label="Loading profile">
       <Bar className="h-4 w-24" />
       <Card className="p-6 flex items-center gap-5">
         <Bar className="h-[88px] w-[88px] !rounded-full shrink-0" />
@@ -330,7 +328,7 @@ export function CalendarSkeleton() {
 export function DocsSkeleton() {
   return (
     <div className="flex-1 overflow-hidden" role="status" aria-label="Loading docs">
-      <div className="px-4 sm:px-6 lg:px-10 py-6 max-w-[1440px] mx-auto space-y-5">
+      <div className="w-full px-4 sm:px-6 lg:px-10 py-6 max-w-[1440px] mx-auto space-y-5">
         <div className="flex gap-2">
           <Bar className="h-9 w-72 !rounded-xl" />
           <Bar className="h-9 w-36 !rounded-xl ml-auto" />
@@ -371,7 +369,7 @@ export function EditorSkeleton() {
 
 export function ExpensesSkeleton() {
   return (
-    <div className="max-w-6xl mx-auto space-y-5 pb-12 px-4 sm:px-6 lg:px-10 py-6" role="status" aria-label="Loading expenses">
+    <div className="w-full max-w-6xl mx-auto space-y-5 pb-12 px-4 sm:px-6 lg:px-10 py-6" role="status" aria-label="Loading expenses">
       <div className="flex justify-between">
         <div className="space-y-2">
           <Bar className="h-5 w-40" />
@@ -444,7 +442,7 @@ export function EnvironmentsSkeleton() {
 
 export function DeploymentsSkeleton() {
   return (
-    <div className="px-4 sm:px-6 lg:px-10 py-6 max-w-5xl mx-auto space-y-5" role="status" aria-label="Loading deployments">
+    <div className="w-full px-4 sm:px-6 lg:px-10 py-6 max-w-5xl mx-auto space-y-5" role="status" aria-label="Loading deployments">
       <div className="flex justify-between">
         <div className="space-y-2">
           <Bar className="h-5 w-36" />
@@ -483,7 +481,7 @@ export function DeploymentsSkeleton() {
 
 export function AdminSkeleton() {
   return (
-    <div className="px-4 sm:px-6 lg:px-10 py-6 max-w-6xl mx-auto space-y-5" role="status" aria-label="Loading admin">
+    <div className="w-full px-4 sm:px-6 lg:px-10 py-6 max-w-6xl mx-auto space-y-5" role="status" aria-label="Loading admin">
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         {[0, 1, 2, 3].map((i) => (
           <Card key={i} className="p-5 space-y-3">
@@ -702,7 +700,7 @@ export function GenericSkeleton() {
 export function MeetingsSkeleton() {
   // Mirrors Meetings → Upcoming: tabs + action, then day-grouped agenda cards
   return (
-    <div className="px-4 sm:px-6 lg:px-10 py-6 max-w-[1280px] mx-auto space-y-5 pb-24" role="status" aria-label="Loading meetings">
+    <div className="w-full px-4 sm:px-6 lg:px-10 py-6 max-w-[1280px] mx-auto space-y-5 pb-24" role="status" aria-label="Loading meetings">
       <div className="flex gap-3">
         <Bar className="h-10 w-72 !rounded-xl" />
         <Bar className="h-9 w-40 !rounded-xl ml-auto" />

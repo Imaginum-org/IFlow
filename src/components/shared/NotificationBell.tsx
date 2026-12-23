@@ -1,5 +1,6 @@
 "use client";
 
+import { Sketch } from "@/components/sketch";
 import { useState, useRef } from "react";
 import { Popover } from "@/components/ui";
 import { useVisibleInterval } from "./use-visible-interval";
@@ -218,10 +219,8 @@ export function NotificationBell() {
               </div>
             ) : items.length === 0 ? (
               <div className="flex flex-col items-center py-10 px-6 text-center">
-                <div className="w-10 h-10 rounded-full bg-surface-base flex items-center justify-center text-muted-foreground mb-3">
-                  <Bell size={18} />
-                </div>
-                <p className="text-sm font-medium text-foreground">All caught up</p>
+                <Sketch name="bell" draw className="w-36 text-foreground" />
+                <p className="note text-[17px] text-foreground mt-1">All caught up</p>
                 <p className="text-xs text-muted-foreground mt-1">
                   When someone assigns you an issue or @mentions you, it will show up here.
                 </p>
@@ -237,7 +236,7 @@ export function NotificationBell() {
                 >
                   <div
                     className="w-8 h-8 rounded-full flex items-center justify-center text-white text-xs font-bold flex-shrink-0"
-                    style={{ background: item.actor?.avatarColor ?? "#5B5FEF", color: avatarTextColor(item.actor?.avatarColor ?? "#5B5FEF") }}
+                    style={{ background: item.actor?.avatarColor ?? "#0B6A80", color: avatarTextColor(item.actor?.avatarColor ?? "#0B6A80") }}
                   >
                     {item.type === "MENTION" || item.type === "CHAT_MENTION" ? (
                       <AtSign size={14} />
@@ -257,7 +256,7 @@ export function NotificationBell() {
                         {item.body}
                       </p>
                     )}
-                    <p className="text-2xs text-tertiary font-mono mt-1">
+                    <p className="text-2xs text-tertiary tabular-nums mt-1">
                       {timeAgoSafe(item.createdAt)}
                     </p>
                   </div>

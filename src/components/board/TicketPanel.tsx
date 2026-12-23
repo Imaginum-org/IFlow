@@ -1,5 +1,6 @@
 "use client";
 
+import { Mark } from "@/components/sketch";
 import { PriorityIcon, PRIORITY_LABEL, StageIcon, stageOf, TYPE_LABEL, TypeIcon } from "@/components/shared/StatusGlyphs";
 import { issueKey as formatIssueKey } from "@/lib/board/keys";
 import { STANDALONE_TICKET_TYPES, type StandaloneTicketType } from "@/lib/board/issue-types";
@@ -177,7 +178,7 @@ const PRIORITY_STYLE: Record<Ticket["priority"], { color: string; bg: string }> 
   URGENT: { color: "#B91C1C", bg: "rgba(185,28,28,.14)" },
 };
 
-const LABEL_COLORS = ["#5B5FEF", "#007ACC", "#1EAE7C", "#C79A3D", "#D9713C", "#D1495B", "#9B59B6", "#EC6A52"];
+const LABEL_COLORS = ["#0B6A80", "#007ACC", "#1EAE7C", "#C79A3D", "#D9713C", "#D1495B", "#9B59B6", "#EC6A52"];
 
 /** Format a date for <input type="date"> in LOCAL time (toISOString is UTC and shifts the day for IST etc.) */
 /**
@@ -856,21 +857,23 @@ export function TicketPanel({ ticket: initialTicket, allUsers, allLabels, allCol
                 <div className="flex items-center gap-5 border-b border-surface-border mb-4">
                   <button
                     onClick={() => setTab("comments")}
-                    className={`flex items-center gap-1.5 h-9 text-sm font-medium border-b-[1.5px] -mb-px transition-colors ${
-                      tab === "comments" ? "border-foreground text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"
+                    className={`relative flex items-center gap-1.5 h-9 text-sm font-medium transition-colors ${
+                      tab === "comments" ? "text-foreground" : "text-muted-foreground hover:text-foreground"
                     }`}
                   >
                     <MessageSquare size={13} />
                     Comments ({commentsTotal})
+                    {tab === "comments" && <Mark name="underline" draw stretch className="sk-tab" />}
                   </button>
                   <button
                     onClick={() => setTab("activity")}
-                    className={`flex items-center gap-1.5 h-9 text-sm font-medium border-b-[1.5px] -mb-px transition-colors ${
-                      tab === "activity" ? "border-foreground text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"
+                    className={`relative flex items-center gap-1.5 h-9 text-sm font-medium transition-colors ${
+                      tab === "activity" ? "text-foreground" : "text-muted-foreground hover:text-foreground"
                     }`}
                   >
                     <Clock size={13} />
                     Activity ({activityTotal})
+                    {tab === "activity" && <Mark name="underline" draw stretch className="sk-tab" />}
                   </button>
                 </div>
 

@@ -470,7 +470,7 @@ function LogWorkDialog({
     if (!res?.success) return setError(res && !res.success ? res.error : "Couldn't log the work. Try again.");
     onLogged(
       { spentMinutes: res.data.spentMinutes, remainingMinutes: res.data.remainingMinutes },
-      { id: res.data.id, minutes, startedAt, note: note.trim() || null, user: { id: currentUserId, displayName: "You", avatarColor: "#5B5FEF" } }
+      { id: res.data.id, minutes, startedAt, note: note.trim() || null, user: { id: currentUserId, displayName: "You", avatarColor: "#0B6A80" } }
     );
   };
 

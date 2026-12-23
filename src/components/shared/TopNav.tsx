@@ -14,7 +14,8 @@ import { KeyboardShortcuts } from "./KeyboardShortcuts";
 import { NAV_GROUPS } from "./nav-config";
 import { useViewer } from "./ViewerContext";
 import { setOffline } from "@/server/actions/ping";
-import { Button, Dialog, Kbd, Menu, MenuItem, MenuLabel, MenuSeparator } from "@/components/ui";
+import { LogoMark } from "./LogoMark";
+import { Button, Dialog, Menu, MenuItem, MenuLabel, MenuSeparator } from "@/components/ui";
 import { avatarTextColor } from "./avatar-text";
 
 interface TopNavProps {
@@ -27,6 +28,8 @@ interface TopNavProps {
   activeProject: Project;
   teamMembersCount?: number;
   boards?: { id: string; name: string }[];
+  /** The company's name, for the search box ("Search Acme"). */
+  workspace?: string;
   /** Every board the viewer can open, in all projects: where the Create dialog can put an issue. */
   createBoards?: CreateBoardChoice[];
 }
@@ -42,7 +45,7 @@ const ROLE_LABEL = { ADMIN: "Admin", MANAGER: "Manager", MEMBER: "Member" } as c
 /** Dispatch on window to open the ⌘K palette from anywhere in the app (e.g. Overview's search). */
 export const OPEN_PALETTE_EVENT = "iflow:open-palette";
 
-export function TopNav({ displayName, avatarColor, isAdmin, role, projects, activeProject, teamMembersCount = 0, boards = [], createBoards = [] }: TopNavProps) {
+export function TopNav({ displayName, avatarColor, isAdmin, role, projects, activeProject, teamMembersCount = 0, boards = [], workspace, createBoards = [] }: TopNavProps) {
   const pathname = usePathname() ?? "";
   const { isPlatformAdmin } = useViewer();
   const [logoutModalOpen, setLogoutModalOpen] = useState(false);
@@ -82,12 +85,12 @@ export function TopNav({ displayName, avatarColor, isAdmin, role, projects, acti
   };
 
   // Title + subtitle come from the same config as the sidebar, so they can never disagree.
-  const { title, subtitle } = useMemo(() => {
+  const { title, subtitle, parent } = useMemo((): { title: string; subtitle: string; parent?: string } => {
     const flat = NAV_GROUPS.flatMap((g) => g.items);
     const match = flat.find((i) => pathname === i.href || pathname.startsWith(i.href + "/"));
     if (pathname.startsWith("/board/")) {
       const boardId = pathname.split("/")[2];
-      return { title: boards.find((b) => b.id === boardId)?.name ?? "Board", subtitle: "" };
+      return { title: boards.find((b) => b.id === boardId)?.name ?? "Board", subtitle: "", parent: activeProject.name };
     }
     if (pathname.startsWith("/profile")) return { title: "Profile", subtitle: "Manage your account settings" };
     if (pathname.startsWith("/import")) return { title: "Import issues", subtitle: "From Jira or Trello" };
@@ -97,24 +100,38 @@ export function TopNav({ displayName, avatarColor, isAdmin, role, projects, acti
     if (pathname.startsWith("/page-tracker")) {
       return { title: "Page Tracker", subtitle: TRACKER_SUBTITLES[pathname] ?? match?.subtitle ?? "" };
     }
-    return { title: match?.label ?? "Overview", subtitle: match?.subtitle ?? "" };
-  }, [pathname, teamMembersCount, boards]);
+    return { title: match?.label ?? "Overview", subtitle: "" };
+  }, [pathname, teamMembersCount, boards, activeProject.name]);
 
   return (
     <>
-      <header className="flex items-center justify-between gap-3 pl-4 pr-2 sm:pr-3 lg:pl-6 lg:pr-4 h-14 shrink-0 pt-[env(safe-area-inset-top)] box-content border-b border-surface-border bg-background/90 backdrop-blur supports-[backdrop-filter]:bg-background/75 sticky top-0 z-sticky">
+      <header className="chrome grid grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[minmax(0,1fr)_minmax(200px,440px)_minmax(0,1fr)] items-center gap-3 pl-4 pr-2 sm:pr-3 lg:pl-3 lg:pr-3 h-[52px] shrink-0 pt-[env(safe-area-inset-top)] box-content relative z-sticky">
         <div className="min-w-0 flex items-center gap-2.5">
-          <img src="/logo-large.png" alt="" className="lg:hidden h-6 w-auto shrink-0" />
-          <h1 className="text-md font-semibold text-foreground tracking-[-0.01em] truncate">{title}</h1>
-          {subtitle && <p className="text-sm text-muted-foreground truncate hidden xl:block self-end pb-px">{subtitle}</p>}
+          <LogoMark className="lg:hidden h-6 w-auto shrink-0 text-white" />
+          <h1 className="text-md font-semibold text-foreground tracking-[-0.01em] truncate">
+            {parent && <span className="hidden sm:inline font-normal text-muted-foreground">{parent}<span aria-hidden="true" className="mx-1.5 text-tertiary">/</span></span>}
+            {title}
+          </h1>
+          {subtitle && <p className="text-sm text-tertiary truncate hidden 2xl:block">{subtitle}</p>}
         </div>
 
-        <div className="flex items-center gap-1">
+        {/* Command palette trigger: in the middle, where Slack and Jira taught people to look. */}
+        <button
+          onClick={() => setPaletteOpen(true)}
+          className="hidden md:flex items-center gap-2 h-8 pl-3 pr-1.5 w-full rounded-lg bg-white/[0.12] text-muted-foreground hover:bg-white/[0.18] hover:text-foreground transition-colors focus-visible:outline-none focus-visible:shadow-focus"
+          aria-label="Open command palette"
+        >
+          <Search size={14} />
+          <span className="text-sm flex-1 text-left truncate">Search {workspace ? workspace : "or jump to…"}</span>
+          <kbd className="inline-flex items-center h-5 px-1.5 rounded-md bg-white/[0.12] text-2xs font-sans font-medium">{isMac ? "⌘" : "Ctrl"} K</kbd>
+        </button>
+
+        <div className="flex items-center gap-1 justify-self-end">
           <Button
             variant="primary"
             size="sm"
             onClick={() => window.dispatchEvent(new CustomEvent(CREATE_ISSUE_EVENT, { detail: {} }))}
-            className="mr-1.5 hidden sm:inline-flex"
+            className="mr-1.5 hidden sm:inline-flex font-semibold"
             title="Create issue (C)"
           >
             <Plus size={14} strokeWidth={2.25} />
@@ -126,16 +143,6 @@ export function TopNav({ displayName, avatarColor, isAdmin, role, projects, acti
             aria-label="Create issue"
           >
             <Plus size={16} />
-          </button>
-          {/* Command palette trigger */}
-          <button
-            onClick={() => setPaletteOpen(true)}
-            className="hidden md:flex items-center gap-2 h-8 pl-2.5 pr-1.5 w-60 mr-2 rounded-[10px] border border-border bg-surface-elevated shadow-chip text-muted-foreground hover:border-foreground/25 hover:text-foreground transition-colors"
-            aria-label="Open command palette"
-          >
-            <Search size={14} />
-            <span className="text-sm flex-1 text-left">Search or jump to…</span>
-            <Kbd>{isMac ? "⌘" : "Ctrl"} K</Kbd>
           </button>
           <button
             onClick={() => setPaletteOpen(true)}
@@ -161,9 +168,9 @@ export function TopNav({ displayName, avatarColor, isAdmin, role, projects, acti
             wrapperClassName="ml-1.5"
             className="w-60 p-0 overflow-hidden"
             trigger={(props) => (
-              <button {...props} className="relative rounded-full focus-visible:outline-none focus-visible:shadow-focus" aria-label="Account menu">
+              <button {...props} className="relative rounded-lg focus-visible:outline-none focus-visible:shadow-focus" aria-label="Account menu">
                 <span
-                  className="w-7 h-7 rounded-full flex items-center justify-center text-white text-2xs font-semibold ring-2 ring-transparent hover:ring-foreground/15 transition-shadow"
+                  className="w-7 h-7 rounded-lg flex items-center justify-center text-white text-2xs font-semibold ring-2 ring-transparent hover:ring-foreground/30 transition-shadow"
                   style={{ background: avatarColor, color: avatarTextColor(avatarColor) }}
                 >
                   {initials}

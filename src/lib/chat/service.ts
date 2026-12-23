@@ -51,7 +51,7 @@ export type MessageRow = Prisma.MessageGetPayload<{ select: typeof messageSelect
 const toUser = (u: { id: string; displayName: string; avatarColor: string | null; username?: string | null }): ChatUser => ({
   id: u.id,
   displayName: u.displayName,
-  avatarColor: u.avatarColor ?? "#5B5FEF",
+  avatarColor: u.avatarColor ?? "#0B6A80",
   ...(u.username ? { username: u.username } : {}),
 });
 

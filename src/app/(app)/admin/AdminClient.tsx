@@ -109,7 +109,7 @@ export function AdminClient({ users: initialUsers, currentUserId, branding, acce
   };
 
   return (
-    <div className="px-4 sm:px-6 lg:px-10 py-6 max-w-6xl mx-auto space-y-5 animate-fade-in">
+    <div className="w-full px-4 sm:px-6 lg:px-10 py-6 max-w-6xl mx-auto space-y-5 animate-fade-in">
       <div className="flex flex-wrap items-center gap-2">
         <h1 className="page-title mr-auto">Admin</h1>
         <Link href="/import" className={buttonStyles("secondary", "sm")}>
@@ -150,7 +150,7 @@ export function AdminClient({ users: initialUsers, currentUserId, branding, acce
       <Card className="overflow-hidden">
         {visible.length === 0 ? (
           <div className="p-5">
-            <EmptyState icon={<Users size={22} />} title="No users match" description="Try a different search or role filter." />
+            <EmptyState sketch="people" title="No users match" description="Try a different search or role filter." />
           </div>
         ) : (
           <div className="overflow-x-auto">

@@ -1,5 +1,6 @@
 "use client";
 
+import { Mark } from "@/components/sketch";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Layers, User, ClipboardCheck, Gauge } from "lucide-react";
@@ -19,7 +20,7 @@ export function TrackerTabs({ isLead, pendingReviews }: { isLead: boolean; pendi
 
   return (
     <div className="px-4 sm:px-6 lg:px-10 pt-3 shrink-0">
-      <div className="flex items-center gap-4 border-b border-surface-border overflow-x-auto">
+      <div className="flex items-center gap-4 border-b border-surface-border overflow-x-auto overflow-y-hidden no-scrollbar">
         {tabs.map((t) => {
           const Icon = t.icon;
           const active = isActive(t);
@@ -27,10 +28,10 @@ export function TrackerTabs({ isLead, pendingReviews }: { isLead: boolean; pendi
             <Link
               key={t.href}
               href={t.href}
-              className={`flex items-center gap-1.5 h-10 text-sm font-medium border-b-[1.5px] -mb-px whitespace-nowrap transition-colors ${
+              className={`flex items-center gap-1.5 relative h-10 text-sm whitespace-nowrap transition-colors ${
                 active
-                  ? "border-foreground text-foreground"
-                  : "border-transparent text-muted-foreground hover:text-foreground"
+                  ? "text-foreground font-semibold"
+                  : "font-medium text-muted-foreground hover:text-foreground"
               }`}
             >
               <Icon size={14} className={active ? "" : "opacity-70"} />
@@ -40,6 +41,7 @@ export function TrackerTabs({ isLead, pendingReviews }: { isLead: boolean; pendi
                   {t.badge}
                 </span>
               ) : null}
+              {active && <Mark name="underline" draw stretch className="sk-tab" />}
             </Link>
           );
         })}

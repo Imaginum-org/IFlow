@@ -1,3 +1,4 @@
+import { PageHead } from "@/components/site/PageHead";
 import type { Metadata } from "next";
 import { ComparisonTable } from "@/components/site/ComparisonTable";
 import { CtaSlab } from "@/components/site/CtaSlab";
@@ -35,24 +36,23 @@ export default function PricingPage() {
   return (
     <>
       <PricingSizeProvider>
-        <section className="site-page-head" aria-labelledby="pricing-title">
-          <div className="site-wrap site-p-head-in">
-            <div>
-              <h1 className="site-d1 site-page-title site-p-title" id="pricing-title">
-                Simple pricing that grows with your team.
-              </h1>
-              <p className="site-lead">Start free. Every paid plan begins with a {TRIAL_DAYS}-day trial, no card needed.</p>
-            </div>
-            <TeamSizeEstimator />
-          </div>
-        </section>
+        <PageHead
+          id="pricing-title"
+          title="Simple pricing that grows with your team."
+          lead={`Start free. Every paid plan begins with a ${TRIAL_DAYS}-day trial, no card needed.`}
+        >
+          <TeamSizeEstimator />
+        </PageHead>
 
+        <div className="site-desk site-desk-plans">
         <section className="site-wrap site-plans-wrap" aria-label="Plans">
           <PlanCards />
           <p className="site-tax">Prices are per active person per month and exclude applicable taxes.</p>
         </section>
+        </div>
       </PricingSizeProvider>
 
+      <div className="site-paper">
       <section className="site-band" aria-labelledby="compare-title">
         <div className="site-wrap">
           <h2 className="site-d2" id="compare-title">
@@ -67,6 +67,7 @@ export default function PricingPage() {
       </section>
 
       <CtaSlab />
+      </div>
     </>
   );
 }

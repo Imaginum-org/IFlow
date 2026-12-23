@@ -41,7 +41,7 @@ const ORGS: SeedOrg[] = [
     plan: "BUSINESS",
     project: { name: "Unideals", slug: "unideals", description: "Main workflow tracking for Unideals platform" },
     users: [
-      { username: "admin", displayName: "Imaginum Admin", role: "ADMIN", department: "GENERAL", avatarColor: "#5B5FEF" },
+      { username: "admin", displayName: "Imaginum Admin", role: "ADMIN", department: "GENERAL", avatarColor: "#0B6A80" },
       { username: "sarthak", displayName: "Sarthak Krishak", role: "MEMBER", department: "DEV", avatarColor: "#4B4FE0" },
       { username: "kamal", displayName: "Kamal Sinha", role: "MEMBER", department: "DEV", avatarColor: "#7C85F5" },
       { username: "aditya", displayName: "Aditya Narayan", role: "MEMBER", department: "DEV", avatarColor: "#9B59B6" },
@@ -68,7 +68,7 @@ const ORGS: SeedOrg[] = [
 
 const LABELS = [
   { name: "Bug", color: "#D1495B" },
-  { name: "Feature", color: "#5B5FEF" },
+  { name: "Feature", color: "#0B6A80" },
   { name: "Urgent", color: "#D9713C" },
   { name: "Content", color: "#1EAE7C" },
   { name: "Design", color: "#9B59B6" },

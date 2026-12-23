@@ -194,7 +194,7 @@ export function BoardCalendar({
           <div className="rounded-xl overflow-hidden border-l border-t border-surface-border">
             <div className="grid grid-cols-7">
               {WEEKDAYS.map((d) => (
-                <div key={d} className="px-2 py-2 text-2xs font-semibold uppercase tracking-[0.05em] text-muted-foreground border-b border-r border-surface-border bg-surface-base">
+                <div key={d} className="px-2 py-2 text-xs font-semibold text-muted-foreground border-b border-r border-surface-border bg-surface-base">
                   {d}
                 </div>
               ))}

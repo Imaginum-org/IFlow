@@ -13,7 +13,7 @@ export default async function ContactPage({ searchParams }: { searchParams: Prom
   const preset = plan === "business" || plan === "enterprise" ? plan : undefined;
   const presetPlan = preset && PLANS.find((p) => p.id === preset.toUpperCase());
   return (
-    <section className="site-contact" aria-labelledby="contact-title">
+    <section className="site-contact site-slab site-on-petrol" aria-labelledby="contact-title">
       <div className="site-wrap site-contact-grid">
         <div>
           <h1 className="site-d1 site-contact-title" id="contact-title">

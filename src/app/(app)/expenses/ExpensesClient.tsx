@@ -1,11 +1,12 @@
 "use client";
 
+import { PageHeader } from "@/components/ui/PageHeader";
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { createExpense, deleteExpense, toggleSplitPaid } from "@/server/actions/expense.actions";
 import type { Expense, ExpenseSplit, User } from "@prisma/client";
 import { Loader2, Plus, Trash2, Users, CheckSquare, Square, Wallet } from "lucide-react";
-import { Badge, Button, Card, CardHeader, Dialog, EmptyState, Field, IconButton, Input, Progress, SectionLabel, Select, StatCard, StatGroup, Toolbar, useConfirm } from "@/components/ui";
+import { Badge, Button, Card, CardHeader, Dialog, EmptyState, Field, IconButton, Input, Progress, SectionLabel, Select, StatCard, StatGroup, useConfirm } from "@/components/ui";
 import { toast } from "sonner";
 import { Avatar } from "@/components/shared";
 
@@ -153,14 +154,14 @@ export function ExpensesClient({ expenses, allUsers, currentUserId, currentUserR
   const paidShare = totalProjectSpend > 0 ? Math.round(((totalProjectSpend - totalOutstanding) / totalProjectSpend) * 100) : 0;
 
   return (
-    <div className="max-w-6xl mx-auto space-y-5 pb-12 animate-fade-in">
-      <Toolbar title="Shared expenses" description="Log what the team spends and track who has settled their share.">
+    <div className="w-full max-w-6xl mx-auto space-y-5 pb-12 animate-fade-in">
+      <PageHeader sketch={localExpenses.length ? "folder" : undefined} title="Shared expenses" description="Log what the team spends and track who has settled their share.">
         {canEdit && (
           <Button variant="primary" onClick={() => setIsFormExpanded(true)}>
             <Plus size={15} /> Add expense
           </Button>
         )}
-      </Toolbar>
+      </PageHeader>
 
       <StatGroup className="grid-cols-1 sm:grid-cols-3">
         <StatCard label="Total project spend" value={`₹${fmt(totalProjectSpend)}`} tone="primary" icon={<Wallet size={15} />} hint={`${localExpenses.length} expense${localExpenses.length === 1 ? "" : "s"} logged`} />
@@ -180,7 +181,7 @@ export function ExpensesClient({ expenses, allUsers, currentUserId, currentUserR
         {localExpenses.length === 0 ? (
           <div className="p-5">
             <EmptyState
-              icon={<Wallet size={22} />}
+              sketch="chart"
               title="No expenses logged yet"
               description={canEdit ? "Add the first shared expense to start tracking who owes what." : "A manager or admin logs the team’s shared expenses."}
               action={canEdit ? <Button variant="primary" onClick={() => setIsFormExpanded(true)}><Plus size={15} /> Add expense</Button> : undefined}
@@ -228,7 +229,7 @@ export function ExpensesClient({ expenses, allUsers, currentUserId, currentUserR
                               >
                                 {split.isPaid ? <CheckSquare size={16} /> : <Square size={16} />}
                               </button>
-                              <span className={`font-mono font-medium tabular-nums ${split.isPaid ? "text-tertiary line-through" : "text-foreground"}`}>₹{split.amountOwed.toFixed(2)}</span>
+                              <span className={`font-medium tabular-nums ${split.isPaid ? "text-tertiary line-through" : "text-foreground"}`}>₹{split.amountOwed.toFixed(2)}</span>
                             </div>
                           ) : (
                             <span className="text-muted-foreground/40">—</span>

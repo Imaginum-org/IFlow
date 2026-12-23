@@ -101,7 +101,7 @@ export function MyWorkClient({ data }: { data: Data }) {
           </p>
         </div>
 
-        {nothing && <EmptyState icon={<CheckCircle2 />} title="You're all clear" description="Nothing is assigned to you, and nothing is waiting for your review." />}
+        {nothing && <EmptyState sketch="mug" title="You're all clear" description="Nothing is assigned to you, and nothing is waiting for your review." />}
 
         {awaitingReview.length > 0 && (
           <Link

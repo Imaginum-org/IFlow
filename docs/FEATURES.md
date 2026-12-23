@@ -123,6 +123,13 @@ from a page they have open, so people should reload after such a release.
 Code: `src/app/(app)/docs`, `src/components/docs`, `src/lib/docs`, `src/server/actions/doc.actions.ts`,
 `services/realtime`, [REALTIME.md](REALTIME.md).
 
+## Look
+
+The app, the website and the sign-in pages share one look: a deep petrol frame, a white sheet to work on, a yellow
+marker for "look here", and small hand-drawn pictures in page titles and empty pages. Six themes (light, dark, ocean,
+dracula, monokai, onedark) from the sun or moon button in the top bar. Colours, fonts and rules:
+[revamp/look-v3.md](revamp/look-v3.md).
+
 ## Sidebar
 
 Everyday pages first, then the boards (starred on top, the first six, "Show all" for the rest), then Work, Team and

@@ -1,3 +1,4 @@
+import { PageHead } from "@/components/site/PageHead";
 import type { Metadata } from "next";
 import { Database, KeyRound, Lock, ScrollText, ShieldCheck, UserCheck } from "lucide-react";
 import { CtaSlab } from "@/components/site/CtaSlab";
@@ -28,7 +29,7 @@ const PRACTICES = [
   { icon: Lock, title: "Encrypted in transit", body: "All traffic uses HTTPS (TLS). Database connections are encrypted." },
   { icon: KeyRound, title: "Passwords and secrets", body: "Passwords are hashed with bcrypt. Environment variables and Google tokens are encrypted at rest with AES-256-GCM." },
   { icon: UserCheck, title: "Account protection", body: "Sign-in rate limits, one-time links for invites and password resets, and sign-out on every device when a password changes." },
-  { icon: ScrollText, title: "Audit log", body: "Invites, joins, role changes, deactivations and workspace changes are recorded with who did them and when. A log you can open in the app is on the roadmap." },
+  { icon: ScrollText, title: "Audit log", body: "Invites, joins, role and access changes are recorded with who did them and when. Admins can open the log and export it as CSV." },
   { icon: Database, title: "Backups", body: "Data lives in managed PostgreSQL with automated daily backups." },
   { icon: ShieldCheck, title: "Least access", body: "Admins, managers and members have different permissions, and board access can be limited per person." },
 ];
@@ -36,24 +37,20 @@ const PRACTICES = [
 export default function SecurityPage() {
   return (
     <>
-      <section className="site-page-head" aria-labelledby="security-title">
-        <div className="site-wrap">
-          <h1 className="site-d1 site-page-title" id="security-title">
-            Your company’s data stays your company’s.
-          </h1>
-          <p className="site-lead">
-            IFlow runs many companies on shared infrastructure, so separation between workspaces is designed in at three
-            independent layers.
-          </p>
-        </div>
-      </section>
+      <PageHead
+        id="security-title"
+        title="Your company’s data stays your company’s."
+        lead="IFlow runs many companies on shared infrastructure, so separation between workspaces is designed in at three independent layers."
+        sketch="folder"
+      />
 
-      <section className="site-band site-mid site-on-midnight" aria-labelledby="security-layers-cap">
+      <section className="site-mid site-on-midnight site-under-head" aria-labelledby="security-layers-cap">
         <div className="site-wrap">
           <LayersDiagram captionId="security-layers-cap" layers={LAYERS} numbered={false} />
         </div>
       </section>
 
+      <div className="site-desk">
       <section className="site-band" aria-labelledby="practices-title">
         <div className="site-wrap">
           <h2 className="site-d2" id="practices-title">
@@ -87,7 +84,9 @@ export default function SecurityPage() {
         sub="We’ll walk your IT team through how IFlow handles your data."
         primary={{ label: "Talk to us", href: "/contact" }}
         secondary={{ label: "Get started free", href: "/signup" }}
+        sketch="chat"
       />
+      </div>
     </>
   );
 }

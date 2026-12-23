@@ -3,6 +3,7 @@
  * workspace one click away, and what is waiting for them next to it. Server component; every
  * query goes through the company-scoped client and the board access rules.
  */
+import { Marked } from "@/components/sketch";
 import Link from "next/link";
 import { ArrowRight, CalendarDays, LayoutGrid, ListTodo, MessagesSquare, SquareKanban, UserPlus } from "lucide-react";
 import { accessibleBoardIds, ticketHref, viewerOf } from "@/lib/authz/boards";
@@ -58,19 +59,16 @@ export async function WelcomeBack({ user }: { user: WelcomeUser }) {
   });
   const first = (user.displayName || user.username).trim().split(/\s+/)[0];
   const name = ws?.branding.name || user.orgName;
-  const color = ws?.branding.brandColor ?? "#4A4DE0";
+  const color = ws?.branding.brandColor ?? "#0B6A80";
   const more = ws ? ws.memberCount - ws.people.length : 0;
 
   return (
     <section className="site-wb" data-signed-in aria-labelledby="wb-title">
-      <Slab ribbon="hero" id="welcome">
+      <Slab>
         <div className="site-wb-in">
           <header className="site-wb-head">
             <h2 className="site-d2" id="wb-title">
-              Welcome back, {first}{" "}
-              <span className="site-wave" aria-hidden="true">
-                👋
-              </span>
+              Welcome back, <Marked as="swoosh">{first}</Marked>
             </h2>
             <p>Open your workspace to pick up where you left off.</p>
           </header>

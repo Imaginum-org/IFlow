@@ -22,7 +22,7 @@ import type { ImportColumn, ImportMember } from "@/lib/import/mapping";
 
 type Result<T> = { success: true; data: T } | { success: false; error: string };
 
-const LABEL_COLORS = ["#5B5FEF", "#007ACC", "#1EAE7C", "#C79A3D", "#D9713C", "#D1495B", "#9B59B6", "#EC6A52", "#0E9BD8", "#6E7681"];
+const LABEL_COLORS = ["#0B6A80", "#007ACC", "#1EAE7C", "#C79A3D", "#D9713C", "#D1495B", "#9B59B6", "#EC6A52", "#0E9BD8", "#6E7681"];
 const SOURCE_NAME = { jira: "Jira", trello: "Trello" } as const;
 
 const iso = z.string().datetime().nullable();

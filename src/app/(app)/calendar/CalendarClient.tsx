@@ -1,5 +1,6 @@
 "use client";
 
+import { Mark } from "@/components/sketch";
 import { useState, useEffect } from "react";
 import { ChevronLeft, ChevronRight, Plus, Search, Check } from "lucide-react";
 import { Dialog, Input, SectionLabel, buttonStyles } from "@/components/ui";
@@ -273,12 +274,13 @@ export default function CalendarClient({
               const cellEvents = calendarEvents.filter((e) => e.date === date && isCurrentMonth);
 
               return (
-                <div key={i} className={`p-1 md:p-2 flex flex-col overflow-hidden transition-colors ${isCurrentMonth ? "bg-surface-base hover:bg-surface-elevated/60" : "bg-surface-base/50"}`}>
+                <div key={i} className={`p-1 md:p-2 flex flex-col overflow-hidden transition-colors ${isCurrentMonth ? "bg-surface-elevated hover:bg-surface-hover/50" : "bg-surface-base"}`}>
                   <span
-                    className={`w-6 h-6 md:w-7 md:h-7 mb-1 flex items-center justify-center rounded-full text-2xs md:text-sm font-semibold ${
-                      isToday ? "bg-primary text-primary-foreground" : isCurrentMonth ? "text-foreground" : "text-muted-foreground"
+                    className={`relative w-6 h-6 md:w-7 md:h-7 mb-1 flex items-center justify-center rounded-full text-2xs md:text-sm font-semibold ${
+                      isToday ? "text-foreground font-bold" : isCurrentMonth ? "text-foreground" : "text-muted-foreground"
                     }`}
                   >
+                    {isToday && <Mark name="circle" draw stretch width={3.2} className="absolute -inset-1.5 h-[calc(100%+12px)] w-[calc(100%+12px)]" />}
                     {isCurrentMonth ? date : date <= 0 ? new Date(year, month - 1, 0).getDate() + date : date - daysInMonth}
                   </span>
 

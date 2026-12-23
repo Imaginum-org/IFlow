@@ -417,7 +417,7 @@ function ThreadSummary({ msg, onOpen }: { msg: ChatMessage; onOpen?: (msg: ChatM
       onClick={() => onOpen(msg)}
       className="mt-1 -ml-1 inline-flex items-center gap-2 rounded-md px-1 py-0.5 hover:bg-surface-elevated hover:ring-1 hover:ring-surface-border transition-colors group/thread"
     >
-      <span className="flex -space-x-1.5">
+      <span className="flex -space-x-1">
         {msg.replyUsers.map((u) => (
           <span key={u.id} className="ring-2 ring-background rounded-full">
             <Avatar displayName={u.displayName} avatarColor={u.avatarColor} size="xs" />

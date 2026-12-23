@@ -6,6 +6,7 @@
  * menu button and the sheet, Esc closes, the page behind can't scroll, and focus returns to the
  * menu button. Its key listener only exists while the sheet is open.
  */
+import { Mark } from "@/components/sketch";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -102,13 +103,14 @@ export function SiteHeader({ nav }: { nav: SiteNavItem[] }) {
 
   return (
     <>
-      <header className="site-header" data-scrolled={scrolled || open}>
+      <header className="site-header site-on-petrol" data-scrolled={scrolled || open}>
         <div className="site-wrap site-header-row">
-          <SiteBrand priority />
+          <SiteBrand />
           <nav className="site-nav" aria-label="Main">
             {nav.map((n) => (
               <Link key={n.href} href={n.href} aria-current={current(n.href)}>
                 {n.label}
+                {current(n.href) && <Mark name="underline" draw stretch />}
               </Link>
             ))}
           </nav>
@@ -116,15 +118,15 @@ export function SiteHeader({ nav }: { nav: SiteNavItem[] }) {
             <Link className="site-signin" href="/login">
               Sign in
             </Link>
-            <Link className={siteButton("primary", "sm")} href="/signup">
+            <Link className={siteButton("marker", "sm")} href="/signup">
               Get started free
             </Link>
           </div>
-          <Link className={siteButton("primary", "sm", "site-header-cta-m")} href="/signup">
+          <Link className={siteButton("marker", "sm", "site-header-cta-m")} href="/signup">
             Get started
           </Link>
           {/* Replaces the two above when the page shows "Welcome back" (site.css, data-signed-in). */}
-          <Link className={siteButton("primary", "sm", "site-header-open")} href="/overview">
+          <Link className={siteButton("marker", "sm", "site-header-open")} href="/overview">
             Open IFlow
           </Link>
           <button

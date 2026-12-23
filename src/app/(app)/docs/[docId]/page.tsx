@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { FileQuestion } from "lucide-react";
+
 import { DocsProvider } from "@/components/docs/DocActions";
 import { DocTree } from "@/components/docs/DocTree";
 import { DocView } from "@/components/docs/DocView";
@@ -17,7 +17,7 @@ export async function generateMetadata({ params }: Params) {
   return { title: `${doc?.title ?? "Document"} | Docs` };
 }
 
-const CURSOR_COLORS = ["#5B5FEF", "#EC6A52", "#1EAE7C", "#D1495B", "#C79A3D", "#D9713C", "#7C3AED", "#059669"];
+const CURSOR_COLORS = ["#0B6A80", "#EC6A52", "#1EAE7C", "#D1495B", "#C79A3D", "#D9713C", "#7C3AED", "#059669"];
 
 export default async function DocPage({ params }: Params) {
   const { docId } = await params;
@@ -27,7 +27,7 @@ export default async function DocPage({ params }: Params) {
   if (!doc) {
     return (
       <div className="flex-1 p-8">
-        <EmptyState icon={<FileQuestion />} title="This document isn't here any more" description="It may have been deleted, or the link is wrong." action={<Link href="/docs" className="text-sm font-medium text-primary hover:underline">All docs</Link>} />
+        <EmptyState sketch="search" title="This document isn't here any more" description="It may have been deleted, or the link is wrong." action={<Link href="/docs" className="text-sm font-medium text-primary hover:underline">All docs</Link>} />
       </div>
     );
   }

@@ -6,8 +6,8 @@ import { useEffect, useState } from "react";
 import { Menu, MenuItem, MenuLabel } from "@/components/ui";
 
 const THEMES = [
-  { id: "light", name: "Light", icon: Sun, dot: "#4A4DE0", blurb: "Paper and ink, like the website" },
-  { id: "dark", name: "Midnight", icon: Moon, dot: "#111233", blurb: "Deep blue, like the website's footer" },
+  { id: "light", name: "Light", icon: Sun, dot: "#0B6A80", blurb: "White sheet, petrol frame" },
+  { id: "dark", name: "Night", icon: Moon, dot: "#0B3440", blurb: "Petrol with the lights off" },
   { id: "ocean", name: "Night Owl", icon: Waves, dot: "#00E5FF", blurb: "Deep navy" },
   { id: "dracula", name: "Dracula", icon: Crown, dot: "#BD93F9", blurb: "Plum pop" },
   { id: "monokai", name: "Monokai", icon: Zap, dot: "#FFD866", blurb: "Warm amber" },

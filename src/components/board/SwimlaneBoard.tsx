@@ -199,7 +199,7 @@ export function SwimlaneBoard({
             {columns.map((c) => (
               <div key={c.id} className="flex items-center gap-2 px-3 h-10 rounded-t-xl bg-surface-base">
                 <StageIcon stage={stageOf(c)} />
-                <span className="text-xs font-semibold uppercase tracking-[0.04em] text-muted-foreground truncate">{c.name}</span>
+                <span className="text-sm font-semibold text-foreground truncate">{c.name}</span>
                 <span className="text-2xs text-muted-foreground tabular-nums ml-auto">{visible.find((v) => v.id === c.id)!.tickets.length}</span>
               </div>
             ))}

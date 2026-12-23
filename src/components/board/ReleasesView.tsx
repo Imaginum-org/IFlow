@@ -50,7 +50,7 @@ function StatusPill({ status, late }: { status: ReleaseRow["status"]; late: bool
     ARCHIVED: ["Archived", "bg-foreground/[0.07] text-muted-foreground"],
   } as const;
   const [label, cls] = map[status];
-  return <span className={cn("inline-flex items-center h-5 px-2 rounded-full text-2xs font-semibold uppercase tracking-[0.04em]", cls)}>{label}</span>;
+  return <span className={cn("inline-flex items-center h-5 px-2 rounded-full text-2xs font-semibold", cls)}>{label}</span>;
 }
 
 function Progress({ r }: { r: ReleaseRow }) {
@@ -60,7 +60,7 @@ function Progress({ r }: { r: ReleaseRow }) {
     <div className="min-w-[160px]">
       <div className="flex h-2 rounded-full overflow-hidden bg-foreground/[0.08]" role="img" aria-label={`${r.done} done, ${r.inProgress} in progress, ${r.toDo} to do`}>
         <span className="bg-emerald-500" style={{ width: `${pct(r.done)}%` }} />
-        <span className="bg-blue-500" style={{ width: `${pct(r.inProgress)}%` }} />
+        <span className="bg-amber-500" style={{ width: `${pct(r.inProgress)}%` }} />
       </div>
       <p className="mt-1 text-2xs text-muted-foreground tabular-nums">{total ? `${r.done} of ${total} done` : "No issues yet"}</p>
     </div>
@@ -137,7 +137,7 @@ export function ReleasesView({ boardId, releases, canManage }: { boardId: string
 
         {shown.length === 0 ? (
           <EmptyState
-            icon={<Rocket size={20} />}
+            sketch="plane"
             title={tab === "UNRELEASED" ? "No releases planned" : tab === "RELEASED" ? "Nothing released yet" : "No archived releases"}
             description={
               tab === "UNRELEASED"
@@ -149,7 +149,7 @@ export function ReleasesView({ boardId, releases, canManage }: { boardId: string
           />
         ) : (
           <div className="rounded-xl bg-surface-base p-1.5">
-            <div className="hidden md:grid grid-cols-[minmax(0,1.6fr)_110px_minmax(170px,1fr)_120px_120px_40px] gap-4 px-3 py-2 text-2xs font-semibold uppercase tracking-[0.05em] text-muted-foreground">
+            <div className="hidden md:grid grid-cols-[minmax(0,1.6fr)_110px_minmax(170px,1fr)_120px_120px_40px] gap-4 px-3 py-2 text-xs font-semibold text-muted-foreground">
               <span>Release</span>
               <span>Status</span>
               <span>Progress</span>

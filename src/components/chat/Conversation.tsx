@@ -28,7 +28,7 @@ export function ChannelTitle({ channel, className }: { channel: Pick<Conversatio
   if (channel.kind === "DM") {
     return (
       <span className={cn("flex items-center gap-2 min-w-0", className)}>
-        <span className="flex -space-x-1.5 shrink-0">
+        <span className="flex -space-x-1 shrink-0">
           {channel.dmUsers.slice(0, 3).map((u) => (
             <span key={u.id} className="ring-2 ring-background rounded-full">
               <Avatar displayName={u.displayName} avatarColor={u.avatarColor} size="xs" />

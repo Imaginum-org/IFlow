@@ -49,7 +49,7 @@ export const WORKSTREAM_LABEL: Record<Workstream, string> = {
 
 export const WORKSTREAM_COLOR: Record<Workstream, string> = {
   DESIGN: "#EC6A52",
-  DEVELOPMENT: "#5B5FEF",
+  DEVELOPMENT: "#0F86A3",
   TESTING: "#1EAE7C",
 };
 
@@ -65,10 +65,10 @@ export const STATUS_LABEL: Record<WorkItemStatus, string> = {
 
 export const STATUS_COLOR: Record<WorkItemStatus, string> = {
   NOT_STARTED: "#9AA1AE",
-  IN_PROGRESS: "#3B82F6",
+  IN_PROGRESS: "#F59E0B",
   BLOCKED: "#D1495B",
-  READY_FOR_REVIEW: "#A855F7",
-  CHANGES_REQUESTED: "#F59E0B",
+  READY_FOR_REVIEW: "#0F86A3",
+  CHANGES_REQUESTED: "#EC6A52",
   DONE: "#1EAE7C",
   CANCELLED: "#6B7280",
 };
@@ -90,11 +90,11 @@ export const LIFECYCLE_COLOR: Record<PageLifecycle, string> = {
   NOT_STARTED: "#9AA1AE",
   DESIGN_IN_PROGRESS: "#EC6A52",
   READY_FOR_DEV: "#F59E0B",
-  DEV_IN_PROGRESS: "#5B5FEF",
-  READY_FOR_TESTING: "#0EA5E9",
+  DEV_IN_PROGRESS: "#0F86A3",
+  READY_FOR_TESTING: "#38A3B8",
   TESTING_IN_PROGRESS: "#1EAE7C",
   CHANGES_REQUIRED: "#F59E0B",
-  READY_FOR_RELEASE: "#A855F7",
+  READY_FOR_RELEASE: "#6F63D9",
   COMPLETED: "#16A34A",
   BLOCKED: "#D1495B",
 };
@@ -138,7 +138,7 @@ export const SEVERITY_COLOR: Record<BugSeverity, string> = {
 
 export const PRIORITY_COLOR: Record<Priority, string> = {
   LOW: "#9AA1AE",
-  MEDIUM: "#3B82F6",
+  MEDIUM: "#0F86A3",
   HIGH: "#F59E0B",
   URGENT: "#D1495B",
 };

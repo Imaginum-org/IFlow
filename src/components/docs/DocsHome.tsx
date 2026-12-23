@@ -1,9 +1,10 @@
 "use client";
 
+import { PageHeader } from "@/components/ui/PageHeader";
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { formatDistanceToNow } from "date-fns";
-import { FileUp, Library, Search } from "lucide-react";
+import { FileUp, Search } from "lucide-react";
 import { Button, EmptyState, Input, Segmented } from "@/components/ui";
 import { ancestorsOf, providerOf } from "@/lib/docs/rules";
 import type { DocRow } from "@/lib/docs/select";
@@ -47,21 +48,17 @@ export function DocsHome({ projectName, inBoard }: { projectName: string; inBoar
   return (
     <div className="flex-1 min-w-0 overflow-y-auto custom-scrollbar">
       <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-40">
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <h2 className="text-xl font-semibold text-foreground">Docs in {projectName}</h2>
-            <p className="text-sm text-muted-foreground mt-0.5">Pages written here, Google Docs, Word and files, in one place.</p>
-          </div>
+        <PageHeader sketch={inBoard ? undefined : "docs"} title={<>Docs in {projectName}</>} description="Pages written here, Google Docs, Word and files, in one place.">
           {/* Where the tree is shown (large screens), the button is above it. */}
           <div className={inBoard ? undefined : "lg:hidden"}>
             <CreateMenu onCreate={(kind) => create(kind)} />
           </div>
-        </div>
+        </PageHeader>
 
         {docs.length === 0 ? (
           <EmptyState
             className="mt-6"
-            icon={<Library />}
+            sketch="docs"
             title="No documents yet"
             description="Write a page together, start from a template, or add the Google Docs and Word files you already have."
             action={
@@ -83,7 +80,7 @@ export function DocsHome({ projectName, inBoard }: { projectName: string; inBoar
               </div>
             </div>
             {shown.length === 0 ? (
-              <EmptyState className="mt-5" icon={<Search />} title="Nothing matches" description="Try another word or filter." action={<Button onClick={() => { setQuery(""); setFilter("all"); }}>Show everything</Button>} />
+              <EmptyState className="mt-5" sketch="search" title="Nothing matches" description="Try another word or filter." action={<Button onClick={() => { setQuery(""); setFilter("all"); }}>Show everything</Button>} />
             ) : (
               <ul className="mt-5 rounded-xl border border-surface-border bg-surface-elevated divide-y divide-surface-border" aria-label="Documents">
                 {shown.map((d) => {

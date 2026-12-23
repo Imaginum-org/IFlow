@@ -1,3 +1,4 @@
+import { Sketch } from "@/components/sketch";
 import Link from "next/link";
 import { House, Layers, Search, Tag, User, type LucideIcon } from "lucide-react";
 import { PLANS } from "@/lib/marketing/content";
@@ -12,13 +13,13 @@ const SUGGESTIONS: { href: string; label: string; hint: string; icon: LucideIcon
 /** 404 inside the website: keeps the site header and footer, points back into the site. */
 export default function MarketingNotFound() {
   return (
-    <section className="site-404" aria-labelledby="not-found-title">
+    <section className="site-404 site-slab site-on-petrol" aria-labelledby="not-found-title">
       <div className="site-wrap">
-        <p className="site-404-code">404</p>
+        <Sketch name="tangle" draw className="site-404-art" />
         <h1 className="site-d2" id="not-found-title">
-          That page isn’t on our site.
+          We lost the thread.
         </h1>
-        <p className="site-lead">The link may be old or mistyped. Here is where most people are headed.</p>
+        <p className="site-lead">That page isn’t on our site. The link may be old or mistyped; here is where most people are headed.</p>
         <div className="site-404-pal">
           <div className="site-404-input" aria-hidden="true">
             <Search size={16} />

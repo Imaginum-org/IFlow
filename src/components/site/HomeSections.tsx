@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { BookOpen, Layers, Mail, MessageCircle, ScrollText, ShieldCheck, SquareKanban, Video, type LucideIcon } from "lucide-react";
+import { Mark, Marked, Sketch, type ArtName } from "@/components/sketch";
+import { BookOpen, Layers, Mail, ScrollText, ShieldCheck, SquareKanban, Video, type LucideIcon } from "lucide-react";
 import { HeroSearchDemo } from "@/components/site/HeroSearchDemo";
 import { LayersDiagram } from "@/components/site/LayersDiagram";
 import { PriceStrip } from "@/components/site/PriceStrip";
@@ -19,11 +20,11 @@ import type { VideoId } from "@/components/site/videos";
 import { PLANS } from "@/lib/marketing/content";
 import { TRIAL_DAYS } from "@/lib/signup-mode";
 
-const SWAP: { was: string; now: string; icon: LucideIcon }[] = [
-  { was: "Instead of a separate ticket tracker for tasks and sprints", now: "Boards, sprints, My Tasks and Reports", icon: SquareKanban },
-  { was: "Instead of a chat app to ask who’s doing what", now: "Comments, mentions and notifications", icon: MessageCircle },
-  { was: "Instead of a docs tool for specs and how-tos", now: "A live team wiki", icon: BookOpen },
-  { was: "Instead of a spreadsheet to track pages and QA", now: "Page Tracker, with reviews and test cases", icon: Layers },
+const SWAP: { was: string; now: string; art: ArtName }[] = [
+  { was: "The ticket tracker", now: "Boards, sprints, My Tasks and Reports", art: "board" },
+  { was: "The chat app", now: "Channels, direct messages and mentions, next to the work", art: "chat" },
+  { was: "The docs tool", now: "Docs you write together, with Google and Word files beside them", art: "docs" },
+  { was: "The QA spreadsheet", now: "Page Tracker, with reviews and test cases", art: "chart" },
 ];
 
 const CHAPTERS: { id: VideoId; module: string; icon: LucideIcon; q: string; a: React.ReactNode; facts: string[] }[] = [
@@ -34,7 +35,7 @@ const CHAPTERS: { id: VideoId; module: string; icon: LucideIcon; q: string; a: R
     q: "Who has the payment step?",
     a: (
       <>
-        Rahul, due Thursday. It just moved to <Pill tone="indigo">In Review</Pill> on the Engineering board, and a comment on
+        Rahul, due Thursday. It just moved to <Pill tone="petrol">In Review</Pill> on the Engineering board, and a comment on
         the issue asks Meera to run the card tests.
       </>
     ),
@@ -51,7 +52,7 @@ const CHAPTERS: { id: VideoId; module: string; icon: LucideIcon; q: string; a: R
     q: "Can the checkout page ship?",
     a: (
       <>
-        Not yet. Design is <Pill tone="ok">Done</Pill>, development is <Pill tone="indigo">In review</Pill> until Dev
+        Not yet. Design is <Pill tone="ok">Done</Pill>, development is <Pill tone="petrol">In review</Pill> until Dev
         approves it, and testing is still <Pill tone="warn">In progress</Pill>.
       </>
     ),
@@ -93,7 +94,7 @@ const COMPANY: { icon: LucideIcon; title: string; body: string }[] = [
   {
     icon: ScrollText,
     title: "An audit log of admin actions",
-    body: "Invites, joins, role changes, deactivations and workspace changes are recorded with who did them and when. A log you can open in the app is on the roadmap.",
+    body: "Invites, joins, role and access changes are recorded with who did them and when. Admins can open the log and export it as CSV.",
   },
 ];
 
@@ -110,20 +111,21 @@ export function HomeSections() {
     <>
       {/* Hero */}
       <section aria-labelledby="hero-title">
-        <Slab ribbon="hero">
+        <Slab>
           <div className="site-hero-grid">
+            <Sketch name="plane" draw className="site-hero-art" />
             <div className="site-hero-copy">
               <h1 className="site-d1 site-hero-title" id="hero-title">
                 <span className="site-hang">“</span>Where are we
                 <br />
-                on this?”
+                <Marked as="circle">on this?</Marked>”
               </h1>
               <p className="site-hero-lead">
                 IFlow keeps your boards, page-by-page delivery tracking, meetings and team wiki in one workspace, so the
                 answer is always one search away.
               </p>
               <div className="site-ctas">
-                <Link className={siteButton("paper")} href="/signup">
+                <Link className={siteButton("marker")} href="/signup">
                   Get started free
                 </Link>
                 <Link className={siteButton("outline-light")} href="/contact">
@@ -146,25 +148,24 @@ export function HomeSections() {
         </Slab>
       </section>
 
-      {/* Four tools, one workspace */}
+      <div className="site-desk">
+      {/* Four tools, one workspace: each note is a tool you can cross out */}
       <section className="site-band-tight" aria-labelledby="swap-title">
-        <div className="site-wrap site-swap">
-          <h2 className="site-d4" id="swap-title">
+        <div className="site-wrap">
+          <h2 className="site-d2 site-swap-title" id="swap-title">
             Most teams stitch four tools together. IFlow is one workspace.
           </h2>
           <ul className="site-swap-grid">
-            {SWAP.map((s) => {
-              const Icon = s.icon;
-              return (
-                <li key={s.now}>
-                  <p className="site-swap-was">{s.was}</p>
-                  <p className="site-swap-now">
-                    <Icon size={18} aria-hidden="true" />
-                    {s.now}
-                  </p>
-                </li>
-              );
-            })}
+            {SWAP.map((s) => (
+              <li key={s.now} className="site-sticky">
+                <Sketch name={s.art} />
+                <s className="site-sticky-was">
+                  {s.was}
+                  <Mark name="zigzag" stretch width={2.6} />
+                </s>
+                <p className="site-sticky-now">{s.now}</p>
+              </li>
+            ))}
           </ul>
         </div>
       </section>
@@ -174,7 +175,7 @@ export function HomeSections() {
         <div className="site-wrap">
           <header className="site-section-head">
             <h2 className="site-d2" id="story-title">
-              The answer lives with the work.
+              The answer lives <Marked>with the work.</Marked>
             </h2>
             <p className="site-lead">
               Each part of IFlow answers its own version of the question, so nobody has to chase a status update.
@@ -231,7 +232,13 @@ export function HomeSections() {
               about to ask already knows.
             </p>
           </div>
-          <TryBoard />
+          <div className="site-try-board">
+            <p className="site-note site-try-note" aria-hidden="true">
+              pick one up
+              <Mark name="down" draw />
+            </p>
+            <TryBoard />
+          </div>
         </div>
       </section>
 
@@ -304,7 +311,7 @@ export function HomeSections() {
             <h2 className="site-d2" id="price-title">
               Free for small teams.
               <br />
-              Simple per-person pricing as you grow.
+              Then simple pricing, per person.
             </h2>
             <Link className="site-link" href="/pricing">
               Compare plans
@@ -320,6 +327,7 @@ export function HomeSections() {
       </section>
 
       <CtaSlab />
+      </div>
     </>
   );
 }

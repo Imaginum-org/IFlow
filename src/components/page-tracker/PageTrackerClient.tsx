@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { formatDistanceToNow } from "date-fns";
-import { Plus, Search, Layers, ChevronRight } from "lucide-react";
+import { Plus, Search, ChevronRight } from "lucide-react";
 import { PriorityIcon } from "@/components/shared/StatusGlyphs";
 import type { getTrackerOverview } from "@/lib/page-tracker/queries";
 import {
@@ -77,8 +77,10 @@ function StreamCell({ s, color, compact }: { s: Overview["pages"][number]["strea
   return (
     <span className="min-w-0 block">
       <span className="flex items-center justify-between gap-2 text-xs">
-        <span className="truncate" style={{ color: state.color === "#9AA1AE" ? undefined : state.color }}>
-          <span className={state.color === "#9AA1AE" ? "text-muted-foreground" : ""}>{state.label}</span>
+        {/* The dot carries the colour; words stay in ink so they read on every theme. */}
+        <span className="flex items-center gap-1.5 min-w-0">
+          {state.color !== "#9AA1AE" && <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ background: state.color }} />}
+          <span className={`truncate ${state.color === "#9AA1AE" ? "text-muted-foreground" : "text-foreground"}`}>{state.label}</span>
         </span>
         {!compact && s.total > 0 && <span className="text-muted-foreground tabular-nums shrink-0">{s.done}/{s.total}</span>}
       </span>
@@ -102,9 +104,9 @@ function streamState(s: Overview["pages"][number]["streams"][Workstream]) {
   if (s.total === 0) return { label: s.required ? "No items" : "Not required", color: "#9AA1AE" };
   if (s.blocked > 0) return { label: "Blocked", color: "#D1495B" };
   if (s.complete) return { label: "Done", color: "#1EAE7C" };
-  if (s.inReview > 0) return { label: "In review", color: "#A855F7" };
-  if (s.changes > 0) return { label: "Changes requested", color: "#F59E0B" };
-  if (s.started) return { label: "In progress", color: "#3B82F6" };
+  if (s.inReview > 0) return { label: "In review", color: "#0F86A3" };
+  if (s.changes > 0) return { label: "Changes requested", color: "#EC6A52" };
+  if (s.started) return { label: "In progress", color: "#F59E0B" };
   return { label: "Not started", color: "#9AA1AE" };
 }
 
@@ -331,7 +333,7 @@ export function PageTrackerClient({
         {/* Pages */}
         {overview.pages.length === 0 ? (
           <EmptyState
-            icon={<Layers size={22} />}
+            sketch="board"
             title="No pages tracked yet"
             description={
               lead

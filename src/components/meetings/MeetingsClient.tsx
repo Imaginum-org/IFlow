@@ -1,30 +1,12 @@
 "use client";
 
+import { Mark } from "@/components/sketch";
+import { PageHeader } from "@/components/ui/PageHeader";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { formatDistanceToNowStrict } from "date-fns";
-import {
-  AlertTriangle,
-  CalendarClock,
-  CalendarX2,
-  Check,
-  ClipboardCopy,
-  ExternalLink,
-  Link2,
-  Loader2,
-  MoreVertical,
-  Pencil,
-  Plus,
-  RefreshCw,
-  Repeat,
-  Search,
-  ShieldCheck,
-  Unplug,
-  Users,
-  Video,
-  XCircle,
-} from "lucide-react";
+import { AlertTriangle, CalendarClock, CalendarX2, Check, ClipboardCopy, ExternalLink, Link2, Loader2, MoreVertical, Pencil, Plus, RefreshCw, Repeat, Search, ShieldCheck, Unplug, Users, Video, XCircle } from "lucide-react";
 import { Badge, Button, Card, CardHeader, Dialog, EmptyState, Field, Input, Segmented, SectionLabel, Select, buttonStyles, useConfirm } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import type { ConnectionInfo, MeetingRow, MemberRow } from "@/lib/meetings/queries";
@@ -224,7 +206,7 @@ function WeekStrip({ occurrences, now, viewerTz }: { occurrences: { start: Date 
         {days.map((d, i) => (
           <div key={i} className="flex flex-col items-center gap-1.5" title={`${counts[i]} meeting${counts[i] === 1 ? "" : "s"}`}>
             <div className="h-12 w-full rounded-md bg-foreground/[0.05] flex items-end overflow-hidden">
-              <div className={cn("w-full rounded-md", i === 0 ? "bg-primary" : "bg-foreground/40")} style={{ height: `${counts[i] ? Math.max(12, (counts[i] / max) * 100) : 0}%` }} />
+              <div className={cn("w-full rounded-md", i === 0 ? "bg-marker" : "bg-primary/70")} style={{ height: `${counts[i] ? Math.max(12, (counts[i] / max) * 100) : 0}%` }} />
             </div>
             <span className={cn("text-2xs", i === 0 ? "text-foreground font-medium" : "text-muted-foreground")}>
               {formatInZone(d, viewerTz, { weekday: "narrow" })}
@@ -427,7 +409,7 @@ function AvatarPile({ meeting, members }: { meeting: MeetingRow; members: Member
   if (people.length === 0) return <span className="text-xs text-muted-foreground">Just you</span>;
   return (
     <div className="flex items-center">
-      <div className="flex -space-x-2">
+      <div className="flex -space-x-1">
         {people.slice(0, 5).map((p) => (
           <span key={p.key} title={p.name} className="w-6 h-6 rounded-full ring-2 ring-surface-elevated flex items-center justify-center text-white text-2xs font-semibold" style={{ background: p.color, color: avatarTextColor(p.color) }}>
             {p.name.charAt(0).toUpperCase()}
@@ -640,14 +622,11 @@ export function MeetingsClient({ meetings, members, connection, viewer, flash, f
   };
 
   return (
-    <div className="px-4 sm:px-6 lg:px-10 pt-6 max-w-[1320px] mx-auto space-y-6 animate-fade-in pb-24">
+    <div className="w-full px-4 sm:px-6 lg:px-10 pt-6 max-w-[1320px] mx-auto space-y-6 animate-fade-in pb-24">
       {/* Header */}
       <div>
         <div className="flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <h2 className="page-title">Meetings</h2>
-            <p className="text-sm text-muted-foreground mt-1">Google Meet calls for the team — scheduled once, kept in sync with Google Calendar.</p>
-          </div>
+          <PageHeader sketch="meeting" title="Meetings" description="Google Meet calls for the team, scheduled once and kept in sync with Google Calendar." />
           <div className="flex items-center gap-2">
             {connected && (
               <button
@@ -681,12 +660,13 @@ export function MeetingsClient({ meetings, members, connection, viewer, flash, f
               onClick={() => setTab(t.value)}
               aria-current={tab === t.value ? "page" : undefined}
               className={cn(
-                "h-10 -mb-px flex items-center gap-1.5 border-b-[1.5px] text-sm whitespace-nowrap transition-colors",
-                tab === t.value ? "border-foreground text-foreground font-medium" : "border-transparent text-muted-foreground hover:text-foreground"
+                "relative h-10 flex items-center gap-1.5 text-sm whitespace-nowrap transition-colors",
+                tab === t.value ? "text-foreground font-semibold" : "text-muted-foreground hover:text-foreground"
               )}
             >
               {t.label}
               {t.dot && <span className={cn("w-1.5 h-1.5 rounded-full", t.dot)} />}
+              {tab === t.value && <Mark name="underline" draw stretch className="sk-tab" />}
             </button>
           ))}
         </nav>
@@ -729,7 +709,7 @@ export function MeetingsClient({ meetings, members, connection, viewer, flash, f
               </div>
             ) : days.length === 0 ? (
               <EmptyState
-                icon={<CalendarClock size={22} />}
+                sketch="calendar"
                 title="No meetings in the next 30 days"
                 description={canSchedule ? "Schedule a one-time call, or set up a recurring stand-up once and let Google run it." : connected ? "Nothing is scheduled yet." : "Once Google is connected, scheduled meetings show up here."}
                 action={canSchedule ? <Button variant="primary" onClick={() => setFormFor("new")}><Plus size={14} /> Schedule meeting</Button> : undefined}
@@ -853,7 +833,7 @@ export function MeetingsClient({ meetings, members, connection, viewer, flash, f
           </div>
           {listed.length === 0 ? (
             <div className="p-5">
-              <EmptyState icon={<CalendarClock size={22} />} title="No meetings here" description={meetings.length === 0 ? "Meetings you schedule will be listed and managed here." : "Nothing matches this filter."} />
+              <EmptyState sketch="calendar" title="No meetings here" description={meetings.length === 0 ? "Meetings you schedule will be listed and managed here." : "Nothing matches this filter."} />
             </div>
           ) : (
             <ul className="divide-y divide-surface-border">

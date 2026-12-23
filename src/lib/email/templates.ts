@@ -24,7 +24,7 @@ function layout(opts: {
     .map((p) => `<p style="margin:0 0 14px;font-size:15px;line-height:22px;color:#3f3f46">${esc(p)}</p>`)
     .join("");
   const button = opts.cta
-    ? `<p style="margin:22px 0"><a href="${esc(opts.cta.url)}" style="display:inline-block;background:#5B5FEF;color:#ffffff;text-decoration:none;font-weight:600;font-size:14px;padding:11px 18px;border-radius:8px">${esc(opts.cta.label)}</a></p>
+    ? `<p style="margin:22px 0"><a href="${esc(opts.cta.url)}" style="display:inline-block;background:#0B6A80;color:#ffffff;text-decoration:none;font-weight:600;font-size:14px;padding:11px 18px;border-radius:8px">${esc(opts.cta.label)}</a></p>
        <p style="margin:0 0 14px;font-size:12px;line-height:18px;color:#71717a">Or paste this link into your browser:<br><span style="word-break:break-all">${esc(opts.cta.url)}</span></p>`
     : "";
   return `<!doctype html><html><body style="margin:0;background:#f4f4f5;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif">

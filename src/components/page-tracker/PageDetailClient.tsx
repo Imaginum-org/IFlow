@@ -1,5 +1,6 @@
 "use client";
 
+import { Mark } from "@/components/sketch";
 import { ImageTextarea, RichText } from "@/components/shared/ImageAttachments";
 import { useMemo, useState, useTransition } from "react";
 import Link from "next/link";
@@ -328,12 +329,13 @@ export function PageDetailClient({
                 role="tab"
                 aria-selected={tab === t.id}
                 onClick={() => setTab(t.id)}
-                className={`h-10 flex items-center gap-1.5 border-b-[1.5px] text-sm whitespace-nowrap transition-colors ${
-                  tab === t.id ? "border-foreground text-foreground font-medium" : "border-transparent text-muted-foreground hover:text-foreground"
+                className={`relative h-10 flex items-center gap-1.5 text-sm whitespace-nowrap transition-colors ${
+                  tab === t.id ? "text-foreground font-semibold" : "text-muted-foreground hover:text-foreground"
                 }`}
               >
                 {t.label}
                 {t.count > 0 && <span className="text-xs text-muted-foreground tabular-nums">{t.count}</span>}
+                {tab === t.id && <Mark name="underline" draw stretch className="sk-tab" />}
               </button>
             ))}
           </div>

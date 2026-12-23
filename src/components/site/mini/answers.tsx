@@ -19,8 +19,8 @@ const WORKSTREAMS: { name: string; who: Who; person: string }[] = [
 export function TrackerAnswer({ moment = "blocked" }: { moment?: "blocked" | "approved" }) {
   const status: [PillTone, string][] =
     moment === "blocked"
-      ? [["ok", "Approved"], ["indigo", "Ready for review"], ["bad", "Blocked"]]
-      : [["ok", "Approved"], ["indigo", "Ready for review"], ["plain", "Not started"]];
+      ? [["ok", "Approved"], ["petrol", "Ready for review"], ["bad", "Blocked"]]
+      : [["ok", "Approved"], ["petrol", "Ready for review"], ["plain", "Not started"]];
   return (
     <>
       <div className="site-ans-head">

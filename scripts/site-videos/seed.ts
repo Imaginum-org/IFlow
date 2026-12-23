@@ -14,13 +14,13 @@ async function main() {
     db.user.create({ data: { ...O, username, displayName, role, department, avatarColor, email: `${username}@brightside.test`, emailVerifiedAt: new Date(), passwordHash: hash, mustChangePassword: false, lastSeenAt: new Date() } });
   const owner = await mk("sana", "Sana Iyer", "ADMIN", "GENERAL", "#D9713C");
   const dev = await mk("dev", "Dev Varma", "MANAGER", "DEV", "#9B59B6");
-  const rahul = await mk("rahul", "Rahul Sharma", "MEMBER", "DEV", "#5B5FEF");
+  const rahul = await mk("rahul", "Rahul Sharma", "MEMBER", "DEV", "#0B6A80");
   const meera = await mk("meera", "Meera Joshi", "MEMBER", "DEV", "#1EAE7C");
   const anika = await mk("anika", "Anika Kapoor", "MEMBER", "DESIGN", "#EC6A52");
   const all = [owner, dev, rahul, meera, anika];
   const project = await db.project.create({ data: { ...O, name: "Website relaunch", slug: "website-relaunch", description: "The new storefront, page by page" } });
   const L: any = {};
-  for (const [name, color] of [["Bug", "#D1495B"], ["Feature", "#5B5FEF"], ["Content", "#1EAE7C"], ["Design", "#9B59B6"]]) L[name] = await db.label.create({ data: { ...O, name, color } });
+  for (const [name, color] of [["Bug", "#D1495B"], ["Feature", "#0B6A80"], ["Content", "#1EAE7C"], ["Design", "#9B59B6"]]) L[name] = await db.label.create({ data: { ...O, name, color } });
   const board = await db.board.create({ data: { ...O, name: "Engineering", slug: "engineering", key: "WEB", department: "DEV", projectId: project.id, members: { connect: all.map((u) => ({ id: u.id })) },
     columns: { create: [["To Do", "TODO"], ["In Progress", "IN_PROGRESS"], ["In Review", "IN_REVIEW"], ["Shipped", "DONE"]].map(([name, category], order) => ({ ...O, name, order, category: category as any, wipLimit: order === 1 ? 4 : null })) } }, include: { columns: true } });
   const col = (n: string) => board.columns.find((c) => c.name === n)!.id;

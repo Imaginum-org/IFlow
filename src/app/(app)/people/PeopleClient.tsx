@@ -1,10 +1,11 @@
 "use client";
 
+import { PageHeader } from "@/components/ui/PageHeader";
 import { useState, useMemo, useEffect } from "react";
 import Link from "next/link";
 import { Avatar } from "@/components/shared";
 import { Badge, Button, Dialog, EmptyState, IconButton, Input, Menu, MenuItem, SectionLabel, Segmented, Select, useConfirm } from "@/components/ui";
-import { Plus, UserX, ShieldCheck, Loader2, Search, Filter, LayoutGrid, List as ListIcon, MoreVertical, Clock, Users } from "lucide-react";
+import { Plus, UserX, ShieldCheck, Loader2, Search, Filter, LayoutGrid, List as ListIcon, MoreVertical, Clock } from "lucide-react";
 import { deactivateUser } from "@/server/actions/user.actions";
 import { updateUserBoards } from "@/server/actions/user.boards";
 import { useRouter } from "next/navigation";
@@ -202,8 +203,20 @@ export function PeopleClient({ initialUsers, pendingInvites, seatsFree, isAdmin,
   const filtersActive = searchInput !== "" || roleFilter !== "All Roles" || statusFilter !== "All Status";
 
   return (
-    <div className="px-4 sm:px-6 lg:px-10 py-6 max-w-[1440px] mx-auto animate-fade-in pb-24 space-y-5">
-      {/* One toolbar: find · filter · view · add */}
+    <div className="w-full px-4 sm:px-6 lg:px-10 py-6 max-w-[1440px] mx-auto animate-fade-in pb-24 space-y-5">
+      <PageHeader sketch="people" title="People" description={<><b className="font-semibold text-foreground tabular-nums">{users.length}</b> {users.length === 1 ? "member" : "members"}, <b className="font-semibold text-foreground tabular-nums">{onlineCount}</b> online now</>}>
+        {isAdmin && (
+          <>
+            <Button onClick={() => setShowCreateDialog(true)} title="Create an account with a username and temporary password">
+              Add with username
+            </Button>
+            <Button variant="primary" onClick={() => setShowInviteDialog(true)}>
+              <Plus size={15} /> Invite people
+            </Button>
+          </>
+        )}
+      </PageHeader>
+      {/* One toolbar: find · filter · view */}
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative w-full sm:w-72">
           <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
@@ -236,10 +249,6 @@ export function PeopleClient({ initialUsers, pendingInvites, seatsFree, isAdmin,
         )}
 
         <div className="flex items-center gap-2 ml-auto">
-          <span className="hidden md:flex items-center gap-1.5 text-sm text-muted-foreground mr-2">
-            <span className="w-2 h-2 rounded-full bg-emerald-500" />
-            <b className="text-foreground tabular-nums">{onlineCount}</b> online · <b className="text-foreground tabular-nums">{users.length}</b> members
-          </span>
           <Segmented
             aria-label="View"
             value={viewMode}
@@ -249,16 +258,6 @@ export function PeopleClient({ initialUsers, pendingInvites, seatsFree, isAdmin,
               { value: "list", label: <ListIcon size={15} aria-label="List view" /> },
             ]}
           />
-          {isAdmin && (
-            <>
-              <Button onClick={() => setShowCreateDialog(true)} title="Create an account with a username and temporary password">
-                Add with username
-              </Button>
-              <Button variant="primary" onClick={() => setShowInviteDialog(true)}>
-                <Plus size={15} /> Invite people
-              </Button>
-            </>
-          )}
         </div>
       </div>
 
@@ -266,7 +265,7 @@ export function PeopleClient({ initialUsers, pendingInvites, seatsFree, isAdmin,
 
       {filteredUsers.length === 0 ? (
         <EmptyState
-          icon={<Users size={22} />}
+          sketch="people"
           title="No team members found"
           description="Try a different search or clear the filters."
           action={filtersActive ? <Button onClick={() => { setSearchInput(""); setRoleFilter("All Roles"); setStatusFilter("All Status"); }}>Clear filters</Button> : undefined}
