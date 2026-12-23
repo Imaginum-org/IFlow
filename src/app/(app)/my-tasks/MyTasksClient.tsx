@@ -7,8 +7,9 @@ import Link from "next/link";
 import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ChevronDown, Search, X } from "lucide-react";
-import { Button, EmptyState, ErrorState, Input, Segmented, Select, Sheet } from "@/components/ui";
+import { Button, EmptyState, ErrorState, Input, Segmented, SelectMenu, Sheet } from "@/components/ui";
 import { PriorityIcon, PRIORITY_LABEL, StageIcon, stageOf, TypeIcon, type Stage } from "@/components/shared/StatusGlyphs";
+import { PRIORITY_OPTIONS } from "@/components/shared/option-lists";
 import { PanelSkeleton } from "@/components/shared/Skeletons";
 import { useViewer } from "@/components/shared/ViewerContext";
 import type { TicketFull } from "@/components/board/TicketPanel";
@@ -317,22 +318,20 @@ export function MyTasksClient({ initialTickets }: MyTasksClientProps) {
             </button>
           )}
         </div>
-        <Select value={boardFilter} onChange={(e) => setBoardFilter(e.target.value)} className="!w-auto min-w-[130px]" aria-label="Filter by board">
-          <option value="all">All boards</option>
-          {boards.map((b) => (
-            <option key={b} value={b}>
-              {b}
-            </option>
-          ))}
-        </Select>
-        <Select value={priorityFilter} onChange={(e) => setPriorityFilter(e.target.value)} className="!w-auto min-w-[130px]" aria-label="Filter by priority">
-          <option value="all">Any priority</option>
-          {(["URGENT", "HIGH", "MEDIUM", "LOW"] as Priority[]).map((p) => (
-            <option key={p} value={p}>
-              {PRIORITY_LABEL[p]}
-            </option>
-          ))}
-        </Select>
+        <SelectMenu
+          value={boardFilter}
+          onChange={setBoardFilter}
+          className="w-auto min-w-[130px]"
+          aria-label="Filter by board"
+          options={[{ value: "all", label: "All boards" }, ...boards.map((b) => ({ value: b, label: b }))]}
+        />
+        <SelectMenu
+          value={priorityFilter}
+          onChange={setPriorityFilter}
+          className="w-auto min-w-[130px]"
+          aria-label="Filter by priority"
+          options={[{ value: "all", label: "Any priority" }, ...PRIORITY_OPTIONS]}
+        />
         {filtersActive && (
           <button onClick={resetFilters} className="h-8 px-2 rounded-lg flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground hover:bg-surface-hover transition-colors">
             <X size={13} /> Clear

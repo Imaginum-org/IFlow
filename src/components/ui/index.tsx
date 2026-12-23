@@ -25,6 +25,7 @@ import { Sketch, type ArtName } from "@/components/sketch";
 export { buttonStyles, controlCls, TONE_SOFT };
 export { useModalOverlay, hasOpenOverlay, overlayDepth } from "./overlay";
 export { Popover, Menu, MenuItem, MenuSeparator, MenuLabel, useCloseOverlay, type TriggerProps } from "./menu";
+export { SelectMenu, type SelectMenuOption } from "./select-menu";
 export type { ButtonSize, ButtonVariant, Tone };
 
 // ── Buttons ─────────────────────────────────────────────────────────────────

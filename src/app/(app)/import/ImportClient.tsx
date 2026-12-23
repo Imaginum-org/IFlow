@@ -4,7 +4,8 @@ import { useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
 import { ArrowLeft, ArrowRight, CheckCircle2, FileUp, Info, Upload } from "lucide-react";
-import { Badge, Button, buttonStyles, Card, CardHeader, Field, Progress, Segmented, Select } from "@/components/ui";
+import { Badge, Button, buttonStyles, Card, CardHeader, Field, Progress, Segmented, SelectMenu } from "@/components/ui";
+import { boardOptions, columnOptions } from "@/components/shared/option-lists";
 import { ImportFileError, parseImportFile, type ImportSource, type ParsedImport } from "@/lib/import/parse";
 import { guessColumn, guessMember, type ImportMember } from "@/lib/import/mapping";
 import { finishImport, importIssuesBatch, type ImportBatchIssue, type ImportTarget } from "@/server/actions/import.actions";
@@ -290,19 +291,7 @@ function MapStep({
         <CardHeader title="3. Choose where they go" />
         <div className="p-4 space-y-4">
           <Field label="Board">
-            <Select value={board?.id ?? ""} onChange={(e) => onBoard(e.target.value)}>
-              {projects.map((p) => (
-                <optgroup key={p} label={p}>
-                  {boards
-                    .filter((b) => b.projectName === p)
-                    .map((b) => (
-                      <option key={b.id} value={b.id}>
-                        {b.name} ({b.key})
-                      </option>
-                    ))}
-                </optgroup>
-              ))}
-            </Select>
+            <SelectMenu value={board?.id ?? ""} onChange={onBoard} options={boardOptions(projects.flatMap((p) => boards.filter((b) => b.projectName === p)))} />
           </Field>
           {board?.type === "SCRUM" && <p className="text-xs text-muted-foreground">On a Scrum board, imported issues go to the backlog; plan them into sprints after.</p>}
           {board && (
@@ -315,14 +304,12 @@ function MapStep({
                       {s.name} <span className="text-xs text-muted-foreground">({s.count})</span>
                     </span>
                     <ArrowRight size={14} className="text-muted-foreground" />
-                    <Select aria-label={`Column for ${s.name}`} value={statusMap[s.name] ?? ""} onChange={(e) => onStatus(s.name, e.target.value)}>
-                      <option value="">Choose a column…</option>
-                      {board.columns.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.name}
-                        </option>
-                      ))}
-                    </Select>
+                    <SelectMenu
+                      aria-label={`Column for ${s.name}`}
+                      value={statusMap[s.name] ?? ""}
+                      onChange={(id) => onStatus(s.name, id)}
+                      options={[{ value: "", label: "Choose a column…" }, ...columnOptions(board.columns)]}
+                    />
                   </div>
                 ))}
               </div>
@@ -338,15 +325,12 @@ function MapStep({
                       {p.name} <span className="text-xs text-muted-foreground">({p.count})</span>
                     </span>
                     <ArrowRight size={14} className="text-muted-foreground" />
-                    <Select aria-label={`Member for ${p.name}`} value={peopleMap[p.name] ?? ""} onChange={(e) => onPerson(p.name, e.target.value)}>
-                      <option value="">Leave unassigned</option>
-                      {members.map((m) => (
-                        <option key={m.id} value={m.id}>
-                          {m.displayName}
-                          {m.email ? ` (${m.email})` : ""}
-                        </option>
-                      ))}
-                    </Select>
+                    <SelectMenu
+                      aria-label={`Member for ${p.name}`}
+                      value={peopleMap[p.name] ?? ""}
+                      onChange={(id) => onPerson(p.name, id)}
+                      options={[{ value: "", label: "Leave unassigned" }, ...members.map((m) => ({ value: m.id, label: m.displayName, note: m.email ?? undefined }))]}
+                    />
                   </div>
                 ))}
               </div>

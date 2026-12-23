@@ -8,8 +8,10 @@ import type { Priority } from "@prisma/client";
 import { createTicket } from "@/server/actions/ticket.actions";
 import { getCreateIssueOptions, type CreateIssueOptions } from "@/server/actions/create-issue.actions";
 import { ImageTextarea } from "@/components/shared/ImageAttachments";
-import { Button, Dialog, Field, Input, Select, hasOpenOverlay } from "@/components/ui";
-import { PRIORITY_LABEL, TYPE_LABEL, TypeIcon } from "@/components/shared/StatusGlyphs";
+import { Button, Dialog, Field, Input, SelectMenu, hasOpenOverlay } from "@/components/ui";
+import { TYPE_LABEL, TypeIcon } from "@/components/shared/StatusGlyphs";
+import { boardOptions, columnOptions, personOptions, PRIORITY_OPTIONS } from "@/components/shared/option-lists";
+import { isTyping } from "@/lib/shortcuts";
 import { avatarTextColor } from "@/components/shared/avatar-text";
 import { STANDALONE_TICKET_TYPES, type StandaloneTicketType } from "@/lib/board/issue-types";
 import { cn } from "@/lib/utils";
@@ -32,14 +34,6 @@ export type CreateBoardChoice = { id: string; name: string; key: string; project
 type IssueType = StandaloneTicketType;
 
 const LAST_BOARD_KEY = "iflow:create-board";
-const PRIORITIES: Priority[] = ["LOW", "MEDIUM", "HIGH", "URGENT"];
-
-/** True while someone is typing somewhere, so single-key shortcuts must not fire. */
-function isTyping(target: EventTarget | null): boolean {
-  const el = target as HTMLElement | null;
-  if (!el) return false;
-  return el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName);
-}
 
 /**
  * Jira's global Create, IFlow style: opened from the top bar's Create button, the C key
@@ -140,14 +134,10 @@ function CreateIssueDialog({
   useEffect(() => titleRef.current?.focus(), []);
 
   const board = boards.find((b) => b.id === boardId);
-  const projectsInOrder = useMemo(() => {
-    const groups = new Map<string, { name: string; boards: CreateBoardChoice[] }>();
-    for (const b of boards) {
-      const g = groups.get(b.projectId) ?? { name: b.projectName, boards: [] };
-      g.boards.push(b);
-      groups.set(b.projectId, g);
-    }
-    return [...groups.entries()].sort(([a], [b]) => (a === activeProjectId ? -1 : b === activeProjectId ? 1 : 0));
+  // Grouped by project, the project you're in first.
+  const boardsInOrder = useMemo(() => {
+    const projects = [...new Set(boards.map((b) => b.projectId))].sort((a, b) => (a === activeProjectId ? -1 : b === activeProjectId ? 1 : 0));
+    return boardOptions(projects.flatMap((p) => boards.filter((b) => b.projectId === p)));
   }, [boards, activeProjectId]);
 
   const people = options?.people ?? [];
@@ -242,17 +232,7 @@ function CreateIssueDialog({
       >
         <div className="grid gap-4 sm:grid-cols-[1fr_auto] sm:items-end">
           <Field label="Board">
-            <Select value={boardId} onChange={(e) => setBoardId(e.target.value)}>
-              {projectsInOrder.map(([pid, g]) => (
-                <optgroup key={pid} label={g.name}>
-                  {g.boards.map((b) => (
-                    <option key={b.id} value={b.id}>
-                      {b.name} ({b.key})
-                    </option>
-                  ))}
-                </optgroup>
-              ))}
-            </Select>
+            <SelectMenu value={boardId} onChange={setBoardId} options={boardsInOrder} />
           </Field>
           <fieldset>
             <legend className="block text-sm font-medium text-foreground mb-1.5">Type</legend>
@@ -301,23 +281,10 @@ function CreateIssueDialog({
         ) : (
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Status">
-              <Select value={columnId} onChange={(e) => setColumnId(e.target.value)} disabled={!options}>
-                {!options && <option>Loading…</option>}
-                {options?.columns.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </Select>
+              <SelectMenu value={columnId} onChange={setColumnId} disabled={!options} placeholder={options ? undefined : "Loading…"} options={columnOptions(options?.columns ?? [])} />
             </Field>
             <Field label="Priority">
-              <Select value={priority} onChange={(e) => setPriority(e.target.value as Priority)}>
-                {PRIORITIES.map((p) => (
-                  <option key={p} value={p}>
-                    {PRIORITY_LABEL[p]}
-                  </option>
-                ))}
-              </Select>
+              <SelectMenu value={priority} onChange={setPriority} options={PRIORITY_OPTIONS} />
             </Field>
 
             <div className="sm:col-span-2">
@@ -352,20 +319,15 @@ function CreateIssueDialog({
                     );
                   })}
                   {unpicked.length > 0 && assigneeIds.length < 10 && (
-                    <Select
+                    <SelectMenu
                       id={`${ids}-assignee`}
                       value=""
-                      onChange={(e) => e.target.value && setAssigneeIds((cur) => [...cur, e.target.value])}
+                      onChange={(id) => setAssigneeIds((cur) => [...cur, id])}
                       className="w-auto min-w-[11rem]"
                       disabled={!options}
-                    >
-                      <option value="">{assigneeIds.length ? "Add someone…" : "Unassigned. Add someone…"}</option>
-                      {unpicked.map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.displayName}
-                        </option>
-                      ))}
-                    </Select>
+                      placeholder={assigneeIds.length ? "Add someone…" : "Unassigned. Add someone…"}
+                      options={personOptions(unpicked)}
+                    />
                   )}
                 </div>
                 {options && people.length === 0 && <p className="text-xs text-muted-foreground mt-1.5">Nobody can be assigned on this board yet.</p>}
@@ -378,14 +340,15 @@ function CreateIssueDialog({
 
             {type !== "EPIC" && (
               <Field label="Epic">
-                <Select value={epicId} onChange={(e) => setEpicId(e.target.value)} disabled={!options || options.epics.length === 0}>
-                  <option value="">{!options ? "Loading…" : options.epics.length ? "None" : "No epics on this board"}</option>
-                  {options?.epics.map((e) => (
-                    <option key={e.id} value={e.id}>
-                      {e.key}: {e.title.length > 60 ? `${e.title.slice(0, 59)}…` : e.title}
-                    </option>
-                  ))}
-                </Select>
+                <SelectMenu
+                  value={epicId}
+                  onChange={setEpicId}
+                  disabled={!options || options.epics.length === 0}
+                  options={[
+                    { value: "", label: !options ? "Loading…" : options.epics.length ? "None" : "No epics on this board" },
+                    ...(options?.epics ?? []).map((e) => ({ value: e.id, label: `${e.key}: ${e.title}`, icon: <TypeIcon type="EPIC" /> })),
+                  ]}
+                />
               </Field>
             )}
 

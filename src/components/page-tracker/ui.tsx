@@ -1,13 +1,16 @@
 "use client";
 
-import { Dialog, buttonStyles, controlCls } from "@/components/ui";
+import { Dialog, SelectMenu, buttonStyles, controlCls, type SelectMenuOption } from "@/components/ui";
 import { PriorityIcon } from "@/components/shared/StatusGlyphs";
+import { dotOptions, personOptions } from "@/components/shared/option-lists";
 import {
   PRIORITY_COLOR,
+  SEVERITY_COLOR,
   STATUS_COLOR,
   STATUS_LABEL,
   WORKSTREAM_COLOR,
   WORKSTREAM_LABEL,
+  type BugSeverity,
   type Priority,
   type Workstream,
   type WorkItemStatus,
@@ -165,7 +168,15 @@ export function UserChip({ user, empty = "Unassigned" }: { user: Person | null |
   );
 }
 
+export const SEVERITY_OPTIONS = dotOptions<BugSeverity>(["CRITICAL", "HIGH", "MEDIUM", "LOW"], (s) => s[0] + s.slice(1).toLowerCase(), SEVERITY_COLOR);
+
+export const PAGE_TYPE_OPTIONS: SelectMenuOption<"PAGE" | "MODULE">[] = [
+  { value: "PAGE", label: "Page" },
+  { value: "MODULE", label: "Module" },
+];
+
 export function UserSelect({
+  label,
   users,
   value,
   onChange,
@@ -173,6 +184,8 @@ export function UserSelect({
   emptyLabel,
   disabled,
 }: {
+  /** Accessible name, e.g. "Reviewer". */
+  label: string;
   users: Person[];
   value: string;
   onChange: (id: string) => void;
@@ -181,16 +194,16 @@ export function UserSelect({
   disabled?: boolean;
 }) {
   return (
-    <select className={inputCls} value={value} onChange={(e) => onChange(e.target.value)} disabled={disabled}>
-      {emptyLabel !== undefined && <option value="">{emptyLabel}</option>}
-      {users
-        .filter((u) => !exclude.includes(u.id) || u.id === value)
-        .map((u) => (
-          <option key={u.id} value={u.id}>
-            {u.displayName}
-          </option>
-        ))}
-    </select>
+    <SelectMenu
+      aria-label={label}
+      value={value}
+      onChange={onChange}
+      disabled={disabled}
+      options={[
+        ...(emptyLabel !== undefined ? [{ value: "", label: emptyLabel }] : []),
+        ...personOptions(users.filter((u) => !exclude.includes(u.id) || u.id === value)),
+      ]}
+    />
   );
 }
 

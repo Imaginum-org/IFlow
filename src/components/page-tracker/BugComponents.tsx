@@ -4,7 +4,8 @@ import { ImageTextarea, RichText } from "@/components/shared/ImageAttachments";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Bug, Plus } from "lucide-react";
-import { Button, Segmented } from "@/components/ui";
+import { Button, Segmented, SelectMenu } from "@/components/ui";
+import { dotOptions, PRIORITY_OPTIONS } from "@/components/shared/option-lists";
 import {
   BUG_RESOLVED,
   BUG_STATUS_LABEL,
@@ -32,6 +33,7 @@ import {
   cardCls,
   fmtDate,
   inputCls,
+  SEVERITY_OPTIONS,
   isLeadRole,
   labelCls,
   type Member,
@@ -338,33 +340,25 @@ function TriageModal({
           <>
             <div>
               <label className={labelCls}>Assigned developer</label>
-              <UserSelect users={members.filter((m) => m.role !== "ADMIN")} value={f.assigneeId} onChange={(v) => set("assigneeId", v)} emptyLabel="Unassigned" />
+              <UserSelect label="Assigned developer" users={members.filter((m) => m.role !== "ADMIN")} value={f.assigneeId} onChange={(v) => set("assigneeId", v)} emptyLabel="Unassigned" />
             </div>
             <div>
               <label className={labelCls}>Related development work item</label>
-              <select className={inputCls} value={f.devWorkItemId} onChange={(e) => set("devWorkItemId", e.target.value)}>
-                <option value="">None</option>
-                {devItems.map((d) => (
-                  <option key={d.id} value={d.id}>{d.title}</option>
-                ))}
-              </select>
+              <SelectMenu
+                aria-label="Related development work item"
+                value={f.devWorkItemId}
+                onChange={(v) => set("devWorkItemId", v)}
+                options={[{ value: "", label: "None" }, ...devItems.map((d) => ({ value: d.id, label: d.title }))]}
+              />
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className={labelCls}>Severity</label>
-                <select className={inputCls} value={f.severity} onChange={(e) => set("severity", e.target.value as BugSeverity)}>
-                  {(["LOW", "MEDIUM", "HIGH", "CRITICAL"] as BugSeverity[]).map((s) => (
-                    <option key={s} value={s}>{s[0] + s.slice(1).toLowerCase()}</option>
-                  ))}
-                </select>
+                <SelectMenu aria-label="Severity" value={f.severity} onChange={(v) => set("severity", v)} options={SEVERITY_OPTIONS} />
               </div>
               <div>
                 <label className={labelCls}>Priority</label>
-                <select className={inputCls} value={f.priority} onChange={(e) => set("priority", e.target.value as Priority)}>
-                  {(["LOW", "MEDIUM", "HIGH", "URGENT"] as Priority[]).map((s) => (
-                    <option key={s} value={s}>{s[0] + s.slice(1).toLowerCase()}</option>
-                  ))}
-                </select>
+                <SelectMenu aria-label="Priority" value={f.priority} onChange={(v) => set("priority", v)} options={PRIORITY_OPTIONS} />
               </div>
             </div>
             <label className="flex items-center gap-2.5 text-sm cursor-pointer">
@@ -375,14 +369,15 @@ function TriageModal({
         )}
         <div>
           <label className={labelCls}>Set status</label>
-          <select className={inputCls} value={f.status} onChange={(e) => set("status", e.target.value)}>
-            <option value="">Keep current ({BUG_STATUS_LABEL[bug.status as BugStatus]})</option>
-            {!resolved && <option value="TRIAGED">Triaged</option>}
-            {!resolved && <option value="OPEN">Open</option>}
-            {!resolved && <option value="WONT_FIX">Won’t fix</option>}
-            {!resolved && <option value="DUPLICATE">Duplicate</option>}
-            {resolved && <option value="CLOSED">Closed</option>}
-          </select>
+          <SelectMenu
+            aria-label="Set status"
+            value={f.status}
+            onChange={(v) => set("status", v)}
+            options={[
+              { value: "", label: `Keep current (${BUG_STATUS_LABEL[bug.status as BugStatus]})` },
+              ...dotOptions<BugStatus>(resolved ? ["CLOSED"] : ["TRIAGED", "OPEN", "WONT_FIX", "DUPLICATE"], (s) => BUG_STATUS_LABEL[s], BUG_STATUS_COLOR),
+            ]}
+          />
         </div>
         <div className="flex justify-end gap-2">
           <button className={btnGhost} onClick={onClose}>Cancel</button>
@@ -512,32 +507,24 @@ export function CreateBugModal({
         <div className="grid grid-cols-2 gap-3">
           <div>
             <label className={labelCls}>Severity</label>
-            <select className={inputCls} value={f.severity} onChange={(e) => set("severity", e.target.value as BugSeverity)}>
-              {(["LOW", "MEDIUM", "HIGH", "CRITICAL"] as BugSeverity[]).map((s) => (
-                <option key={s} value={s}>{s[0] + s.slice(1).toLowerCase()}</option>
-              ))}
-            </select>
+            <SelectMenu aria-label="Severity" value={f.severity} onChange={(v) => set("severity", v)} options={SEVERITY_OPTIONS} />
           </div>
           <div>
             <label className={labelCls}>Priority</label>
-            <select className={inputCls} value={f.priority} onChange={(e) => set("priority", e.target.value as Priority)}>
-              {(["LOW", "MEDIUM", "HIGH", "URGENT"] as Priority[]).map((s) => (
-                <option key={s} value={s}>{s[0] + s.slice(1).toLowerCase()}</option>
-              ))}
-            </select>
+            <SelectMenu aria-label="Priority" value={f.priority} onChange={(v) => set("priority", v)} options={PRIORITY_OPTIONS} />
           </div>
           <div>
             <label className={labelCls}>Related development item</label>
-            <select className={inputCls} value={f.devWorkItemId} onChange={(e) => set("devWorkItemId", e.target.value)}>
-              <option value="">None</option>
-              {devItems.map((d) => (
-                <option key={d.id} value={d.id}>{d.title}</option>
-              ))}
-            </select>
+            <SelectMenu
+              aria-label="Related development work item"
+              value={f.devWorkItemId}
+              onChange={(v) => set("devWorkItemId", v)}
+              options={[{ value: "", label: "None" }, ...devItems.map((d) => ({ value: d.id, label: d.title }))]}
+            />
           </div>
           <div>
             <label className={labelCls}>Assign developer</label>
-            <UserSelect users={members.filter((m) => m.role !== "ADMIN")} value={f.assigneeId} onChange={(v) => set("assigneeId", v)} emptyLabel="Default (dev item owner)" />
+            <UserSelect label="Assign developer" users={members.filter((m) => m.role !== "ADMIN")} value={f.assigneeId} onChange={(v) => set("assigneeId", v)} emptyLabel="Default (dev item owner)" />
           </div>
           <div>
             <label className={labelCls}>Environment</label>

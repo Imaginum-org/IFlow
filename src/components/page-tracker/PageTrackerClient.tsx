@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { formatDistanceToNow } from "date-fns";
 import { Plus, Search, ChevronRight } from "lucide-react";
 import { PriorityIcon } from "@/components/shared/StatusGlyphs";
+import { dotOptions, personOptions, PRIORITY_OPTIONS } from "@/components/shared/option-lists";
 import type { getTrackerOverview } from "@/lib/page-tracker/queries";
 import {
   ACTION_LABEL,
@@ -24,7 +25,7 @@ import {
   type WorkItemStatus,
 } from "@/lib/page-tracker/constants";
 import { createPage } from "@/server/actions/tracker-page.actions";
-import { Button, EmptyState } from "@/components/ui";
+import { Button, EmptyState, SelectMenu } from "@/components/ui";
 import {
   EmptyBlock,
   Meter,
@@ -37,6 +38,7 @@ import {
   cardCls,
   fmtDate,
   inputCls,
+  PAGE_TYPE_OPTIONS,
   isLeadRole,
   isoFromDateInput,
   labelCls,
@@ -295,38 +297,34 @@ export function PageTrackerClient({
               onChange={(e) => setQ(e.target.value)}
             />
           </div>
-          <select className={`${inputCls} !w-[calc(50%-4px)] sm:!w-auto`} value={status} onChange={(e) => setStatus(e.target.value)}>
-            <option value="all">All statuses</option>
-            {(Object.keys(LIFECYCLE_LABEL) as PageLifecycle[]).map((k) => (
-              <option key={k} value={k}>
-                {LIFECYCLE_LABEL[k]}
-              </option>
-            ))}
-          </select>
-          <select className={`${inputCls} !w-[calc(50%-4px)] sm:!w-auto`} value={workstream} onChange={(e) => setWorkstream(e.target.value)}>
-            <option value="all">Any workstream</option>
-            {WORKSTREAMS.map((w) => (
-              <option key={w} value={w}>
-                Open {WORKSTREAM_LABEL[w]} work
-              </option>
-            ))}
-          </select>
-          <select className={`${inputCls} !w-[calc(50%-4px)] sm:!w-auto`} value={owner} onChange={(e) => setOwner(e.target.value)}>
-            <option value="all">Any owner</option>
-            {members.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.displayName}
-              </option>
-            ))}
-          </select>
-          <select className={`${inputCls} !w-[calc(50%-4px)] sm:!w-auto`} value={priority} onChange={(e) => setPriority(e.target.value)}>
-            <option value="all">Any priority</option>
-            {(["URGENT", "HIGH", "MEDIUM", "LOW"] as Priority[]).map((p) => (
-              <option key={p} value={p}>
-                {p[0] + p.slice(1).toLowerCase()}
-              </option>
-            ))}
-          </select>
+          <SelectMenu
+            className="w-[calc(50%-4px)] sm:w-auto"
+            aria-label="Filter by status"
+            value={status}
+            onChange={setStatus}
+            options={[{ value: "all", label: "All statuses" }, ...dotOptions(Object.keys(LIFECYCLE_LABEL) as PageLifecycle[], (k) => LIFECYCLE_LABEL[k], LIFECYCLE_COLOR)]}
+          />
+          <SelectMenu
+            className="w-[calc(50%-4px)] sm:w-auto"
+            aria-label="Filter by workstream"
+            value={workstream}
+            onChange={setWorkstream}
+            options={[{ value: "all", label: "Any workstream" }, ...dotOptions(WORKSTREAMS, (w) => `Open ${WORKSTREAM_LABEL[w]} work`, WORKSTREAM_COLOR)]}
+          />
+          <SelectMenu
+            className="w-[calc(50%-4px)] sm:w-auto"
+            aria-label="Filter by owner"
+            value={owner}
+            onChange={setOwner}
+            options={[{ value: "all", label: "Any owner" }, ...personOptions(members)]}
+          />
+          <SelectMenu
+            className="w-[calc(50%-4px)] sm:w-auto"
+            aria-label="Filter by priority"
+            value={priority}
+            onChange={setPriority}
+            options={[{ value: "all", label: "Any priority" }, ...PRIORITY_OPTIONS]}
+          />
         </div>
   
   
@@ -516,10 +514,7 @@ function CreatePageModal({ members, onClose }: { members: Member[]; onClose: () 
           </div>
           <div>
             <label className={labelCls}>Type</label>
-            <select className={inputCls} value={f.type} onChange={(e) => set("type", e.target.value as "PAGE" | "MODULE")}>
-              <option value="PAGE">Page</option>
-              <option value="MODULE">Module</option>
-            </select>
+            <SelectMenu aria-label="Type" value={f.type} onChange={(v) => set("type", v)} options={PAGE_TYPE_OPTIONS} />
           </div>
         </div>
         <div>
@@ -534,17 +529,11 @@ function CreatePageModal({ members, onClose }: { members: Member[]; onClose: () 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div>
             <label className={labelCls}>Priority</label>
-            <select className={inputCls} value={f.priority} onChange={(e) => set("priority", e.target.value as Priority)}>
-              {(["LOW", "MEDIUM", "HIGH", "URGENT"] as Priority[]).map((p) => (
-                <option key={p} value={p}>
-                  {p[0] + p.slice(1).toLowerCase()}
-                </option>
-              ))}
-            </select>
+            <SelectMenu aria-label="Priority" value={f.priority} onChange={(v) => set("priority", v)} options={PRIORITY_OPTIONS} />
           </div>
           <div>
             <label className={labelCls}>Page owner</label>
-            <UserSelect users={members} value={f.ownerId} onChange={(v) => set("ownerId", v)} emptyLabel="None" />
+            <UserSelect label="Page owner" users={members} value={f.ownerId} onChange={(v) => set("ownerId", v)} emptyLabel="None" />
           </div>
           <div>
             <label className={labelCls}>Target date</label>

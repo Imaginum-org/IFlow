@@ -59,6 +59,9 @@ To add one, add it to `ART` or `MARKS` in `art.ts`. Its name is then checked by 
 - `PageHeader` is the top of an app page: title, one line, a drawing, buttons.
 - `EmptyState` takes `sketch`. Say what belongs there and offer the button that starts it.
 - Tabs mark the open one with a marker line (`.sk-tab`).
+- `SelectMenu` is the dropdown for values that have a mark of their own (status, type, priority, severity, person, board);
+  `option-lists.tsx` has the ready-made lists with icons. The browser's own list can't show icons, so `Select` is only for
+  plain words.
 - Website: `PageHead` for the top of a page, `.site-desk` for the white sheet below it, `Slab` for a petrol section,
   `CtaSlab` for the yellow closing block.
 

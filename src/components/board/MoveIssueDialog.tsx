@@ -3,7 +3,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { ArrowRightLeft, Info } from "lucide-react";
 import type { ColumnCategory, TicketType } from "@prisma/client";
-import { Button, Dialog, Field, Select, Spinner } from "@/components/ui";
+import { Button, Dialog, Field, SelectMenu, Spinner } from "@/components/ui";
+import { boardOptions, columnOptions } from "@/components/shared/option-lists";
 import { getMoveTargets, moveIssueToBoard, type MoveTargetBoard } from "@/server/actions/move-issue.actions";
 import { landingColumn } from "@/lib/board/move";
 
@@ -60,10 +61,10 @@ export function MoveIssueDialog({
     setColumnId(landingColumn(board.columns, columnCategory ?? "TODO")?.id ?? "");
   }, [board, columnCategory]);
 
-  const projects = useMemo(() => {
-    const m = new Map<string, MoveTargetBoard[]>();
-    for (const b of boards ?? []) m.set(b.projectName, [...(m.get(b.projectName) ?? []), b]);
-    return [...m.entries()];
+  // Grouped by project, in the order the projects first appear.
+  const boardsInOrder = useMemo(() => {
+    const all = boards ?? [];
+    return boardOptions([...new Set(all.map((b) => b.projectName))].flatMap((p) => all.filter((b) => b.projectName === p)));
   }, [boards]);
 
   const isEpic = type === "EPIC";
@@ -111,27 +112,11 @@ export function MoveIssueDialog({
           {boards && (
             <>
               <Field label="Board">
-                <Select value={boardId} onChange={(e) => setBoardId(e.target.value)}>
-                  {projects.map(([project, list]) => (
-                    <optgroup key={project} label={project}>
-                      {list.map((b) => (
-                        <option key={b.id} value={b.id}>
-                          {b.name} ({b.key})
-                        </option>
-                      ))}
-                    </optgroup>
-                  ))}
-                </Select>
+                <SelectMenu value={boardId} onChange={setBoardId} options={boardsInOrder} />
               </Field>
               {board && (
                 <Field label="Column">
-                  <Select value={columnId} onChange={(e) => setColumnId(e.target.value)}>
-                    {board.columns.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name}
-                      </option>
-                    ))}
-                  </Select>
+                  <SelectMenu value={columnId} onChange={setColumnId} options={columnOptions(board.columns)} />
                 </Field>
               )}
               {notes.length > 0 && (

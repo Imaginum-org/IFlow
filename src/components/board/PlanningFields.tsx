@@ -6,7 +6,7 @@
  * parent, as in Jira).
  */
 import { useState } from "react";
-import { ChevronDown } from "lucide-react";
+import { SelectMenu } from "@/components/ui";
 import { toast } from "sonner";
 import { setStoryPoints, setTicketSprint } from "@/server/actions/sprint.actions";
 
@@ -113,26 +113,22 @@ export function PlanningFields({
       {scrum && (
         <Row label="Sprint" htmlFor={`sprint-${ticketId}`}>
           {plannable && canPlan ? (
-            <span className="relative flex items-center">
-              <select
-                id={`sprint-${ticketId}`}
-                value={sprintId}
-                onChange={(e) => changeSprint(e.target.value)}
-                className={`${fieldClass} pr-7 cursor-pointer`}
-                aria-label="Sprint"
-              >
-                <option value="" style={{ background: "hsl(var(--surface-elevated))" }}>
-                  Backlog
-                </option>
-                {options.map((s) => (
-                  <option key={s.id} value={s.id} disabled={s.state === "CLOSED"} style={{ background: "hsl(var(--surface-elevated))" }}>
-                    {s.name}
-                    {s.state === "ACTIVE" ? " (active)" : s.state === "CLOSED" ? " (completed)" : ""}
-                  </option>
-                ))}
-              </select>
-              <ChevronDown size={13} className="absolute right-2 pointer-events-none text-muted-foreground" />
-            </span>
+            <SelectMenu
+              variant="quiet"
+              id={`sprint-${ticketId}`}
+              aria-label="Sprint"
+              value={sprintId}
+              onChange={changeSprint}
+              options={[
+                { value: "", label: "Backlog" },
+                ...options.map((s) => ({
+                  value: s.id,
+                  label: s.name,
+                  note: s.state === "ACTIVE" ? "Active" : s.state === "CLOSED" ? "Completed" : undefined,
+                  disabled: s.state === "CLOSED",
+                })),
+              ]}
+            />
           ) : (
             <span id={`sprint-${ticketId}`} className="h-8 px-2 flex items-center text-sm text-muted-foreground truncate">
               {initialSprint?.name ?? "Backlog"}

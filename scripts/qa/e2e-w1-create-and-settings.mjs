@@ -12,6 +12,7 @@
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { PrismaClient } from "@prisma/client";
+import { pick } from "./pick.mjs";
 
 const host = (() => { try { return new URL(process.env.DATABASE_URL ?? "").hostname; } catch { return ""; } })();
 if (!["127.0.0.1", "localhost", "::1"].includes(host)) { console.error(`Refusing: DATABASE_URL host "${host}" is not local.`); process.exit(2); }
@@ -63,14 +64,13 @@ try {
   await dialog.waitFor({ timeout: 30_000 });
   check("pressing C opens the Create dialog", await dialog.isVisible());
   const boardSelect = dialog.getByLabel("Board");
-  check("the dialog starts on the board on screen", (await boardSelect.inputValue()) === dev.id);
-  await dialog.getByLabel("Status").locator("option").first().waitFor({ state: "attached", timeout: 30_000 });
-  await page.waitForFunction(() => !Array.from(document.querySelectorAll('[role="dialog"] option')).some((o) => o.textContent === "Loading…"), null, { timeout: 30_000 });
+  check("the dialog starts on the board on screen", (await boardSelect.textContent()).includes(dev.name));
+  await dialog.getByLabel("Status").filter({ hasNotText: "Loading…" }).waitFor({ timeout: 30_000 });
   await dialog.getByRole("radio", { name: "Bug" }).click();
   await dialog.getByLabel("Title").fill(TITLE);
   await dialog.getByLabel("Description").fill("Open /login on Safari and press Enter.");
-  await dialog.getByLabel("Priority").selectOption("HIGH");
-  await dialog.getByLabel("Assignees").selectOption(kamal.id);
+  await pick(dialog.getByLabel("Priority"), "High");
+  await pick(dialog.getByLabel("Assignees"), kamal.displayName);
   const firstLabel = dialog.locator("fieldset").filter({ hasText: "Labels" }).getByRole("button").first();
   if (await firstLabel.count()) await firstLabel.click();
   await shot(page, "w1-create-dialog");
@@ -95,7 +95,7 @@ try {
     await crumb.waitFor({ timeout: 60_000 }).catch(() => {});
     check("the issue panel shows the key", (await crumb.getByText(expectedKey).count()) > 0);
     await shot(page, "w1-panel");
-    await page.getByLabel("Issue type").selectOption("STORY");
+    await pick(page.getByLabel("Issue type"), "Story");
     let typed = null;
     for (let i = 0; i < 30 && typed !== "STORY"; i++) {
       typed = (await db.ticket.findUniqueOrThrow({ where: { id: created.id }, select: { type: true } })).type;
@@ -127,7 +127,7 @@ try {
   check("Board settings opens for an Admin", await settings.isVisible());
   await shot(page, "w1-board-settings");
   await settings.getByLabel("New column").fill(COLUMN);
-  await settings.getByLabel("Counts as").last().selectOption("TODO");
+  await pick(settings.getByLabel("Counts as").last(), "To do");
   await settings.getByRole("button", { name: "Add column" }).click();
   let col = null;
   for (let i = 0; i < 30 && !col; i++) {

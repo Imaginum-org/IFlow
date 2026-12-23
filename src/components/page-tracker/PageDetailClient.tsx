@@ -59,6 +59,7 @@ import {
   cardCls,
   fmtDate,
   inputCls,
+  PAGE_TYPE_OPTIONS,
   isLeadRole,
   isOverdue,
   isoFromDateInput,
@@ -68,7 +69,8 @@ import {
   type Viewer,
 } from "./ui";
 import { WorkItemDrawer } from "./WorkItemDrawer";
-import { Button, Segmented, useConfirm } from "@/components/ui";
+import { Button, Segmented, SelectMenu, useConfirm } from "@/components/ui";
+import { boardOptions, PRIORITY_OPTIONS } from "@/components/shared/option-lists";
 import { BugsPanel } from "./BugComponents";
 
 type Detail = NonNullable<Awaited<ReturnType<typeof getPageDetail>>>;
@@ -736,20 +738,16 @@ function CreateWorkItemModal({
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label className={labelCls}>Owner (assignee)</label>
-            <UserSelect users={assignable} value={f.assigneeId} onChange={(v) => set("assigneeId", v)} emptyLabel="Select…" disabled={!lead} />
+            <UserSelect label="Owner (assignee)" users={assignable} value={f.assigneeId} onChange={(v) => set("assigneeId", v)} emptyLabel="Select…" disabled={!lead} />
             {!lead && <p className="text-2xs text-muted-foreground mt-1">Members can only create items for themselves.</p>}
           </div>
           <div>
             <label className={labelCls}>Reviewer</label>
-            <UserSelect users={members} value={f.reviewerId} onChange={(v) => set("reviewerId", v)} exclude={[f.assigneeId]} emptyLabel="Select…" />
+            <UserSelect label="Reviewer" users={members} value={f.reviewerId} onChange={(v) => set("reviewerId", v)} exclude={[f.assigneeId]} emptyLabel="Select…" />
           </div>
           <div>
             <label className={labelCls}>Priority</label>
-            <select className={inputCls} value={f.priority} onChange={(e) => set("priority", e.target.value as Priority)}>
-              {(["LOW", "MEDIUM", "HIGH", "URGENT"] as Priority[]).map((p) => (
-                <option key={p} value={p}>{p[0] + p.slice(1).toLowerCase()}</option>
-              ))}
-            </select>
+            <SelectMenu aria-label="Priority" value={f.priority} onChange={(v) => set("priority", v)} options={PRIORITY_OPTIONS} />
           </div>
           <div>
             <label className={labelCls}>Due date</label>
@@ -766,12 +764,12 @@ function CreateWorkItemModal({
         {boards.length > 0 && (
           <div>
             <label className={labelCls}>Also show on Kanban board</label>
-            <select className={inputCls} value={f.boardId} onChange={(e) => set("boardId", e.target.value)}>
-              <option value="">Don’t show on a board</option>
-              {boards.map((b) => (
-                <option key={b.id} value={b.id}>{b.name}</option>
-              ))}
-            </select>
+            <SelectMenu
+              aria-label="Also show on Kanban board"
+              value={f.boardId}
+              onChange={(v) => set("boardId", v)}
+              options={[{ value: "", label: "Don’t show on a board" }, ...boardOptions(boards)]}
+            />
             <p className="text-2xs text-muted-foreground mt-1">The card stays in sync; only the owner can move it, and only to To Do / In Progress.</p>
           </div>
         )}
@@ -858,10 +856,7 @@ function PageSettingsModal({
           </div>
           <div>
             <label className={labelCls}>Type</label>
-            <select className={inputCls} value={f.type} onChange={(e) => set("type", e.target.value as "PAGE" | "MODULE")}>
-              <option value="PAGE">Page</option>
-              <option value="MODULE">Module</option>
-            </select>
+            <SelectMenu aria-label="Type" value={f.type} onChange={(v) => set("type", v)} options={PAGE_TYPE_OPTIONS} />
           </div>
         </div>
         <div>
@@ -871,15 +866,11 @@ function PageSettingsModal({
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div>
             <label className={labelCls}>Priority</label>
-            <select className={inputCls} value={f.priority} onChange={(e) => set("priority", e.target.value as Priority)}>
-              {(["LOW", "MEDIUM", "HIGH", "URGENT"] as Priority[]).map((p) => (
-                <option key={p} value={p}>{p[0] + p.slice(1).toLowerCase()}</option>
-              ))}
-            </select>
+            <SelectMenu aria-label="Priority" value={f.priority} onChange={(v) => set("priority", v)} options={PRIORITY_OPTIONS} />
           </div>
           <div>
             <label className={labelCls}>Owner</label>
-            <UserSelect users={members} value={f.ownerId} onChange={(v) => set("ownerId", v)} emptyLabel="None" />
+            <UserSelect label="Owner" users={members} value={f.ownerId} onChange={(v) => set("ownerId", v)} emptyLabel="None" />
           </div>
           <div>
             <label className={labelCls}>Target date</label>

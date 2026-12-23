@@ -1,7 +1,8 @@
 "use client";
 
 import { Mark } from "@/components/sketch";
-import { PriorityIcon, PRIORITY_LABEL, StageIcon, stageOf, TYPE_LABEL, TypeIcon } from "@/components/shared/StatusGlyphs";
+import { PriorityIcon, StageIcon, stageOf, TYPE_LABEL, TypeIcon } from "@/components/shared/StatusGlyphs";
+import { columnOptions, PRIORITY_OPTIONS, typeOptions } from "@/components/shared/option-lists";
 import { issueKey as formatIssueKey } from "@/lib/board/keys";
 import { STANDALONE_TICKET_TYPES, type StandaloneTicketType } from "@/lib/board/issue-types";
 import { useState, useCallback, useMemo, useEffect, useRef } from "react";
@@ -9,7 +10,7 @@ import { isPlainKey, isTyping } from "@/lib/shortcuts";
 import { useRouter } from "next/navigation";
 import type { Ticket, User, Label, Column, Comment, ActivityLog } from "@prisma/client";
 import { useUIStore } from "@/stores/ui.store";
-import { Menu, MenuItem, Sheet, overlayDepth, useConfirm } from "@/components/ui";
+import { Menu, MenuItem, SelectMenu, Sheet, overlayDepth, useConfirm } from "@/components/ui";
 import {
   updateTicket,
   deleteTicket,
@@ -50,7 +51,6 @@ import {
   Send,
   Check,
   Plus,
-  ChevronDown,
   ChevronRight,
   Flag,
   FlagOff,
@@ -1034,24 +1034,7 @@ export function TicketPanel({ ticket: initialTicket, allUsers, allLabels, allCol
                     <span className="truncate">{ticket.column.name}</span>
                   </span>
                 ) : (
-                <span className="relative flex items-center">
-                  <span className="absolute left-2 pointer-events-none">
-                    <StageIcon stage={stageOf(sortedColumns.find((c) => c.id === ticket.columnId) ?? "")} />
-                  </span>
-                  <select
-                    value={ticket.columnId}
-                    onChange={(e) => handleColumnChange(e.target.value)}
-                    className="w-full appearance-none h-8 pl-7 pr-7 rounded-md text-sm text-foreground bg-transparent hover:bg-surface-hover border border-transparent hover:border-surface-border outline-none cursor-pointer transition-colors focus-visible:border-primary/60"
-                    aria-label="Issue status"
-                  >
-                    {sortedColumns.map((col) => (
-                      <option key={col.id} value={col.id} style={{ background: "hsl(var(--surface-elevated))" }}>
-                        {col.name}
-                      </option>
-                    ))}
-                  </select>
-                  <ChevronDown size={13} className="absolute right-2 pointer-events-none text-muted-foreground" />
-                </span>
+                <SelectMenu variant="quiet" aria-label="Issue status" value={ticket.columnId} onChange={handleColumnChange} options={columnOptions(sortedColumns)} />
                 )}
               </PropRow>
 
@@ -1062,48 +1045,14 @@ export function TicketPanel({ ticket: initialTicket, allUsers, allLabels, allCol
                     {TYPE_LABEL.SUBTASK}
                   </span>
                 ) : (
-                  <span className="relative flex items-center">
-                    <span className="absolute left-2 pointer-events-none">
-                      <TypeIcon type={ticket.type} size={13} />
-                    </span>
-                    <select
-                      value={ticket.type}
-                      onChange={(e) => handleTypeChange(e.target.value as StandaloneTicketType)}
-                      className="w-full appearance-none h-8 pl-7 pr-7 rounded-md text-sm text-foreground bg-transparent hover:bg-surface-hover border border-transparent hover:border-surface-border outline-none cursor-pointer transition-colors focus-visible:border-primary/60"
-                      aria-label="Issue type"
-                    >
-                      {STANDALONE_TICKET_TYPES.map((t) => (
-                        <option key={t} value={t} style={{ background: "hsl(var(--surface-elevated))" }}>
-                          {TYPE_LABEL[t]}
-                        </option>
-                      ))}
-                    </select>
-                    <ChevronDown size={13} className="absolute right-2 pointer-events-none text-muted-foreground" />
-                  </span>
+                  <SelectMenu variant="quiet" aria-label="Issue type" value={ticket.type} onChange={handleTypeChange} options={typeOptions(STANDALONE_TICKET_TYPES)} />
                 )}
               </PropRow>
 
               <ParentField ticket={ticket} parent={relations.parent} canEdit={boardAccess} onChanged={reloadRelations} />
 
               <PropRow label="Priority">
-                <span className="relative flex items-center">
-                  <span className="absolute left-2 pointer-events-none">
-                    <PriorityIcon priority={ticket.priority} size={13} />
-                  </span>
-                  <select
-                    value={ticket.priority}
-                    onChange={(e) => handlePriorityChange(e.target.value as Ticket["priority"])}
-                    className="w-full appearance-none h-8 pl-7 pr-7 rounded-md text-sm text-foreground bg-transparent hover:bg-surface-hover border border-transparent hover:border-surface-border outline-none cursor-pointer transition-colors focus-visible:border-primary/60"
-                    aria-label="Issue priority"
-                  >
-                    {(["URGENT", "HIGH", "MEDIUM", "LOW"] as const).map((p) => (
-                      <option key={p} value={p} style={{ background: "hsl(var(--surface-elevated))" }}>
-                        {PRIORITY_LABEL[p]}
-                      </option>
-                    ))}
-                  </select>
-                  <ChevronDown size={13} className="absolute right-2 pointer-events-none text-muted-foreground" />
-                </span>
+                <SelectMenu variant="quiet" aria-label="Issue priority" value={ticket.priority} onChange={handlePriorityChange} options={PRIORITY_OPTIONS} />
               </PropRow>
 
               <PlanningFields

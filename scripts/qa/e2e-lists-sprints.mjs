@@ -18,6 +18,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { PrismaClient } from "@prisma/client";
+import { pick } from "./pick.mjs";
 
 const host = (() => { try { return new URL(process.env.DATABASE_URL ?? "").hostname; } catch { return ""; } })();
 if (!["127.0.0.1", "localhost", "::1"].includes(host)) { console.error(`Refusing: DATABASE_URL host "${host}" is not local.`); process.exit(2); }
@@ -192,7 +193,7 @@ try {
   await A.goto(`${BASE}/board/${dev.id}?ticket=${open[0].id}`, { waitUntil: "networkidle" });
   const status = A.getByLabel("Issue status");
   await status.waitFor({ timeout: 30_000 });
-  await status.selectOption({ label: doneCol.name });
+  await pick(status, doneCol.name);
   const evMs = await waitFor(async () => !!(await db.sprintEvent.findFirst({ where: { sprintId: sprint.id, ticketId: open[0].id, kind: "DONE" } })));
   check("W4: finishing an issue is recorded for the burndown", evMs >= 0);
   await A.keyboard.press("Escape");

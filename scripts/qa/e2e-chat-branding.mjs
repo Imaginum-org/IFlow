@@ -20,6 +20,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { PrismaClient } from "@prisma/client";
+import { pick } from "./pick.mjs";
 
 const host = (() => { try { return new URL(process.env.DATABASE_URL ?? "").hostname; } catch { return ""; } })();
 if (!["127.0.0.1", "localhost", "::1"].includes(host)) { console.error(`Refusing: DATABASE_URL host "${host}" is not local.`); process.exit(2); }
@@ -220,7 +221,7 @@ try {
   await A.getByRole("menuitem", { name: "Create issue from message" }).click();
   const create = A.getByRole("dialog", { name: "Create issue" });
   await create.waitFor({ timeout: 30_000 });
-  await create.getByLabel("Board").selectOption(dev.id);
+  await pick(create.getByLabel("Board"), dev.name);
   check("Create issue opens with the message as its title", (await create.getByLabel("Title").inputValue()) === bugText);
   await create.getByRole("button", { name: "Create issue" }).click();
   const made = await waitFor(() => db.ticket.findFirst({ where: { title: bugText, boardId: dev.id } }), 15_000);

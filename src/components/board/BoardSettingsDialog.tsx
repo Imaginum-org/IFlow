@@ -9,8 +9,9 @@ import type { ColumnCategory } from "@prisma/client";
 import { createColumn, deleteColumn, reorderColumn, updateBoard, updateColumn } from "@/server/actions/board.actions";
 import { COLUMN_CATEGORIES, guessColumnCategory } from "@/lib/columns";
 import { BOARD_KEY_RULES, isValidBoardKey, issueKey, normalizeBoardKey } from "@/lib/board/keys";
-import { Button, Dialog, Field, IconButton, Input, Segmented, Select } from "@/components/ui";
+import { Button, Dialog, Field, IconButton, Input, Segmented, SelectMenu } from "@/components/ui";
 import { StageIcon, stageOf } from "@/components/shared/StatusGlyphs";
+import { COLUMN_CATEGORY_OPTIONS, columnOptions } from "@/components/shared/option-lists";
 import { cn } from "@/lib/utils";
 
 export type SettingsColumn = { id: string; name: string; category: ColumnCategory; wipLimit: number | null; order: number; count: number };
@@ -360,18 +361,7 @@ function ColumnRow({
           aria-label={`Name of column ${index + 1}`}
           className="flex-1 min-w-[8rem]"
         />
-        <Select
-          value={category}
-          onChange={(e) => setCategory(e.target.value as ColumnCategory)}
-          aria-label={`What ${column.name} counts as`}
-          className="w-[9.5rem] shrink-0"
-        >
-          {COLUMN_CATEGORIES.map((c) => (
-            <option key={c.value} value={c.value}>
-              {c.label}
-            </option>
-          ))}
-        </Select>
+        <SelectMenu value={category} onChange={setCategory} aria-label={`What ${column.name} counts as`} className="w-[9.5rem] shrink-0" options={COLUMN_CATEGORY_OPTIONS} />
         <Input
           inputMode="numeric"
           value={wip}
@@ -425,13 +415,7 @@ function ColumnRow({
               <span>
                 Delete {column.name}? Its {column.count} issue{column.count === 1 ? "" : "s"} move to
               </span>
-              <Select value={moveTo} onChange={(e) => setMoveTo(e.target.value)} className="w-auto" aria-label="Move its issues to">
-                {others.map((o) => (
-                  <option key={o.id} value={o.id}>
-                    {o.name}
-                  </option>
-                ))}
-              </Select>
+              <SelectMenu value={moveTo} onChange={setMoveTo} className="w-auto" aria-label="Move its issues to" options={columnOptions(others)} />
             </div>
           ) : (
             <p className="text-sm text-foreground">Delete {column.name}? It holds no issues.</p>
@@ -493,13 +477,7 @@ function AddColumn({ boardId, full, onAdded }: { boardId: string; full: boolean;
           <Input value={name} maxLength={50} onChange={(e) => setName(e.target.value)} placeholder="For example QA or Blocked" />
         </Field>
         <Field label="Counts as" className="w-[9.5rem] shrink-0">
-          <Select value={category || guessed} onChange={(e) => setCategory(e.target.value as ColumnCategory)}>
-            {COLUMN_CATEGORIES.map((c) => (
-              <option key={c.value} value={c.value}>
-                {c.label}
-              </option>
-            ))}
-          </Select>
+          <SelectMenu value={category || guessed} onChange={setCategory} options={COLUMN_CATEGORY_OPTIONS} />
         </Field>
         <Button type="submit" loading={busy}>
           Add column

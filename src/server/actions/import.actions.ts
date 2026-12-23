@@ -10,7 +10,7 @@
  * Imports don't notify anyone or post in chat; one audit entry records the whole import.
  */
 import { z } from "zod";
-import { Prisma, type TicketType } from "@prisma/client";
+import { Prisma, type ColumnCategory, type TicketType } from "@prisma/client";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { audit } from "@/lib/audit";
@@ -49,7 +49,7 @@ const batchSchema = z.object({
 });
 export type ImportBatchIssue = z.infer<typeof issueSchema>;
 
-export type ImportTarget = { id: string; name: string; key: string; type: string; projectName: string; columns: ImportColumn[] };
+export type ImportTarget = { id: string; name: string; key: string; type: string; projectName: string; columns: (ImportColumn & { category: ColumnCategory })[] };
 
 async function importer() {
   const session = await auth();

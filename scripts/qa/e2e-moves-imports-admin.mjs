@@ -14,6 +14,7 @@ import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { PrismaClient } from "@prisma/client";
+import { pick } from "./pick.mjs";
 
 const host = (() => { try { return new URL(process.env.DATABASE_URL ?? "").hostname; } catch { return ""; } })();
 if (!["127.0.0.1", "localhost", "::1"].includes(host)) { console.error(`Refusing: DATABASE_URL host "${host}" is not local.`); process.exit(2); }
@@ -146,7 +147,7 @@ try {
   await page.goto(`${BASE}/browse/${oldKey}`, { waitUntil: "networkidle", timeout: 240_000 });
   await page.getByRole("button", { name: "More actions" }).click();
   await page.getByRole("menuitem", { name: "Move to another board" }).click();
-  await page.getByRole("dialog").getByLabel("Board").selectOption(design.id);
+  await pick(page.getByRole("dialog").getByLabel("Board"), design.name);
   await shot(page, "move-dialog");
   await page.getByRole("dialog").getByRole("button", { name: /Move issue/ }).click();
   await page.waitForTimeout(2500);

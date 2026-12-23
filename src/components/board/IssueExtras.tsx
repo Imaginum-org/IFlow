@@ -6,9 +6,9 @@
  * tells the panel what changed.
  */
 import { useRef, useState } from "react";
-import { AlertTriangle, ChevronDown, Download, File as FileIcon, FileText, Flag, Loader2, Paperclip, Plus, Rocket, Trash2, X } from "lucide-react";
+import { AlertTriangle, Download, File as FileIcon, FileText, Flag, Loader2, Paperclip, Plus, Rocket, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
-import { Button, Dialog, Field, Input, Textarea, useConfirm } from "@/components/ui";
+import { Button, Dialog, Field, Input, SelectMenu, Textarea, useConfirm } from "@/components/ui";
 import { RelativeTime } from "@/components/shared";
 import { addAttachment, deleteAttachment, getAttachmentUploadSignature, type AttachmentRow } from "@/server/actions/attachment.actions";
 import { deleteWorkLog, logWork, setFixVersion, setStartDate, setTimeEstimate } from "@/server/actions/planning.actions";
@@ -265,43 +265,31 @@ export function ReleaseField({
   return (
     <div className="grid grid-cols-[72px_minmax(0,1fr)] items-center gap-2">
       <span className="text-xs text-muted-foreground">Release</span>
-      <span className="relative flex items-center">
-        <Rocket size={13} className="absolute left-2 pointer-events-none text-muted-foreground" />
-        <select
-          value={value?.id ?? ""}
-          disabled={!canEdit}
-          onChange={async (e) => {
-            const id = e.target.value || null;
-            const before = value;
-            const next = id ? versions.find((v) => v.id === id) ?? null : null;
-            onChange(next);
-            const res = await setFixVersion({ ticketId, versionId: id });
-            if (!res.success) {
-              onChange(before);
-              toast.error(res.error);
-            }
-          }}
-          className="w-full appearance-none h-8 pl-7 pr-7 rounded-md text-sm text-foreground bg-transparent hover:bg-surface-hover border border-transparent hover:border-surface-border outline-none cursor-pointer transition-colors focus-visible:border-primary/60 disabled:cursor-default"
-          aria-label="Release"
-        >
-          <option value="" style={{ background: "hsl(var(--surface-elevated))" }}>
-            {versions.length ? "None" : "No releases yet"}
-          </option>
-          {/* The current release, even if it was archived since. */}
-          {value && !versions.some((v) => v.id === value.id) && (
-            <option value={value.id} style={{ background: "hsl(var(--surface-elevated))" }}>
-              {value.name}
-            </option>
-          )}
-          {versions.map((v) => (
-            <option key={v.id} value={v.id} style={{ background: "hsl(var(--surface-elevated))" }}>
-              {v.name}
-              {v.status === "RELEASED" ? " (released)" : ""}
-            </option>
-          ))}
-        </select>
-        <ChevronDown size={13} className="absolute right-2 pointer-events-none text-muted-foreground" />
-      </span>
+      <SelectMenu
+        variant="quiet"
+        aria-label="Release"
+        value={value?.id ?? ""}
+        disabled={!canEdit}
+        onChange={async (id) => {
+          const before = value;
+          onChange(versions.find((v) => v.id === id) ?? null);
+          const res = await setFixVersion({ ticketId, versionId: id || null });
+          if (!res.success) {
+            onChange(before);
+            toast.error(res.error);
+          }
+        }}
+        options={[
+          { value: "", label: versions.length ? "None" : "No releases yet", icon: <Rocket size={14} className="shrink-0 text-tertiary" /> },
+          // The current release, even if it was archived since.
+          ...(value && !versions.some((v) => v.id === value.id) ? [value, ...versions] : versions).map((v) => ({
+            value: v.id,
+            label: v.name,
+            note: v.status === "RELEASED" ? "Released" : undefined,
+            icon: <Rocket size={14} className={cn("shrink-0", v.status === "RELEASED" ? "text-success" : "text-muted-foreground")} />,
+          })),
+        ]}
+      />
     </div>
   );
 }

@@ -3,8 +3,9 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { ShieldAlert, UserCog } from "lucide-react";
-import { useConfirm } from "@/components/ui";
-import type { Priority } from "@/lib/page-tracker/constants";
+import { SelectMenu, useConfirm } from "@/components/ui";
+import { dotOptions, PRIORITY_OPTIONS } from "@/components/shared/option-lists";
+import { STATUS_COLOR, STATUS_LABEL, type Priority } from "@/lib/page-tracker/constants";
 import {
   adminOverrideUpdate,
   cancelWorkItem,
@@ -87,6 +88,7 @@ export function LeadControls({
             <div className="space-y-2">
               <label className={labelCls}>Reassign owner</label>
               <UserSelect
+                label="Reassign owner"
                 users={members.filter((m) => m.role !== "ADMIN")}
                 value={assignee}
                 onChange={setAssignee}
@@ -109,7 +111,7 @@ export function LeadControls({
             </div>
             <div className="space-y-2">
               <label className={labelCls}>Change reviewer</label>
-              <UserSelect users={members} value={reviewer} onChange={setReviewer} exclude={[item.assigneeId, item.reviewerId]} emptyLabel="Choose reviewer…" />
+              <UserSelect label="Change reviewer" users={members} value={reviewer} onChange={setReviewer} exclude={[item.assigneeId, item.reviewerId]} emptyLabel="Choose reviewer…" />
               <input className={inputCls} placeholder="Reason (required, recorded)" value={reviewerReason} maxLength={500} onChange={(e) => setReviewerReason(e.target.value)} />
               <button
                 className={btnGhost}
@@ -131,11 +133,7 @@ export function LeadControls({
             <div className="grid grid-cols-1 gap-3">
               <div>
                 <label className={labelCls}>Priority</label>
-                <select className={inputCls} value={priority} onChange={(e) => setPriority(e.target.value as Priority)}>
-                  {(["LOW", "MEDIUM", "HIGH", "URGENT"] as Priority[]).map((p) => (
-                    <option key={p} value={p}>{p[0] + p.slice(1).toLowerCase()}</option>
-                  ))}
-                </select>
+                <SelectMenu aria-label="Priority" value={priority} onChange={(v) => setPriority(v)} options={PRIORITY_OPTIONS} />
               </div>
               <div>
                 <label className={labelCls}>Due date</label>
@@ -289,11 +287,7 @@ export function AdminOverride({
           <div className="grid grid-cols-1 gap-3">
             <div>
               <label className={labelCls}>Priority</label>
-              <select className={inputCls} value={f.priority} onChange={(e) => set("priority", e.target.value as Priority)}>
-                {(["LOW", "MEDIUM", "HIGH", "URGENT"] as Priority[]).map((p) => (
-                  <option key={p} value={p}>{p[0] + p.slice(1).toLowerCase()}</option>
-                ))}
-              </select>
+              <SelectMenu aria-label="Priority" value={f.priority} onChange={(v) => set("priority", v)} options={PRIORITY_OPTIONS} />
             </div>
             <div>
               <label className={labelCls}>Due date</label>
@@ -304,12 +298,12 @@ export function AdminOverride({
             <div className="grid grid-cols-1 gap-3">
               <div>
                 <label className={labelCls}>Force status</label>
-                <select className={inputCls} value={f.status} onChange={(e) => set("status", e.target.value)}>
-                  <option value="">Keep current</option>
-                  <option value="NOT_STARTED">Not started</option>
-                  <option value="IN_PROGRESS">In progress</option>
-                  <option value="BLOCKED">Blocked</option>
-                </select>
+                <SelectMenu
+                  aria-label="Force status"
+                  value={f.status}
+                  onChange={(v) => set("status", v)}
+                  options={[{ value: "", label: "Keep current" }, ...dotOptions(["NOT_STARTED", "IN_PROGRESS", "BLOCKED"], (s) => STATUS_LABEL[s], STATUS_COLOR)]}
+                />
               </div>
               {f.status === "BLOCKED" && (
                 <div>

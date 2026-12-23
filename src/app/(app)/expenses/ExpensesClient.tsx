@@ -6,7 +6,8 @@ import { useRouter } from "next/navigation";
 import { createExpense, deleteExpense, toggleSplitPaid } from "@/server/actions/expense.actions";
 import type { Expense, ExpenseSplit, User } from "@prisma/client";
 import { Loader2, Plus, Trash2, Users, CheckSquare, Square, Wallet } from "lucide-react";
-import { Badge, Button, Card, CardHeader, Dialog, EmptyState, Field, IconButton, Input, Progress, SectionLabel, Select, StatCard, StatGroup, useConfirm } from "@/components/ui";
+import { Badge, Button, Card, CardHeader, Dialog, EmptyState, Field, IconButton, Input, Progress, SectionLabel, SelectMenu, StatCard, StatGroup, useConfirm } from "@/components/ui";
+import { personOptions } from "@/components/shared/option-lists";
 import { toast } from "sonner";
 import { Avatar } from "@/components/shared";
 
@@ -292,11 +293,7 @@ export function ExpensesClient({ expenses, allUsers, currentUserId, currentUserR
               </Field>
             </div>
             <Field label="Paid by">
-              <Select value={payerId} onChange={(e) => setPayerId(e.target.value)} className="md:max-w-xs">
-                {teamMembers.map((u) => (
-                  <option key={u.id} value={u.id}>{u.displayName}</option>
-                ))}
-              </Select>
+              <SelectMenu value={payerId} onChange={setPayerId} className="md:max-w-xs" options={personOptions(teamMembers)} />
             </Field>
             <div>
               <div className="flex items-center justify-between mb-1.5">

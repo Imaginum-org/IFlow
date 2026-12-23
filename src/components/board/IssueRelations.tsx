@@ -12,8 +12,9 @@ import type { Ticket } from "@prisma/client";
 import { Eye, EyeOff, Loader2, Lock, Pencil, Plus, X } from "lucide-react";
 import { toast } from "sonner";
 import { Avatar } from "@/components/shared";
-import { Popover, Progress } from "@/components/ui";
+import { Popover, Progress, SelectMenu } from "@/components/ui";
 import { StageIcon, stageOf, TYPE_LABEL, TypeIcon } from "@/components/shared/StatusGlyphs";
+import { typeOptions } from "@/components/shared/option-lists";
 import { allowedChildTypes } from "@/lib/board/hierarchy";
 import { LINK_KIND_LABEL, LINK_KINDS, type LinkKind } from "@/lib/board/links";
 import type { IssueLinkView, IssueRelations, RelatedIssue } from "@/lib/board/relations";
@@ -158,18 +159,7 @@ export function ChildIssues({
           }}
         >
           {isEpic && (
-            <select
-              value={type}
-              onChange={(e) => setType(e.target.value as IssueType)}
-              className={cn(inputCls, "w-[6.5rem] shrink-0")}
-              aria-label="Type of the new issue"
-            >
-              {childTypes.map((t) => (
-                <option key={t} value={t}>
-                  {TYPE_LABEL[t]}
-                </option>
-              ))}
-            </select>
+            <SelectMenu aria-label="Type of the new issue" value={type} onChange={setType} options={typeOptions(childTypes)} className="w-[7.5rem] shrink-0" />
           )}
           <input
             ref={inputRef}
