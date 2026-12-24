@@ -7,7 +7,7 @@ export type Release = { version: string; /** YYYY-MM-DD */ date: string; title: 
 export const RELEASES: Release[] = [
   {
     version: "4.1.0",
-    date: "2026-12-24",
+    date: "2026-12-25",
     title: "IFlow for Windows",
     changes: [
       "A Windows app: IFlow in its own window, with Windows notifications and an unread number on the taskbar, even when the window is closed.",
