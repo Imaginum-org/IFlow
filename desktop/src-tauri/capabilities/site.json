@@ -1,0 +1,11 @@
+{
+  "$schema": "../gen/schemas/remote-schema.json",
+  "identifier": "site",
+  "description": "All that the IFlow website may ask of Windows, and only from the main window: show a notification and set the unread mark.",
+  "windows": ["main"],
+  "local": false,
+  "remote": {
+    "urls": ["https://iflow2.imaginum.in/*"]
+  },
+  "permissions": ["allow-notify", "allow-set-unread"]
+}

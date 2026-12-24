@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IFlow</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; margin: 0; }
+  body { min-height: 100vh; display: grid; place-items: center; padding: 32px; background: #0B3440; color: #fff; font: 16px/1.55 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; user-select: none; }
+  main { width: 100%; max-width: 420px; text-align: center; }
+  [hidden] { display: none !important; }
+  .mark { height: 84px; fill: #fff; animation: breathe 1.8s ease-in-out infinite; }
+  .plane { width: 210px; fill: none; stroke-linecap: round; stroke-linejoin: round; overflow: visible; }
+  .plane .ink { stroke: #fff; stroke-width: 2.7; }
+  .plane .thin { stroke: #fff; stroke-width: 1.8; opacity: .7; }
+  .plane .marker { fill: #FFC53D; }
+  h1 { margin-top: 24px; font: 700 30px/1.2 "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; letter-spacing: -.015em; }
+  p { margin-top: 10px; color: #C4D6DB; }
+  button { margin-top: 26px; min-height: 44px; padding: 0 22px; border: 0; border-radius: 12px; background: #FFC53D; color: #10262E; font: 600 15px/1 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; cursor: pointer; }
+  button:hover { background: #FFD062; }
+  button:disabled { opacity: .65; cursor: default; }
+  button:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+  @keyframes breathe { 50% { opacity: .55; } }
+  @media (prefers-reduced-motion: reduce) { .mark { animation: none; } }
+</style>
+</head>
+<body>
+<main>
+  <div id="opening">
+    <svg class="mark" viewBox="0 0 176 366" role="img" aria-label="Opening IFlow">
+      <path d="M22 5h134q17 0 17 17v60q0 9-8 13l-84 40-28 18q-6 4-1 8L12 129q-7-4-7-12V22Q5 5 22 5Z"/>
+      <path d="M81 135q-30 8-31 24 0 10 10 15l60 45 42-20q9-4 5-11z" opacity=".55"/>
+      <path d="M173 188v160q0 17-17 17H22q-17 0-17-17v-66q0-9 8-13l108-50 42-20q9-4 10-11Z"/>
+    </svg>
+  </div>
+  <div id="offline" role="status" hidden>
+    <svg class="plane" viewBox="0 0 200 140" aria-hidden="true">
+    <path class="marker" d="M83.6 65.8C98.6 59.4 163.6 20.8 173.9 27C184.2 33.2 154.7 93.8 145.4 103.1C136.1 112.4 128.5 88.7 118.2 82.5C107.9 76.4 89.5 69.1 83.7 66.4"/>
+    <path class="ink" d="M78.3 61.3C85.7 57.9 107.7 47.3 122.6 40.6C137.5 34 162.3 18.2 167.7 21.5C173 24.7 159.4 47.2 154.7 60C150.1 72.9 146.6 95.5 139.6 98.3C132.5 101.1 122.7 83.2 112.5 77C102.2 70.8 83.8 63.7 78 61.1"/>
+    <path class="ink" d="M167.7 21.5C162.7 26.1 147.2 40.3 137.8 49.5C128.5 58.6 115.7 67.1 111.5 76.4C107.4 85.7 110.3 103.5 112.8 105.5C115.2 107.5 124 91.2 126.2 88.4"/>
+    <path class="thin" d="M103.4 111.8C99.9 113.1 89.3 119.4 82.2 119.3C75.1 119.2 65.4 115.2 60.9 111.3C56.4 107.4 53.9 99.3 55.2 95.9C56.4 92.4 64.6 89.8 68.2 90.8C71.8 91.7 77.1 97.5 76.5 101.6C75.9 105.7 70.4 112.7 64.5 115.4C58.7 118.1 48.6 119.6 41.5 118C34.4 116.4 25.2 107.6 22 105.6"/>
+    <path class="thin" d="M52.4 33.5C52.3 34.3 51.8 36.5 51.8 37.9C51.8 39.3 52.2 40.6 52.1 41.9C52.1 43.3 51.6 45.3 51.5 45.9"/>
+    <path class="thin" d="M46.2 39.7C46.9 39.7 49 39.9 50.5 40C51.9 40.1 53.6 40.2 54.8 40.3C56 40.3 57.2 40.3 57.6 40.3"/>
+    <path class="thin" d="M180.2 73.2C180.2 73.8 180.3 75.5 180.4 76.5C180.4 77.6 180.5 78.5 180.5 79.7C180.5 80.8 180.3 82.8 180.3 83.4"/>
+    <path class="thin" d="M175.3 77.7C175.8 77.8 177.2 78.6 178.3 78.7C179.5 78.8 181.1 78.5 182.3 78.4C183.4 78.4 184.8 78.4 185.3 78.5"/>
+    </svg>
+    <h1>IFlow can’t connect</h1>
+    <p>Check your internet connection. IFlow opens by itself as soon as it’s back.</p>
+    <button id="again" type="button">Try again</button>
+  </div>
+</main>
+<script src="start.js"></script>
+</body>
+</html>

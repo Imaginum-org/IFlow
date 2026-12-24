@@ -1,0 +1,123 @@
+# Builds IFlow for Windows (desktop/). See desktop/README.md.
+#   push to the branch "windows-app"   → a test installer to download from the run's page
+#   push a tag like "windows-v1.0.1"   → the same, signed for updates and published as a release
+name: Windows app
+
+on:
+  push:
+    branches: [windows-app]
+    tags: ["windows-v*"]
+    paths: ["desktop/**", ".github/workflows/windows-app.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-app-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+env:
+  TAURI_CLI: "@tauri-apps/cli@2.13.1"
+  CARGO_TERM_COLOR: never
+
+defaults:
+  run:
+    shell: bash
+    working-directory: desktop/src-tauri
+
+jobs:
+  check:
+    name: Tests and lint
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            desktop/src-tauri/target
+          key: check-${{ hashFiles('desktop/src-tauri/Cargo.*') }}
+          restore-keys: check-
+      - run: cargo test
+      - run: cargo clippy --all-targets -- -D warnings
+
+  build:
+    name: Installer
+    runs-on: windows-2025
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            desktop/src-tauri/target
+          key: build-${{ hashFiles('desktop/src-tauri/Cargo.*') }}
+          restore-keys: build-
+      - name: The tag must match the app's version
+        if: startsWith(github.ref, 'refs/tags/')
+        run: node ../scripts/release-files.mjs check "$GITHUB_REF_NAME"
+      - name: Build a test installer
+        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        run: npx --yes "$TAURI_CLI" build --ci
+      - name: Build and sign the release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: npx --yes "$TAURI_CLI" build --ci --config tauri.release.conf.json
+      - name: Collect the files
+        run: |
+          mkdir -p ../out
+          cp target/release/bundle/nsis/*-setup.exe* ../out/
+          cp Cargo.lock ../out/
+          (cd ../out && sha256sum *.exe | tee SHA256SUMS.txt && ls -la)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: installer
+          path: desktop/out
+          if-no-files-found: error
+
+      - name: Install it and try it
+        shell: pwsh
+        working-directory: desktop
+        timeout-minutes: 10
+        run: |
+          $setup = Get-ChildItem out/*-setup.exe | Select-Object -First 1
+          Start-Process $setup.FullName -ArgumentList '/S' -Wait
+          $exe = Join-Path $env:LOCALAPPDATA 'IFlow\iflow.exe'
+          if (-not (Test-Path $exe)) { throw "not installed at $exe" }
+          "Installed: $((Get-Item $exe).VersionInfo.ProductName) $((Get-Item $exe).VersionInfo.ProductVersion), $([math]::Round((Get-Item $exe).Length / 1MB, 1)) MB"
+          node test/smoke.mjs $exe screenshots
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: screenshots
+          path: desktop/screenshots
+          if-no-files-found: ignore
+
+  publish:
+    name: Publish the release
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: [check, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read # its own run's installer
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        working-directory: desktop
+        run: |
+          gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n installer -D out
+          node scripts/release-files.mjs manifest "$GITHUB_REPOSITORY" "$GITHUB_REF_NAME" out
+          gh release create "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --verify-tag --latest \
+            --title "IFlow for Windows ${GITHUB_REF_NAME#windows-v}" \
+            --notes "Download the file ending in -setup.exe, or get it from https://iflow2.imaginum.in/download. IFlow on this PC updates itself." \
+            out/*-setup.exe out/*.sig out/latest.json out/SHA256SUMS.txt
