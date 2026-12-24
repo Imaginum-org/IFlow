@@ -1,12 +1,14 @@
 /**
  * Checks the installed app for real: opens it, looks inside through the web engine's debugging
- * port, and proves the rules that matter. Runs on GitHub's Windows machine
- * (.github/workflows/windows-app.yml), which it may change freely (the hosts file):
+ * port, and proves the rules that matter. Only for GitHub's Windows machine
+ * (.github/workflows/windows-app.yml), because it changes the hosts file and the registry:
  *   node desktop/test/smoke.mjs "C:\path\to\iflow.exe" screenshots-folder
  */
 import { execFileSync, spawn } from "node:child_process";
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
+
+if (process.env.GITHUB_ACTIONS !== "true") throw new Error("This changes Windows settings. Let GitHub run it.");
 
 const [exe, shots] = process.argv.slice(2);
 const SITE = "https://iflow2.imaginum.in";
@@ -62,8 +64,11 @@ async function run(code, match = () => true) {
 const address = () => run("location.href");
 const invoke = (cmd, args) => run(`window.__TAURI_INTERNALS__.invoke(${JSON.stringify(cmd)}, ${JSON.stringify(args)}).then(() => "ok", (e) => "refused: " + e)`);
 
-const start = (...args) =>
-  spawn(exe, args, { detached: true, stdio: "ignore", env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${PORT}` } }).unref();
+const start = (...args) => spawn(exe, args, { detached: true, stdio: "ignore" }).unref();
+
+// Opens the debugging port. GitHub runs everything as administrator, and then WebView2 ignores the
+// WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS variable and only listens to the machine's registry.
+execFileSync("reg", ["add", "HKLM\\Software\\Policies\\Microsoft\\Edge\\WebView2\\AdditionalBrowserArguments", "/v", path.basename(exe), "/d", `--remote-debugging-port=${PORT}`, "/f"]);
 
 // 1. Opens IFlow, which sends a signed-out person to the sign-in page.
 start();
@@ -75,6 +80,10 @@ check("opens IFlow's sign-in page", !!first, first ?? (await pages().catch(() =>
 await wait(2500);
 check("the window has IFlow's title", /IFlow/i.test(windowShown()), windowShown());
 screenshot("1-sign-in");
+if (!first) {
+  console.log(ps("Get-CimInstance Win32_Process -Filter \"Name='msedgewebview2.exe'\" | Where-Object CommandLine -notmatch '--type=' | ForEach-Object CommandLine"));
+  process.exit(1); // nothing below can work
+}
 check("the website can tell it is in the app", /^\d+\.\d+\.\d+/.test(await run("window.__IFLOW_DESKTOP__?.version ?? ''")), await run("window.__IFLOW_DESKTOP__?.version ?? ''"));
 
 // 2. The website may use exactly two Windows features.
