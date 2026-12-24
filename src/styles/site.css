@@ -752,6 +752,29 @@ html:has(.site-section-nav) { scroll-padding-top: 140px; }
 .site-roadmap { margin-top: 40px; max-width: 68ch; font-size: 15px; line-height: 1.55; color: rgb(var(--site-ink-2)); }
 .site-roadmap b { font-weight: 600; color: rgb(var(--site-ink)); }
 
+/* ───────────────────────── Download and What's new ───────────────────────── */
+.site-hero-note a { color: rgb(var(--site-white)); text-underline-offset: 3px; }
+.site-win { position: relative; width: 100%; max-width: 440px; justify-self: end; padding-bottom: 44px; }
+.site-win-bar { display: flex; align-items: center; gap: 14px; height: 38px; padding: 0 16px; border-radius: 14px 14px 0 0; background: rgb(var(--site-white) / 0.16); font-size: 13px; font-weight: 600; }
+.site-win-bar span { margin-right: auto; }
+.site-win-bar i { width: 9px; height: 9px; border-radius: 50%; background: rgb(var(--site-white) / 0.4); }
+.site-win-art { width: 100%; padding: 26px 46px 34px; border-radius: 0 0 14px 14px; background: rgb(var(--site-white) / 0.07); }
+.site-win-toast { position: absolute; right: -14px; bottom: 0; width: min(300px, 84%); padding: 14px 16px 15px; border-left: 5px solid rgb(var(--site-marker)); border-radius: 10px; background: rgb(var(--site-white)); color: rgb(var(--site-ink)); box-shadow: var(--site-sh-float); font-size: 14px; line-height: 1.45; }
+.site-win-toast b { display: block; font-weight: 600; }
+.site-win-toast span { color: rgb(var(--site-ink-2)); }
+.site-win-soon { margin-top: 28px; font-weight: 500; }
+.site-win-gap { margin-top: 18px; }
+.site-win-steps { counter-reset: step; display: grid; gap: 28px; }
+.site-win-steps li { counter-increment: step; position: relative; padding-left: 60px; }
+.site-win-steps li::before { content: counter(step); position: absolute; left: 0; top: 0; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 50%; background: rgb(var(--site-marker)); font-family: var(--site-display); font-weight: 700; }
+.site-win-steps h3 { font-size: 18px; font-weight: 600; line-height: 1.4; }
+.site-win-steps p { margin-top: 4px; max-width: 34em; line-height: 1.6; color: rgb(var(--site-ink-2)); }
+.site-rel { display: grid; gap: 56px; }
+.site-rel section { display: grid; grid-template-columns: 200px minmax(0, 60ch); gap: 24px; scroll-margin-top: calc(var(--site-header-h) + 24px); }
+.site-rel-when { padding-top: 5px; font-size: 15px; color: rgb(var(--site-ink-2)); }
+.site-rel-when b { display: block; font-size: 17px; font-weight: 600; color: rgb(var(--site-ink)); font-variant-numeric: tabular-nums; }
+.site-rel ul { margin-top: 14px; line-height: 1.6; }
+
 /* ───────────────────────── Contact (DESIGN §6.4) ───────────────────────── */
 .site-contact { padding: 88px 0 96px; }
 .site-contact-grid { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 72px; align-items: start; }
@@ -1125,6 +1148,7 @@ html:has(.site-section-nav) { scroll-padding-top: 140px; }
   .site-foot > div:first-child { grid-column: 1 / -1; }
 
   .site-page-head { padding: 72px 0 48px; }
+  .site-win { justify-self: start; }
   .site-p-head-in { grid-template-columns: minmax(0, 1fr); gap: 40px; }
   .site-spread { padding: 72px 0; }
   .site-spread-slab-in { padding: 64px 24px; }
@@ -1241,6 +1265,11 @@ html:has(.site-section-nav) { scroll-padding-top: 140px; }
   .site-foot-base { flex-direction: column; }
 
   .site-page-head { padding: 56px 0 40px; }
+  .site-win-toast { right: 0; }
+  .site-win-art { padding: 20px 30px 34px; }
+  .site-rel { gap: 44px; }
+  .site-rel section { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .site-rel-when { display: flex; align-items: baseline; gap: 10px; }
   .site-plans { grid-template-columns: minmax(0, 1fr); }
   .site-plan { display: block; grid-row: auto; grid-template-rows: none; }
   .site-sizer-bands { margin-right: 0; }

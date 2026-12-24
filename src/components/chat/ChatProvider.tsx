@@ -4,13 +4,15 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { usePathname, useRouter } from "next/navigation";
 import { toast } from "sonner";
 import type { ChatEvent } from "@/lib/chat/types";
+import { isDesktopApp, notifyDesktop } from "@/lib/desktop/bridge";
 
 /**
  * One per signed-in page (mounted in the app layout):
  *  - a read-only connection to the person's chat inbox on the realtime service, which
  *    receives "something changed" signals (ids only) the moment they happen;
  *  - the unread conversations for the sidebar badge;
- *  - a toast for new direct messages when chat isn't open on that conversation.
+ *  - a toast for new direct messages when chat isn't open on that conversation, and a Windows
+ *    notification for them in IFlow for Windows when IFlow isn't in front.
  * Without the realtime service everything still works: the badge and open
  * conversations check the server every few seconds instead.
  */
@@ -80,6 +82,7 @@ export function ChatProvider({ userId, initialUnread, children }: { userId: stri
     (e: ChatEvent) => {
       for (const fn of listeners.current) fn(e);
       if (e.t !== "msg" || e.p) return; // thread replies don't make a conversation unread
+      if (e.dm && e.n) notifyDesktop({ title: `New message from ${e.n}`, body: "Click to read it in IFlow.", path: `/chat/${e.c}` });
       const onScreen = activeRef.current === e.c && document.visibilityState === "visible";
       if (onScreen) return;
       setUnread((prev) => (prev.has(e.c) ? prev : new Set(prev).add(e.c)));
@@ -136,7 +139,7 @@ export function ChatProvider({ userId, initialUnread, children }: { userId: stri
   useEffect(() => {
     let stopped = false;
     const check = async () => {
-      if (document.visibilityState !== "visible") return;
+      if (document.visibilityState !== "visible" && !isDesktopApp()) return; // the app's taskbar number stays right
       try {
         const res = await fetch("/api/chat/unread", { cache: "no-store" });
         if (!res.ok || stopped) return;

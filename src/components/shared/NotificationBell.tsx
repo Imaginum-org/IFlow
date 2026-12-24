@@ -1,7 +1,7 @@
 "use client";
 
 import { Sketch } from "@/components/sketch";
-import { useState, useRef } from "react";
+import { useEffect, useState, useRef } from "react";
 import { Popover } from "@/components/ui";
 import { useVisibleInterval } from "./use-visible-interval";
 import { useRouter } from "next/navigation";
@@ -16,6 +16,7 @@ import {
   type NotificationItem,
 } from "@/server/actions/notification.actions";
 import { avatarTextColor } from "./avatar-text";
+import { isDesktopApp, notifyDesktop, notYetNotified, setDesktopUnread } from "@/lib/desktop/bridge";
 
 // Events that need the person's attention pop up like @mentions: a board issue
 // handed to them (TICKET_ASSIGNED, src/lib/notify.ts) and Page Tracker events.
@@ -33,6 +34,16 @@ const POPUP_TYPES = new Set([
   "BUG_RETEST_RESULT",
   "MEETING",
 ]);
+
+const wantsPopup = (n: NotificationItem) => !n.isRead && (n.type === "MENTION" || POPUP_TYPES.has(n.type));
+
+/** Where an issue opens for this person: its board, or My Tasks when the board is closed to them. */
+async function ticketHref(ticketId: string): Promise<string | null> {
+  const res = await fetch(`/api/tickets/${ticketId}`);
+  if (!res.ok) return null;
+  const ticket = (await res.json()) as { boardId: string; href?: string };
+  return ticket.href ?? `/board/${ticket.boardId}?ticket=${ticketId}`;
+}
 
 function timeAgoSafe(date: string | Date): string {
   try {
@@ -78,13 +89,18 @@ export function NotificationBell() {
     }
   };
 
+  // Counts what the person marked read. An answer asked for before that is out of date: ignore it.
+  const marked = useRef(0);
+
   const fetchData = async () => {
     setLoading(true);
+    const asked = marked.current;
     const result = await getNotifications({ limit: 30 });
-    if (result.success) {
+    if (result.success && asked === marked.current) {
       setItems(result.data.items);
       setUnreadCount(result.data.unreadCount);
       popupUnreadMentions(result.data.items);
+      void notifyWindows(result.data.items);
     }
     setLoading(false);
   };
@@ -95,7 +111,7 @@ export function NotificationBell() {
   const popupUnreadMentions = (all: NotificationItem[]) => {
     const seen = getPoppedIds();
     const fresh = all
-      .filter((n) => !n.isRead && (n.type === "MENTION" || POPUP_TYPES.has(n.type)) && !seen.has(n.id))
+      .filter((n) => wantsPopup(n) && !seen.has(n.id))
       .slice(0, 3);
     if (fresh.length === 0) return;
     rememberPopped(fresh.map((n) => n.id));
@@ -111,8 +127,21 @@ export function NotificationBell() {
     });
   };
 
+  useEffect(() => setDesktopUnread("notifications", unreadCount), [unreadCount]);
+
+  // IFlow for Windows: the same events as Windows notifications when IFlow isn't in front.
+  const notifyWindows = async (all: NotificationItem[]) => {
+    if (!isDesktopApp()) return;
+    const wanted = all.filter(wantsPopup);
+    const fresh = notYetNotified(wanted.map((n) => n.id));
+    for (const item of wanted.filter((n) => fresh.has(n.id)).slice(0, 3)) {
+      const path = item.link ?? (item.ticketId ? await ticketHref(item.ticketId).catch(() => null) : null) ?? "/overview";
+      notifyDesktop({ title: item.title, body: item.body, path, onOpen: () => void handleItemClick(item) });
+    }
+  };
+
   // Poll only while the tab is visible, and catch up as soon as it becomes visible again.
-  useVisibleInterval(fetchData, 30_000);
+  useVisibleInterval(fetchData, 30_000, { desktopHiddenMs: 60_000 });
 
   const handleOpen = (next: boolean) => {
     setOpen(next);
@@ -123,6 +152,7 @@ export function NotificationBell() {
     if (!item.isRead) {
       setItems((prev) => prev.map((n) => (n.id === item.id ? { ...n, isRead: true } : n)));
       setUnreadCount((c) => Math.max(0, c - 1));
+      marked.current++;
       const res = await markNotificationRead({ notificationId: item.id });
       if (!res.success) fetchData(); // roll back to server truth on failure
     }
@@ -139,11 +169,8 @@ export function NotificationBell() {
     // Deep link: resolve the ticket's board, then open the panel there
     setNavigatingId(item.id);
     try {
-      const res = await fetch(`/api/tickets/${item.ticketId}`);
-      if (res.ok) {
-        const ticket = (await res.json()) as { boardId: string; href?: string };
-        // The server's href: the board, or My Tasks when the board is closed to you.
-        const href = ticket.href ?? `/board/${ticket.boardId}?ticket=${item.ticketId}`;
+      const href = await ticketHref(item.ticketId);
+      if (href) {
         setOpen(false);
         if (href.startsWith("/board/")) setOpenTicketId(item.ticketId);
         router.push(href);
@@ -164,6 +191,7 @@ export function NotificationBell() {
     const prevCount = unreadCount;
     setItems((prevItems) => prevItems.map((n) => ({ ...n, isRead: true })));
     setUnreadCount(0);
+    marked.current++;
     const res = await markAllNotificationsRead();
     if (!res.success) {
       setItems(prev);

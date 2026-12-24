@@ -12,6 +12,7 @@ import {
 } from "@/lib/queries";
 import { unreadChannelIds } from "@/lib/chat/service";
 import { ChatProvider } from "@/components/chat/ChatProvider";
+import { DesktopBridge } from "@/components/shared/DesktopBridge";
 import { getPendingReviewCount } from "@/lib/page-tracker/queries";
 import { AccountBanner } from "@/components/shared/AccountBanner";
 import { TopLoader } from "@/components/shared/TopLoader";
@@ -106,6 +107,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         Skip to main content
       </a>
       <TopLoader />
+      <DesktopBridge />
       <div className="flex h-[100dvh] overflow-hidden bg-chrome">
         <Sidebar
           isAdmin={isAdmin}

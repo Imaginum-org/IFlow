@@ -15,13 +15,16 @@ const PUBLIC_EXACT = new Set([
   "/contact",
   "/terms",
   "/privacy",
+  "/download",
+  "/whats-new",
   "/verify-email",
   "/robots.txt",
   "/sitemap.xml",
 ]);
+// /api/desktop: the Windows app looks for updates here, signed in or not.
 // GitHub's webhook is signed (checked in the route); the GitHub setup redirect and the daily
 // clean-up check who is calling themselves (session / CRON_SECRET).
-const PUBLIC_PREFIXES = ["/invite/", "/api/public/", "/api/health", "/api/github/webhook", "/api/github/setup", "/api/cron/"];
+const PUBLIC_PREFIXES = ["/invite/", "/api/public/", "/api/health", "/api/desktop/", "/api/github/webhook", "/api/github/setup", "/api/cron/"];
 
 /**
  * Auth pages are public. They redirect an already signed-in user themselves,

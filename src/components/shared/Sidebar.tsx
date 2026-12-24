@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { APP_VERSION } from "@/lib/version";
 import { usePathname, useRouter } from "next/navigation";
 import { X, PanelLeftClose, PanelLeftOpen, Plus, Code2, PenTool, Megaphone, Kanban, Trash2, Star, StarOff, ChevronRight, Clock, Ellipsis, MoreHorizontal, SlidersHorizontal } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -395,7 +396,9 @@ export function Sidebar({ isAdmin, isManager, projects, activeProject, boards, u
             <img src="/imaginum_logo.png" alt="Imaginum" className="h-4 w-4 rounded-full object-cover opacity-80" />
             <span className="text-xs">IFlow by Imaginum</span>
           </a>
-          <span className="text-2xs tabular-nums text-tertiary select-none">v4.0</span>
+          <Link href="/whats-new" title="What’s new" className="py-1 text-2xs tabular-nums text-muted-foreground hover:text-foreground transition-colors">
+            v{APP_VERSION}
+          </Link>
         </div>
       )}
     </nav>

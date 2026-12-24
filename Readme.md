@@ -43,6 +43,8 @@ cd services/realtime && npm test
 | [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) | Production setup and release steps |
 | [docs/MIGRATION_FROM_SUPABASE.md](docs/MIGRATION_FROM_SUPABASE.md) | One-time upgrade of the existing production database to v1 |
 | [docs/OPERATIONS.md](docs/OPERATIONS.md) | Running the service: staff console, customers, backups, secrets |
+| [docs/VERSIONS.md](docs/VERSIONS.md) | How versions work and how to release one |
+| [desktop/README.md](desktop/README.md) | IFlow for Windows: how it works, building and releasing it |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | What comes next (chat, billing, SSO, scale-out) |
 
 ## Tech stack

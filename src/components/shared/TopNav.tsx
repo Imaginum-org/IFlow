@@ -1,6 +1,6 @@
 "use client";
 
-import { KeyRound, LogOut, Plus, User as UserIcon, Search } from "lucide-react";
+import { KeyRound, LogOut, MonitorDown, Plus, User as UserIcon, Search } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { useState, useEffect, useMemo, useCallback } from "react";
 import { signOut } from "next-auth/react";
@@ -17,6 +17,7 @@ import { setOffline } from "@/server/actions/ping";
 import { LogoMark } from "./LogoMark";
 import { Button, Dialog, Menu, MenuItem, MenuLabel, MenuSeparator } from "@/components/ui";
 import { avatarTextColor } from "./avatar-text";
+import { isDesktopApp } from "@/lib/desktop/bridge";
 
 interface TopNavProps {
   displayName: string;
@@ -53,6 +54,8 @@ export function TopNav({ displayName, avatarColor, isAdmin, role, projects, acti
   const [paletteOpen, setPaletteOpen] = useState(false);
   const openSearch = useCallback(() => setPaletteOpen(true), []);
   const [isMac, setIsMac] = useState(false);
+  // Offered in a browser on Windows, not inside the app itself.
+  const [offerApp, setOfferApp] = useState(false);
 
   const initials = displayName
     .split(" ")
@@ -63,6 +66,7 @@ export function TopNav({ displayName, avatarColor, isAdmin, role, projects, acti
 
   useEffect(() => {
     setIsMac(/Mac|iPhone|iPad/.test(navigator.platform));
+    setOfferApp(/Windows NT/.test(navigator.userAgent) && !isDesktopApp());
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
@@ -198,6 +202,11 @@ export function TopNav({ displayName, avatarColor, isAdmin, role, projects, acti
               <MenuItem href="/change-password" icon={<KeyRound size={15} />}>
                 Change password
               </MenuItem>
+              {offerApp && (
+                <MenuItem href="/download" icon={<MonitorDown size={15} />}>
+                  Get the Windows app
+                </MenuItem>
+              )}
               <MenuSeparator />
               <MenuItem danger icon={<LogOut size={15} />} onSelect={() => setLogoutModalOpen(true)}>
                 Log out

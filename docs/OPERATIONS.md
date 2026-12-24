@@ -91,7 +91,7 @@ expired more than 30 days ago (`--days=N` to change, `--org=<slug>` for one comp
 
 ## Health check
 
-`/api/health` returns `ok`, `db`, response time and version to anyone (point uptime monitors at it). With the header
+`/api/health` returns `ok`, `db`, response time, `version` (the deployed commit) and `release` (IFlow's version) to anyone (point uptime monitors at it). With the header
 `x-health-token: $HEALTH_TOKEN` it also shows whether rate limits use Upstash and whether email and realtime are
 configured. Expect `rateLimit: "upstash"` in production.
 
