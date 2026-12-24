@@ -11,7 +11,7 @@ what a browser can't do.
 | Windows notifications, the number on the taskbar button | `src-tauri/src/notify.rs` |
 | The icon near the clock and its menu | `src-tauri/src/tray.rs` |
 | Updates of this program | `src-tauri/src/update.rs` |
-| "IFlow can't connect" | `ui/`, `src-tauri/src/web_errors.rs` |
+| "IFlow can't connect" | `ui/`, `src-tauri/src/web_engine.rs` |
 | The website's side | `src/lib/desktop/`, `src/components/shared/DesktopBridge.tsx` |
 
 ## Rules

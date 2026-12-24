@@ -1,5 +1,5 @@
-//! When IFlow can't be reached, show our "You're offline" page instead of the browser engine's
-//! error page.
+//! Two things only WebView2, the web engine inside the window, can tell us: that a page couldn't be
+//! reached, and that a page closed itself.
 
 use tauri::{Url, WebviewWindow};
 use webview2_com::{
@@ -9,7 +9,7 @@ use webview2_com::{
         COREWEBVIEW2_WEB_ERROR_STATUS_HOST_NAME_NOT_RESOLVED, COREWEBVIEW2_WEB_ERROR_STATUS_SERVER_UNREACHABLE,
         COREWEBVIEW2_WEB_ERROR_STATUS_TIMEOUT,
     },
-    NavigationCompletedEventHandler,
+    NavigationCompletedEventHandler, WindowCloseRequestedEventHandler,
 };
 
 use crate::links;
@@ -33,7 +33,8 @@ fn offline_page(failed: Option<Url>) -> Url {
     page
 }
 
-pub fn watch(window: &WebviewWindow) -> tauri::Result<()> {
+/// When IFlow can't be reached, shows our "You're offline" page instead of the engine's error page.
+pub fn catch_offline(window: &WebviewWindow) -> tauri::Result<()> {
     let target = window.clone();
     window.with_webview(move |webview| {
         let handler = NavigationCompletedEventHandler::create(Box::new(move |_, args| {
@@ -51,6 +52,25 @@ pub fn watch(window: &WebviewWindow) -> tauri::Result<()> {
         let added = unsafe { webview.controller().CoreWebView2().and_then(|core| core.add_NavigationCompleted(&handler, &mut token)) };
         if let Err(error) = added {
             eprintln!("offline page not available: {error}");
+        }
+    })
+}
+
+/// A page that calls `window.close()` only removes itself and would leave an empty window behind.
+pub fn close_with_page(window: &WebviewWindow) -> tauri::Result<()> {
+    let target = window.clone();
+    window.with_webview(move |webview| {
+        let handler = WindowCloseRequestedEventHandler::create(Box::new(move |_, _| {
+            // Later, not now: WebView2 must finish this call before its window goes away.
+            let target = target.clone();
+            tauri::async_runtime::spawn(async move { target.close() });
+            Ok(())
+        }));
+        let mut token = 0;
+        // SAFETY: with_webview runs on the window's own thread while the window is alive.
+        let added = unsafe { webview.controller().CoreWebView2().and_then(|core| core.add_WindowCloseRequested(&handler, &mut token)) };
+        if let Err(error) = added {
+            eprintln!("closing with the page not available: {error}");
         }
     })
 }

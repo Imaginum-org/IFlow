@@ -53,7 +53,11 @@ fn build<'a>(app: &'a AppHandle, label: &str, url: WebviewUrl) -> WebviewWindowB
                 let label = format!("page-{}", PAGES.fetch_add(1, Ordering::Relaxed));
                 let blank = WebviewUrl::External(Url::parse("about:blank").expect("a valid address"));
                 match build(&opener, &label, blank).inner_size(1100.0, 780.0).window_features(features).build() {
-                    Ok(window) => NewWindowResponse::Create { window },
+                    Ok(window) => {
+                        #[cfg(windows)]
+                        let _ = crate::web_engine::close_with_page(&window);
+                        NewWindowResponse::Create { window }
+                    }
                     Err(_) => NewWindowResponse::Deny,
                 }
             }
@@ -75,7 +79,7 @@ pub fn create_main(app: &AppHandle, hidden: bool) -> tauri::Result<()> {
         .visible(false)
         .build()?;
     #[cfg(windows)]
-    crate::web_errors::watch(&window)?;
+    crate::web_engine::catch_offline(&window)?;
     if hidden {
         set_page_visible(&window, false);
     } else {

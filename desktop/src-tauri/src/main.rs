@@ -8,7 +8,7 @@ mod settings;
 mod tray;
 mod update;
 #[cfg(windows)]
-mod web_errors;
+mod web_engine;
 mod window;
 
 use tauri::Manager;

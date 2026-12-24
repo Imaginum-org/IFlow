@@ -39,6 +39,9 @@ async function until(what, ms = 30_000) {
 const ps = (script) => execFileSync("powershell", ["-NoProfile", "-Command", script], { encoding: "utf8" }).trim();
 const running = () => Number(ps("@(Get-Process iflow -ErrorAction SilentlyContinue).Count"));
 const windowShown = () => ps("(Get-Process iflow -ErrorAction SilentlyContinue | Where-Object MainWindowHandle -ne 0 | Select-Object -First 1).MainWindowTitle");
+/** The notifications Windows has from IFlow, even when "do not disturb" keeps them off the screen. */
+const notifications = () =>
+  ps(`[Windows.UI.Notifications.ToastNotificationManager,Windows.UI.Notifications,ContentType=WindowsRuntime] | Out-Null; [Windows.UI.Notifications.ToastNotificationManager]::History.GetHistory('in.imaginum.iflow') | ForEach-Object { $_.Content.InnerText }`);
 function screenshot(name) {
   const file = path.resolve(shots, `${name}.png`);
   ps(`Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b=[Windows.Forms.Screen]::PrimaryScreen.Bounds; $i=New-Object Drawing.Bitmap $b.Width,$b.Height; [Drawing.Graphics]::FromImage($i).CopyFromScreen(0,0,0,0,$i.Size); $i.Save('${file}')`);
@@ -89,7 +92,8 @@ check("the website can tell it is in the app", /^\d+\.\d+\.\d+/.test(await run("
 // 2. The website may use exactly two Windows features.
 check("may set the unread mark", (await invoke("set_unread", { count: 3 })) === "ok");
 check("may show a notification", (await invoke("notify", { title: "Test", body: "From the check", path: "/overview" })) === "ok");
-await wait(1200);
+const got = await until(() => /From the check/.test(notifications()) && notifications(), 10_000);
+check("Windows received the notification", !!got, got || notifications());
 screenshot("2-unread-and-notification");
 for (const [cmd, args] of [
   ["plugin:window|close", { label: "main" }],
@@ -110,6 +114,8 @@ check("an IFlow link for a new tab opens a second window", !!second);
 const isPricing = (u) => u.startsWith(`${SITE}/pricing`);
 check("a second window can't use Windows features", (await run(`window.__TAURI_INTERNALS__.invoke("set_unread", { count: 9 }).then(() => "ok", () => "refused")`, isPricing)) === "refused");
 await run("window.close(); 1", isPricing).catch(() => {});
+await until(() => !/Pricing/.test(windowShown()), 5000);
+check("a page that closes itself takes its window along", !/Pricing/.test(windowShown()), windowShown());
 
 // 4. Opening it again doesn't start a second copy.
 start();
@@ -120,6 +126,9 @@ check("opening IFlow twice keeps one copy", running() === 1, running());
 const online = readFileSync(HOSTS, "utf8");
 appendFileSync(HOSTS, `\r\n127.0.0.1 iflow2.imaginum.in\r\n::1 iflow2.imaginum.in\r\n`);
 ps("ipconfig /flushdns | Out-Null");
+// Ends the connections that are already open, as losing the internet does. The engine restarts this part itself.
+ps("Get-CimInstance Win32_Process -Filter \"Name='msedgewebview2.exe'\" | Where-Object CommandLine -match 'network.mojom.NetworkService' | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }");
+await wait(1500);
 await run(`location.href = "/security?from=test"; 1`).catch(() => {});
 const offline = await until(async () => {
   const url = await address();
@@ -142,6 +151,7 @@ ps("Get-Process iflow | ForEach-Object { $_.CloseMainWindow() } | Out-Null");
 await wait(2500);
 check("closing the window keeps IFlow running", running() === 1 && windowShown() === "", `${running()} running, window "${windowShown()}"`);
 check("a closed window counts as not visible", (await run("document.visibilityState")) === "hidden", await run("document.visibilityState"));
+check("says once that it is still running", /still running/.test(notifications()), notifications());
 screenshot("4-closed-to-tray");
 start();
 await wait(2500);
