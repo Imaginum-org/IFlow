@@ -5,10 +5,14 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": "",
-      "endpoints": ["https://iflow2.imaginum.in/api/desktop/update"],
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDk0RTI0OTZFRDFGMzMzMTMKUldRVE0vUFJia25pbERwM0FLdHU2UTBYMzFPS0xGVFBPa0VwUUF0d0hJNUpOcVZodDdkd3czKzAK",
+      "endpoints": [
+        "https://iflow2.imaginum.in/api/desktop/update"
+      ],
       "requireSignedVersion": true,
-      "windows": { "installMode": "passive" }
+      "windows": {
+        "installMode": "passive"
+      }
     }
   }
 }
