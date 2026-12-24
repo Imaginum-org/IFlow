@@ -38,7 +38,9 @@ async function until(what, ms = 30_000) {
 }
 const ps = (script) => execFileSync("powershell", ["-NoProfile", "-Command", script], { encoding: "utf8" }).trim();
 const running = () => Number(ps("@(Get-Process iflow -ErrorAction SilentlyContinue).Count"));
-const windowShown = () => ps("(Get-Process iflow -ErrorAction SilentlyContinue | Where-Object MainWindowHandle -ne 0 | Select-Object -First 1).MainWindowTitle");
+/** The title of the window a person sees, or "". ("…-siw" is the invisible helper that keeps IFlow to one copy.) */
+const windowShown = () =>
+  ps("(Get-Process iflow -ErrorAction SilentlyContinue | Where-Object MainWindowHandle -ne 0 | Select-Object -First 1).MainWindowTitle").replace(/^.*-siw$/, "");
 /** The notifications Windows has from IFlow, even when "do not disturb" keeps them off the screen. */
 const notifications = () =>
   ps(`[Windows.UI.Notifications.ToastNotificationManager,Windows.UI.Notifications,ContentType=WindowsRuntime] | Out-Null; [Windows.UI.Notifications.ToastNotificationManager]::History.GetHistory('in.imaginum.iflow') | ForEach-Object { $_.Content.InnerText }`);
