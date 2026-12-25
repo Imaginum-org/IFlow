@@ -6,6 +6,12 @@ export type Release = { version: string; /** YYYY-MM-DD */ date: string; title: 
 
 export const RELEASES: Release[] = [
   {
+    version: "4.2.1",
+    date: "2026-12-25",
+    title: "Mac and Linux are on the way",
+    changes: ["The website now says that IFlow for Mac and Linux is coming soon. Until then, IFlow works in your browser on both."],
+  },
+  {
     version: "4.2.0",
     date: "2026-12-25",
     title: "Admins choose each person’s tools",

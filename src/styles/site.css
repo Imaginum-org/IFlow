@@ -766,6 +766,8 @@ html:has(.site-section-nav) { scroll-padding-top: 140px; }
 
 /* ───────────────────────── Download and What's new ───────────────────────── */
 .site-hero-note a { color: rgb(var(--site-white)); text-underline-offset: 3px; }
+.site-win-next { margin-top: 6px; }
+.site-win-next b { font-weight: 600; color: rgb(var(--site-white)); }
 .site-win { position: relative; width: 100%; max-width: 440px; justify-self: end; padding-bottom: 44px; }
 .site-win-bar { display: flex; align-items: center; gap: 14px; height: 38px; padding: 0 16px; border-radius: 14px 14px 0 0; background: rgb(var(--site-white) / 0.16); font-size: 13px; font-weight: 600; }
 .site-win-bar span { margin-right: auto; }

@@ -135,7 +135,7 @@ export function HomeSections() {
               <p className="site-hero-note">
                 Free for up to {freeSeats} people. {TRIAL_DAYS}-day Team trial, no card needed.
                 <br />
-                In your browser, or as <Link href="/download">an app for Windows</Link>.
+                In your browser, or as <Link href="/download">an app for Windows</Link>. Mac and Linux are coming soon.
               </p>
             </div>
             <HeroSearchDemo

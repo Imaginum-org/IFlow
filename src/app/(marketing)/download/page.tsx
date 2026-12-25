@@ -9,7 +9,7 @@ import { latestWindowsRelease } from "@/lib/desktop/release";
 
 export const metadata: Metadata = {
   title: "Download IFlow for Windows",
-  description: "IFlow in its own window on Windows, with notifications even when it’s closed.",
+  description: "IFlow in its own window on Windows, with notifications even when it’s closed. Mac and Linux versions are coming soon.",
 };
 
 // A new release shows up without a website deploy (RELEASE_CHECK_SECONDS).
@@ -33,26 +33,31 @@ export default async function DownloadPage() {
         title="IFlow for Windows"
         lead="Your boards, chat and docs in their own window, with a notification when someone needs you."
         actions={
-          release ? (
-            <>
-              <div className="site-ctas">
-                <a className={siteButton("marker")} href="/api/desktop/download">
-                  <Download size={18} aria-hidden="true" />
-                  Download for Windows
-                </a>
-              </div>
-              <p className="site-hero-note">Version {release.version}. For Windows 10 and 11, 64-bit.</p>
-            </>
-          ) : (
-            <>
-              <p className="site-win-soon">The Windows app is almost ready. The download will appear here.</p>
-              <div className="site-ctas">
-                <Link className={siteButton("marker")} href="/overview">
-                  Open IFlow in your browser
-                </Link>
-              </div>
-            </>
-          )
+          <>
+            {release ? (
+              <>
+                <div className="site-ctas">
+                  <a className={siteButton("marker")} href="/api/desktop/download">
+                    <Download size={18} aria-hidden="true" />
+                    Download for Windows
+                  </a>
+                </div>
+                <p className="site-hero-note">Version {release.version}. For Windows 10 and 11, 64-bit.</p>
+              </>
+            ) : (
+              <>
+                <p className="site-win-soon">The Windows app is almost ready. The download will appear here.</p>
+                <div className="site-ctas">
+                  <Link className={siteButton("marker")} href="/overview">
+                    Open IFlow in your browser
+                  </Link>
+                </div>
+              </>
+            )}
+            <p className="site-hero-note site-win-next">
+              <b>Mac and Linux versions are coming soon.</b>
+            </p>
+          </>
         }
       >
         <div className="site-win" aria-hidden="true">
@@ -115,8 +120,8 @@ export default async function DownloadPage() {
                 </li>
               </ol>
               <p className="site-roadmap">
-                <b>Not on Windows?</b> Open IFlow in Chrome or Edge and choose “Install” from the browser’s menu, or “Add to
-                Home Screen” on a phone.
+                <b>On a Mac or Linux?</b> Those versions are coming soon. Until then, open IFlow in Chrome or Edge and choose
+                “Install” from the browser’s menu. On a phone, choose “Add to Home Screen”.
               </p>
             </div>
           </div>
