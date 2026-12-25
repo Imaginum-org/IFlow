@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { AppWindow, BellRing, Download, ExternalLink, MonitorDown, RefreshCw, Rocket } from "lucide-react";
+import { AppWindow, BellRing, ExternalLink, MonitorDown, RefreshCw, Rocket } from "lucide-react";
 import { Sketch } from "@/components/sketch";
 import { siteButton } from "@/components/site/button";
 import { CtaSlab } from "@/components/site/CtaSlab";
 import { PageHead } from "@/components/site/PageHead";
+import { WindowsLogo } from "@/components/site/WindowsLogo";
 import { latestWindowsRelease } from "@/lib/desktop/release";
 
 export const metadata: Metadata = {
@@ -38,7 +39,7 @@ export default async function DownloadPage() {
               <>
                 <div className="site-ctas">
                   <a className={siteButton("marker")} href="/api/desktop/download">
-                    <Download size={18} aria-hidden="true" />
+                    <WindowsLogo size={17} />
                     Download for Windows
                   </a>
                 </div>

@@ -12,9 +12,10 @@ import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Menu, X } from "lucide-react";
 import { SiteBrand } from "./Brand";
+import { seemsSignedIn } from "@/lib/signed-in-hint";
 import { siteButton } from "./button";
 
-export type SiteNavItem = { href: string; label: string; desc: string };
+export type SiteNavItem = { href: string; label: string; desc: string; /** Only in the bar when there is plenty of room. */ wide?: boolean };
 
 const SHEET_ID = "site-menu";
 
@@ -24,10 +25,13 @@ export function SiteHeader({ nav }: { nav: SiteNavItem[] }) {
   const [open, setOpen] = useState(false); // logical state (button, focus trap, scroll lock)
   const [shown, setShown] = useState(false); // sheet is in the layout (not [hidden])
   const [entered, setEntered] = useState(false); // drives the fade/slide-in
+  const [usesIFlow, setUsesIFlow] = useState(false); // signed in, as far as this browser remembers
   const btnRef = useRef<HTMLButtonElement>(null);
   const sheetRef = useRef<HTMLDivElement>(null);
   const hideTimer = useRef<number | undefined>(undefined);
   const lastPath = useRef(pathname);
+
+  useEffect(() => setUsesIFlow(seemsSignedIn()), []);
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 8);
@@ -99,16 +103,16 @@ export function SiteHeader({ nav }: { nav: SiteNavItem[] }) {
 
   useEffect(() => () => window.clearTimeout(hideTimer.current), []);
 
-  const current = (href: string) => (pathname === href ? "page" : undefined);
+  const current = (href: string) => (pathname === href || pathname.startsWith(`${href}/`) ? "page" : undefined);
 
   return (
     <>
-      <header className="site-header site-on-petrol" data-scrolled={scrolled || open}>
+      <header className="site-header site-on-petrol" data-scrolled={scrolled || open} data-signed-in={usesIFlow || undefined}>
         <div className="site-wrap site-header-row">
           <SiteBrand />
           <nav className="site-nav" aria-label="Main">
             {nav.map((n) => (
-              <Link key={n.href} href={n.href} aria-current={current(n.href)}>
+              <Link key={n.href} href={n.href} aria-current={current(n.href)} data-wide={n.wide}>
                 {n.label}
                 {current(n.href) && <Mark name="underline" draw stretch />}
               </Link>
@@ -125,7 +129,7 @@ export function SiteHeader({ nav }: { nav: SiteNavItem[] }) {
           <Link className={siteButton("marker", "sm", "site-header-cta-m")} href="/signup">
             Get started
           </Link>
-          {/* Replaces the two above when the page shows "Welcome back" (site.css, data-signed-in). */}
+          {/* Replaces the two above for people who are signed in (site.css, data-signed-in). */}
           <Link className={siteButton("marker", "sm", "site-header-open")} href="/overview">
             Open IFlow
           </Link>

@@ -1,7 +1,7 @@
 # Versions
 
-IFlow has one version number, like `4.1.0`. People see it at the bottom of the sidebar (it opens `/whats-new`), in the
-website's footer, and in `/api/health` as `release`.
+IFlow has one version number, like `4.1.0`. People see it at the bottom of the sidebar (it opens What's new), in the
+Help menu, in the website's footer, and in `/api/health` as `release`.
 
 | Part | Goes up when | Example |
 |---|---|---|
@@ -12,12 +12,17 @@ website's footer, and in `/api/health` as `release`.
 ## Release a version
 
 1. Set the same number in `package.json` and `src/lib/version.ts`.
-2. Add an entry at the top of `src/lib/releases.ts`: what changed, in words a user understands.
-3. Run `pnpm test`. It fails when the three don't agree.
-4. After it is live, tag the commit: `git tag -a v4.1.0 -m "IFlow 4.1.0"`, then push the tag.
+2. Add an entry at the top of `src/lib/releases.ts`: what is `new`, `better` and `fixed`, in words a user understands.
+   Give each feature the `doc` that explains it. A `picture` is optional.
+3. Update IFlow's docs in `src/content/help` for what changed, and take its pictures again if a screen looks different
+   (`scripts/site-videos/README.md`).
+4. Run `pnpm test`. It fails when the versions don't agree, or when a guide, link or picture doesn't exist.
+5. After it is live, tag the commit: `git tag -a v4.1.0 -m "IFlow 4.1.0"`, then push the tag.
 
 Use tags for these, not GitHub releases: the Download page and installed apps read the repository's *latest release*,
 which must be the Windows app.
+
+A new second number puts a yellow dot on everyone's Help button until they open What's new. A fix (third number) doesn't.
 
 ## IFlow for Windows
 

@@ -53,13 +53,13 @@ export function SectionNav({ items, label }: { items: SpyItem[]; label: string }
   );
 }
 
-/** Legal pages: the sticky "On this page" list (DESIGN §5.15). */
-export function LegalToc({ items }: { items: SpyItem[] }) {
+/** The sticky "On this page" list beside long texts: legal pages (DESIGN §5.15), docs and releases. */
+export function LegalToc({ items, title = "On this page" }: { items: SpyItem[]; title?: string }) {
   const active = useActive(items.map((i) => i.id));
   return (
     <nav className="site-toc" aria-labelledby="site-toc-title">
       <p className="site-toc-title" id="site-toc-title">
-        On this page
+        {title}
       </p>
       <ol>
         {items.map((i) => (

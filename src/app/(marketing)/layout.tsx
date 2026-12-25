@@ -8,6 +8,8 @@ const NAV: SiteNavItem[] = [
   { href: "/pricing", label: "Pricing", desc: `Free for up to ${PLANS[0].maxPeople} people` },
   { href: "/security", label: "Security", desc: "How each company’s data stays separate" },
   { href: "/download", label: "Download", desc: "For Windows. Mac and Linux coming soon" },
+  { href: "/help", label: "Docs", desc: "Short guides to every part of IFlow" },
+  { href: "/whats-new", label: "What’s new", desc: "Every release and its new features", wide: true },
   { href: "/contact", label: "Contact", desc: "Book a demo or ask us anything" },
 ];
 

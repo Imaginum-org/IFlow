@@ -125,6 +125,26 @@ from a page they have open, so people should reload after such a release.
 Code: `src/app/(app)/docs`, `src/components/docs`, `src/lib/docs`, `src/server/actions/doc.actions.ts`,
 `services/realtime`, [REALTIME.md](REALTIME.md).
 
+## Help, docs and releases
+
+IFlow's own docs explain every part of it to the people who use it. They are public, at `/help` (`/docs` is the Docs
+tool). The **?** button in the top bar has the guide for the page someone is on, the docs, What's new, the keyboard
+shortcuts and a link to ask a question; guides open in a new tab. Ctrl K finds guides too.
+
+| Part | Where |
+|---|---|
+| List of guides, their order, search words and the in-app pages they are about | `src/lib/help/articles.ts` |
+| Text of each guide, in a few simple marks | `src/content/help/<slug>.md`, marks in `src/lib/help/markdown.ts` |
+| Pictures, taken from the demo company | `public/site/help`, `scripts/site-videos/pictures.mjs` |
+| Search, in the visitor's browser | `src/lib/help/search.ts`, `src/components/site/help/HelpSearch.tsx` |
+| Releases: new, better and fixed, each with its guide | `src/lib/releases.ts`, shown by `src/components/shared/WhatsNew.tsx` in the app and `/whats-new` on the website |
+
+A yellow dot on Help means there is a release with something new that hasn't been opened in this browser. When a feature
+changes, change its guide in the same commit.
+
+**Windows button**: in a browser on Windows the top bar offers IFlow for Windows, with the download. It can be hidden
+for good, and never shows inside the app (`src/components/shared/WindowsAppButton.tsx`).
+
 ## Look
 
 The app, the website and the sign-in pages share one look: a deep petrol frame, a white sheet to work on, a yellow

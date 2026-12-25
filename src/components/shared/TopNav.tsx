@@ -1,6 +1,6 @@
 "use client";
 
-import { KeyRound, LogOut, MonitorDown, Plus, User as UserIcon, Search } from "lucide-react";
+import { KeyRound, LogOut, Plus, User as UserIcon, Search } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { useState, useEffect, useMemo, useCallback } from "react";
 import { signOut } from "next-auth/react";
@@ -17,7 +17,10 @@ import { setOffline } from "@/server/actions/ping";
 import { LogoMark } from "./LogoMark";
 import { Button, Dialog, Menu, MenuItem, MenuLabel, MenuSeparator } from "@/components/ui";
 import { avatarTextColor } from "./avatar-text";
-import { isDesktopApp } from "@/lib/desktop/bridge";
+import { HelpMenu } from "./HelpMenu";
+import { WindowsAppButton, canUseWindowsApp } from "./WindowsAppButton";
+import { WindowsLogo } from "@/components/site/WindowsLogo";
+import { rememberSignedIn } from "@/lib/signed-in-hint";
 
 interface TopNavProps {
   displayName: string;
@@ -66,7 +69,8 @@ export function TopNav({ displayName, avatarColor, isAdmin, role, projects, acti
 
   useEffect(() => {
     setIsMac(/Mac|iPhone|iPad/.test(navigator.platform));
-    setOfferApp(/Windows NT/.test(navigator.userAgent) && !isDesktopApp());
+    setOfferApp(canUseWindowsApp());
+    rememberSignedIn(true); // the website then offers "Open IFlow"
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
@@ -85,6 +89,7 @@ export function TopNav({ displayName, avatarColor, isAdmin, role, projects, acti
   const handleLogoutConfirm = async () => {
     setIsLoggingOut(true);
     await setOffline();
+    rememberSignedIn(false);
     await signOut({ callbackUrl: "/login" });
   };
 
@@ -156,6 +161,8 @@ export function TopNav({ displayName, avatarColor, isAdmin, role, projects, acti
             <Search size={15} />
           </button>
 
+          <WindowsAppButton />
+          <HelpMenu />
           <ThemeToggle />
 
           {/* IFlow's own infrastructure: IFlow staff only. */}
@@ -203,7 +210,7 @@ export function TopNav({ displayName, avatarColor, isAdmin, role, projects, acti
                 Change password
               </MenuItem>
               {offerApp && (
-                <MenuItem href="/download" icon={<MonitorDown size={15} />}>
+                <MenuItem href="/download" icon={<WindowsLogo size={14} className="mx-px" />}>
                   Get the Windows app
                 </MenuItem>
               )}

@@ -12,6 +12,8 @@ const COLUMNS: { id: string; title: string; links: { label: string; href: string
       { label: "Meetings", href: "/features#meetings" },
       { label: "Wiki", href: "/features#wiki" },
       { label: "IFlow for Windows", href: "/download" },
+      { label: "Docs", href: "/help" },
+      { label: "What’s new", href: "/whats-new" },
       { label: "Pricing", href: "/pricing" },
     ],
   },
@@ -21,7 +23,6 @@ const COLUMNS: { id: string; title: string; links: { label: string; href: string
     links: [
       { label: "Contact sales", href: "/contact" },
       { label: "Security", href: "/security" },
-      { label: "What’s new", href: "/whats-new" },
       { label: "Create a workspace", href: "/signup" },
       { label: "Sign in", href: "/login" },
     ],

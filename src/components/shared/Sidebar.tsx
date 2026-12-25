@@ -3,9 +3,10 @@
 import Link from "next/link";
 import { APP_VERSION } from "@/lib/version";
 import { usePathname, useRouter } from "next/navigation";
-import { X, PanelLeftClose, PanelLeftOpen, Plus, Code2, PenTool, Megaphone, Kanban, Trash2, Star, StarOff, ChevronRight, Clock, Ellipsis, MoreHorizontal, SlidersHorizontal } from "lucide-react";
+import { X, PanelLeftClose, PanelLeftOpen, Plus, Code2, PenTool, Megaphone, Kanban, Trash2, Star, StarOff, ChevronRight, CircleHelp, Clock, Ellipsis, MoreHorizontal, SlidersHorizontal } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { OPEN_NAV_EVENT } from "./MobileTabBar";
+import { OPEN_WHATS_NEW_EVENT } from "./HelpMenu";
 import type { Board, Project, User } from "@prisma/client";
 import { CreateBoardModal } from "../board/CreateBoardModal";
 import { ProjectSwitcher } from "./ProjectSwitcher";
@@ -377,6 +378,10 @@ export function Sidebar({ isAdmin, isManager, projects, activeProject, boards, u
               <button type="button" onClick={() => setCustomizing(true)} className={cn(ROW, "w-full gap-2.5 text-muted-foreground hover:text-foreground hover:bg-foreground/[0.05]")}>
                 <SlidersHorizontal size={15} className="shrink-0" /> Customize sidebar
               </button>
+              {/* Phones have no Help button in the top bar. */}
+              <a href="/help" target="_blank" rel="noopener" className={cn(ROW, "sm:hidden gap-2.5 text-muted-foreground hover:text-foreground hover:bg-foreground/[0.05]")}>
+                <CircleHelp size={15} className="shrink-0" /> IFlow docs
+              </a>
             </div>
           )}
         </div>
@@ -397,9 +402,18 @@ export function Sidebar({ isAdmin, isManager, projects, activeProject, boards, u
             <img src="/imaginum_logo.png" alt="Imaginum" className="h-4 w-4 rounded-full object-cover opacity-80" />
             <span className="text-xs">IFlow by Imaginum</span>
           </a>
-          <Link href="/whats-new" title="What’s new" className="py-1 text-2xs tabular-nums text-muted-foreground hover:text-foreground transition-colors">
+          <button
+            type="button"
+            title="What’s new"
+            aria-label={`What’s new. IFlow ${APP_VERSION}`}
+            onClick={() => {
+              setMobileOpen(false);
+              window.dispatchEvent(new CustomEvent(OPEN_WHATS_NEW_EVENT));
+            }}
+            className="py-1 text-2xs tabular-nums text-muted-foreground hover:text-foreground transition-colors rounded focus-visible:outline-none focus-visible:shadow-focus"
+          >
             v{APP_VERSION}
-          </Link>
+          </button>
         </div>
       )}
     </nav>

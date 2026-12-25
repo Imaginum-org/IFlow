@@ -16,3 +16,12 @@ app with a fictional company, Brightside Studio. Record them again when these sc
    Recording changes the data (a card moves, a review is approved), so seed again before repeating a scene.
 5. Look at `$TOOLS_DIR/out/<name>-sheet.png`, then copy the `.mp4` and `.jpg` files to `public/site/videos/`. If what
    happens in a clip changed, update its description in `src/components/site/videos.ts`.
+
+## Pictures in IFlow's docs
+
+The pictures on `/help` and `/whats-new` (`public/site/help/*.webp`) show the same company. With steps 1 to 3 done:
+
+1. `npx tsx scripts/site-videos/pictures-seed.ts` adds sprints, releases, teams, expenses and chat to it.
+2. `node scripts/site-videos/pictures.mjs` takes them all, or only the ones you name: `pictures.mjs board,chat`. It also
+   writes their sizes to `src/lib/help/pictures.ts`.
+3. Look at them before you commit. Use a production build: the development server is too slow for this.

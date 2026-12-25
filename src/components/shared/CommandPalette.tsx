@@ -2,9 +2,11 @@
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { BookOpen, CornerDownLeft, Folder, History, Kanban, Keyboard, Layers, Loader2, MessagesSquare, Plus, Search, SquareCheckBig, User } from "lucide-react";
+import { BookOpen, CircleHelp, CornerDownLeft, Folder, History, Kanban, Keyboard, Layers, Loader2, MessagesSquare, Plus, Search, Sparkles, SquareCheckBig, User } from "lucide-react";
 import { readRecentIssues } from "@/lib/shortcuts/recent-issues";
 import { OPEN_SHORTCUTS_EVENT } from "./KeyboardShortcuts";
+import { OPEN_WHATS_NEW_EVENT } from "./HelpMenu";
+import { ARTICLES, helpHref } from "@/lib/help/articles";
 import { CREATE_ISSUE_EVENT } from "@/components/board/CreateIssueDialog";
 import type { Project } from "@prisma/client";
 import { setProjectCookie } from "@/app/(app)/actions";
@@ -15,7 +17,7 @@ import { useViewer } from "./ViewerContext";
 import { Kbd, useModalOverlay } from "@/components/ui";
 import { cn } from "@/lib/utils";
 
-type Group = "Recent issues" | "Actions" | "Go to" | "Boards" | "Projects" | "Issues" | "People" | "Docs" | "Page Tracker" | "Messages";
+type Group = "Recent issues" | "Actions" | "Go to" | "Boards" | "Projects" | "Issues" | "People" | "Docs" | "Page Tracker" | "Messages" | "Guides";
 
 interface Command {
   id: string;
@@ -104,6 +106,16 @@ function PaletteDialog({
           setTimeout(() => window.dispatchEvent(new CustomEvent(OPEN_SHORTCUTS_EVENT)), 0);
         },
       },
+      {
+        id: "action:whats-new",
+        group: "Actions",
+        label: "What’s new in IFlow",
+        icon: Sparkles,
+        run: () => {
+          onClose();
+          setTimeout(() => window.dispatchEvent(new CustomEvent(OPEN_WHATS_NEW_EVENT)), 0);
+        },
+      },
     ];
     const recents: Command[] = recent.map((r) => ({
       id: `recent:${r.id}`,
@@ -178,7 +190,24 @@ function PaletteDialog({
     const q = trimmed.toLowerCase();
     // Recent issues match on their key too ("dev-4").
     const local = q ? commands.filter((c) => c.label.toLowerCase().includes(q) || (c.group === "Recent issues" && c.hint?.toLowerCase().includes(q))) : commands;
-    if (!remote) return local;
+    // Guides to IFlow itself come last, and only once someone types what they are after.
+    const guides: Command[] =
+      q.length < SEARCH_MIN_LENGTH
+        ? []
+        : ARTICLES.filter((a) => `${a.title} ${a.words ?? ""}`.toLowerCase().includes(q))
+            .slice(0, 4)
+            .map((a) => ({
+              id: `guide:${a.slug}`,
+              group: "Guides",
+              label: a.title,
+              hint: "IFlow docs",
+              icon: CircleHelp,
+              run: () => {
+                onClose();
+                window.open(helpHref(a.slug), "_blank", "noopener");
+              },
+            }));
+    if (!remote) return [...local, ...guides];
     const go = (href: string) => () => {
       onClose();
       router.push(href);
@@ -190,6 +219,7 @@ function PaletteDialog({
       ...remote.wiki.map((w) => ({ id: `wiki:${w.id}`, group: "Docs" as const, label: w.title, icon: BookOpen, run: go(w.href) })),
       ...remote.tracker.map((p) => ({ id: `tracker:${p.id}`, group: "Page Tracker" as const, label: p.name, icon: Layers, run: go(p.href) })),
       ...remote.messages.map((m) => ({ id: `message:${m.id}`, group: "Messages" as const, label: m.snippet, hint: `${m.author} in ${m.where}`, icon: MessagesSquare, run: go(m.href) })),
+      ...guides,
     ];
   }, [commands, trimmed, remote, onClose, router]);
 

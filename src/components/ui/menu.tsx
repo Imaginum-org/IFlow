@@ -311,6 +311,7 @@ export function MenuItem({
   children,
   onSelect,
   href,
+  newTab,
   icon,
   danger,
   disabled,
@@ -324,6 +325,8 @@ export function MenuItem({
   onSelect?: () => void;
   /** Renders a link; the menu closes and the page navigates. */
   href?: string;
+  /** With `href`: open it in a new tab, so people keep their place. */
+  newTab?: boolean;
   icon?: React.ReactNode;
   danger?: boolean;
   disabled?: boolean;
@@ -350,6 +353,14 @@ export function MenuItem({
     className: cls,
   } as const;
 
+  if (href && newTab) {
+    return (
+      <a href={href} target="_blank" rel="noopener" {...common} onClick={() => close(false)}>
+        {icon}
+        {children}
+      </a>
+    );
+  }
   if (href) {
     return (
       <Link href={href} {...common} onClick={() => close(false)}>
