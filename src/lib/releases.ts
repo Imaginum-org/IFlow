@@ -6,6 +6,19 @@ export type Release = { version: string; /** YYYY-MM-DD */ date: string; title: 
 
 export const RELEASES: Release[] = [
   {
+    version: "4.2.0",
+    date: "2026-12-25",
+    title: "Admins choose each person’s tools",
+    changes: [
+      "Admin has a new page, Tools and access: turn a tool off for everyone, for Members, for Managers or for one person. It disappears from their menus and its address stays closed.",
+      "Every person has a page in Admin with their name, department, role, tools, boards and environments together.",
+      "Admins can reactivate someone they deactivated, and change a person’s name and department.",
+      "Members only see the expenses they paid for or have a share in. Admins and Managers still see all of them.",
+      "You only see the environments someone gave you access to. Before, everyone could read their names.",
+      "The audit log also records tools, environments, expenses, and projects that are renamed or deleted.",
+    ],
+  },
+  {
     version: "4.1.1",
     date: "2026-12-25",
     title: "A tidier website",

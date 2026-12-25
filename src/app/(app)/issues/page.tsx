@@ -6,6 +6,8 @@ import { viewerOf } from "@/lib/authz/boards";
 import { parseFilters } from "@/lib/issues/filters";
 import { listIssues } from "@/lib/issues/query";
 import { IssueList } from "@/components/issues/IssueList";
+import { ToolClosed } from "@/components/shared/ToolClosed";
+import { toolIsClosed } from "@/lib/authz/tools";
 
 export const metadata: Metadata = { title: "All issues — IFlow" };
 
@@ -16,6 +18,7 @@ type Props = { searchParams: Promise<Record<string, string | string[] | undefine
  * and anything assigned to them elsewhere. Same filters, bulk edit and export as a board's list.
  */
 export default async function AllIssuesPage({ searchParams }: Props) {
+  if (await toolIsClosed("issues")) return <ToolClosed tool="issues" />;
   const [sp, session] = await Promise.all([searchParams, getCachedSession()]);
   if (!session?.user) return null;
   const filters = parseFilters(sp);

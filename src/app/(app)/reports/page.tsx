@@ -3,10 +3,14 @@ import { prisma } from "@/lib/prisma";
 import { ReportsClientLoader } from "./ReportsClientLoader";
 import { getActiveProject } from "@/lib/project";
 import { ticketAccessWhere, viewerOf } from "@/lib/authz/boards";
+import { seesAllExpenses } from "@/lib/authz/expenses";
+import { hasTool } from "@/lib/tools";
 import { companyTimeZone, MAX_SERIES_ROWS, warnIfCapped } from "@/lib/dashboard/queries";
 import { averageCycleDays, buildReport } from "@/lib/dashboard/report";
 import { bucketDays, dayStartUtc, lastNDays } from "@/lib/dashboard/series";
 import type { Metadata } from "next";
+import { ToolClosed } from "@/components/shared/ToolClosed";
+import { toolIsClosed } from "@/lib/authz/tools";
 
 export const metadata: Metadata = { title: "Reports - IFlow" };
 
@@ -15,6 +19,7 @@ export default async function ReportsPage({
 }: {
   searchParams: Promise<{ range?: string }>;
 }) {
+  if (await toolIsClosed("reports")) return <ToolClosed tool="reports" />;
   const session = await auth();
   if (!session?.user) return null;
 
@@ -44,6 +49,9 @@ export default async function ReportsPage({
     orderBy: { displayName: "asc" },
   });
 
+  // The company's spending: only for people who see every expense.
+  const showSpend = seesAllExpenses(session.user.role) && hasTool(session.user, "expenses");
+
   const [createdCount, overdueTickets, completedTickets, activeTickets, expenses] = await Promise.all([
     prisma.ticket.count({
       where: { ...baseFilter, createdAt: { gte: startDate } },
@@ -72,11 +80,13 @@ export default async function ReportsPage({
       select: { assigneeId: true },
     }),
     // Expenses for Budget Burn Rate
-    prisma.expense.findMany({
-      where: { date: { gte: startDate } },
-      select: { amount: true, date: true },
-      orderBy: { date: "asc" },
-    }),
+    showSpend
+      ? prisma.expense.findMany({
+          where: { date: { gte: startDate } },
+          select: { amount: true, date: true },
+          orderBy: { date: "asc" },
+        })
+      : Promise.resolve([]),
   ]);
 
   warnIfCapped("reports", completedTickets.length);
@@ -111,7 +121,7 @@ export default async function ReportsPage({
       stats={{ createdCount, completedInRange: completedTickets.length, overdueCount: overdueTickets.length, avgCycleTime }}
       overdueTickets={overdueTickets}
       report={reportForClient}
-      budgetData={budgetData}
+      budgetData={showSpend ? budgetData : null}
       users={users}
       currentRange={range}
     />

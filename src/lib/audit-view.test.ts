@@ -43,6 +43,28 @@ test("workspace, boards, imports and GitHub", () => {
   assert.equal(auditSentence(row("something.new_thing")), "something new thing");
 });
 
+test("tools, access and a person's details", () => {
+  const asha = { targetName: "Asha" };
+  assert.equal(
+    auditSentence(row("workspace.tools_changed", { company: { off: ["expenses"], on: [] }, member: { off: ["github", "environments"], on: [] }, manager: { off: [], on: ["chat"] } })),
+    "turned off Project Expenses for everyone; turned off GitHub Tracker, Environments for Members; turned on Chat for Managers",
+  );
+  assert.equal(auditSentence(row("member.tools_changed", { off: ["github"], on: ["docs"], role: ["chat"] }, asha)), "changed Asha's tools: turned off GitHub Tracker; turned on Docs; set Chat back to follow the role");
+  assert.equal(auditSentence(row("member.details_changed", { nameFrom: "Asha", nameTo: "Asha R", departmentFrom: "DEV", departmentTo: "DESIGN" }, asha)), "renamed Asha to Asha R and moved them from Dev to Design");
+  assert.equal(auditSentence(row("member.details_changed", { departmentFrom: "DEV", departmentTo: "GENERAL" }, asha)), "moved Asha from Dev to General");
+  assert.equal(auditSentence(row("member.reactivated", null, asha)), "reactivated Asha");
+  assert.equal(auditSentence(row("member.environment_access_changed", { name: "Staging", level: "view" }, asha)), "gave Asha view access to the environment Staging");
+});
+
+test("projects, environments and expenses", () => {
+  assert.equal(auditSentence(row("project.deleted", { name: "Old site", boards: 2, issues: 1 })), "deleted the project Old site with its 2 boards and 1 issue");
+  assert.equal(auditSentence(row("project.deleted", { name: "Empty", boards: 0, issues: 0 })), "deleted the project Empty");
+  assert.equal(auditSentence(row("environment.access_changed", { name: "Staging", canView: 2, canEdit: 1 })), "changed who can open the environment Staging: 2 can view, 1 can edit");
+  assert.equal(auditSentence(row("environment.variables_saved", { name: "Staging", keys: ["A", "B", "C", "D", "E", "F"], count: 6 })), "saved A, B, C, D and 2 more in the environment Staging");
+  assert.equal(auditSentence(row("environment.variable_deleted", { name: "Staging", keys: ["API_KEY"] })), "deleted API_KEY from the environment Staging");
+  assert.equal(auditSentence(row("expense.deleted", { name: "Team lunch", amount: 1250.5 })), "deleted the expense Team lunch (₹1,250.5)");
+});
+
 test("staff are never named to customers", () => {
   assert.equal(auditActor({ actorId: null, actorName: null, meta: { staffUserId: "staff_1" } }), "IFlow staff");
   assert.equal(auditActor({ actorId: "u9", actorName: null, meta: null }), "A removed user");

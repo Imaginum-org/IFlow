@@ -9,7 +9,7 @@ const userSelect = { id: true, displayName: true, avatarColor: true } as const;
 /** Everything the work-item drawer shows. Read-only; any active user may call it. */
 export async function getWorkItemDetail(input: { workItemId: string }) {
   try {
-    const actor = await requireActor();
+    const actor = await requireActor("tracker");
     const id = z.string().cuid().safeParse(input?.workItemId);
     if (!id.success) return fail("Invalid request");
 

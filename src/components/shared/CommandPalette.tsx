@@ -33,7 +33,6 @@ const SEARCH_DEBOUNCE_MS = 200;
 export function CommandPalette(props: {
   open: boolean;
   onClose: () => void;
-  isAdmin: boolean;
   boards: { id: string; name: string }[];
   projects: Project[];
   activeProjectId: string;
@@ -45,19 +44,18 @@ export function CommandPalette(props: {
 
 function PaletteDialog({
   onClose,
-  isAdmin,
   boards,
   projects,
   activeProjectId,
 }: {
   onClose: () => void;
-  isAdmin: boolean;
   boards: { id: string; name: string }[];
   projects: Project[];
   activeProjectId: string;
 }) {
   const router = useRouter();
-  const { isPlatformAdmin, id: viewerId } = useViewer();
+  const viewer = useViewer();
+  const viewerId = viewer.id;
   const [query, setQuery] = useState("");
   // Read once per opening: the palette is mounted only while open.
   const [recent] = useState(() => readRecentIssues(viewerId));
@@ -116,10 +114,9 @@ function PaletteDialog({
       run: go(`/browse/${encodeURIComponent(r.key)}`),
     }));
     const nav: Command[] = [
-      ...NAV_GROUPS.flatMap((g) => g.items)
-        .filter((i) => canSeeNavItem(i, { isAdmin, isPlatformAdmin }))
+      ...[...NAV_GROUPS.flatMap((g) => g.items), ...PALETTE_EXTRAS]
+        .filter((i) => canSeeNavItem(i, viewer))
         .map((i) => ({ id: `nav:${i.href}`, group: "Go to" as const, label: i.label, icon: i.icon, run: go(i.href) })),
-      ...PALETTE_EXTRAS.map((i) => ({ id: `nav:${i.href}`, group: "Go to" as const, label: i.label, icon: i.icon, run: go(i.href) })),
     ];
     const brd: Command[] = boards.map((b) => ({
       id: `board:${b.id}`,
@@ -142,7 +139,7 @@ function PaletteDialog({
         },
       }));
     return [...recents, ...actions, ...nav, ...brd, ...prj];
-  }, [recent, boards, projects, activeProjectId, isAdmin, isPlatformAdmin, router, onClose]);
+  }, [recent, boards, projects, activeProjectId, viewer, router, onClose]);
 
   const trimmed = query.trim();
   const canSearch = trimmed.length >= SEARCH_MIN_LENGTH;

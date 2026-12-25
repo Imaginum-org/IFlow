@@ -1,6 +1,7 @@
 "use server";
 
 import { auth } from "@/lib/auth";
+import { toolRefusal } from "@/lib/authz/tools";
 import { prisma } from "@/lib/prisma";
 import { rateLimit } from "@/lib/rate-limit";
 import { isId } from "@/lib/validators";
@@ -18,6 +19,8 @@ export async function getGithubOverview(input: { projectId: string }): Promise<G
   try {
     const session = await auth();
     if (!session?.user?.id) return { success: false, error: "Unauthorized" };
+    const off = toolRefusal(session.user, "github");
+    if (off) return off;
     if (!isId(input?.projectId)) return { success: false, error: "Project not found" };
     if (!(await rateLimit(`github:user:${session.user.id}`, 20, 60_000)).ok) {
       return { success: false, error: "Too many refreshes. Wait a minute.", code: "rate_limited" };

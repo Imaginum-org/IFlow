@@ -7,6 +7,7 @@ import { authConfig } from "@/lib/auth.config";
 import { clientIp } from "@/lib/rate-limit";
 import { reserveLoginAttempt } from "@/lib/login-limit";
 import { log } from "@/lib/log";
+import { cleanTools, closedTools, type ToolKey } from "@/lib/tools";
 
 // Sign-in runs before there is a session (so before there is an organization):
 // it uses the unscoped client and looks the user up by globally-unique email/username.
@@ -23,6 +24,16 @@ export function orgAllowsSignIn(status: OrgStatus): boolean {
   return status === "ACTIVE" || status === "TRIAL";
 }
 
+/** The columns that decide which tools someone has (Admin → Tools and access). */
+const ORG_TOOLS = { toolsOff: true, memberToolsOff: true, managerToolsOff: true } as const;
+type ToolColumns = { role: Role; toolsOn: string[]; toolsOff: string[]; organization: { toolsOff: string[]; memberToolsOff: string[]; managerToolsOff: string[] } };
+const toolsClosedTo = (u: ToolColumns): ToolKey[] =>
+  closedTools(
+    u.role,
+    { company: cleanTools(u.organization.toolsOff), member: cleanTools(u.organization.memberToolsOff), manager: cleanTools(u.organization.managerToolsOff) },
+    { on: cleanTools(u.toolsOn), off: cleanTools(u.toolsOff) },
+  );
+
 type ProfileRow = {
   mustChangePassword: boolean;
   isActive: boolean;
@@ -34,7 +45,9 @@ type ProfileRow = {
   emailVerifiedAt: Date | null;
   sessionVersion: number;
   organizationId: string;
-  organization: { slug: string; name: string; status: OrgStatus };
+  toolsOn: string[];
+  toolsOff: string[];
+  organization: { slug: string; name: string; status: OrgStatus; toolsOff: string[]; memberToolsOff: string[]; managerToolsOff: string[] };
 };
 const PROFILE_TTL_MS = 30_000;
 /** If the database can't be reached, a session is kept on its last check for at most this long. */
@@ -69,7 +82,9 @@ async function getProfile(id: string): Promise<ProfileRow | null> {
         emailVerifiedAt: true,
         sessionVersion: true,
         organizationId: true,
-        organization: { select: { slug: true, name: true, status: true } },
+        toolsOn: true,
+        toolsOff: true,
+        organization: { select: { slug: true, name: true, status: true, ...ORG_TOOLS } },
       },
     })
     .then((value) => {
@@ -85,6 +100,11 @@ async function getProfile(id: string): Promise<ProfileRow | null> {
 /** Drop a user's cached profile (call after password/role/active/org changes). */
 export function invalidateProfile(id: string) {
   profileCache.delete(id);
+}
+
+/** Drop the cached profiles of a whole company (call after changing its tools). */
+export function invalidateOrgProfiles(orgId: string) {
+  for (const [id, hit] of profileCache) if (hit.value?.organizationId === orgId) profileCache.delete(id);
 }
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
@@ -116,7 +136,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
 
         const user = await basePrisma.user.findUnique({
           where: identifier.includes("@") ? { email: identifier } : { username: identifier },
-          include: { organization: { select: { id: true, slug: true, name: true, status: true } } },
+          include: { organization: { select: { id: true, slug: true, name: true, status: true, ...ORG_TOOLS } } },
         });
 
         // Same response for "no such user", "inactive" and "wrong password": no account probing.
@@ -143,6 +163,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           orgName: user.organization.name,
           isPlatformAdmin: user.isPlatformAdmin,
           hasVerifiedEmail: !!user.emailVerifiedAt,
+          toolsOff: toolsClosedTo(user),
           sv: user.sessionVersion,
         };
       },
@@ -169,6 +190,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         token.orgName = user.orgName;
         token.isPlatformAdmin = user.isPlatformAdmin;
         token.hasVerifiedEmail = user.hasVerifiedEmail;
+        token.toolsOff = user.toolsOff;
         token.sv = user.sv ?? 0;
         (token as { checkedAt?: number }).checkedAt = Date.now();
         return token;
@@ -195,6 +217,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           token.orgName = db.organization.name;
           token.isPlatformAdmin = db.isPlatformAdmin;
           token.hasVerifiedEmail = !!db.emailVerifiedAt;
+          token.toolsOff = toolsClosedTo(db);
           (token as { checkedAt?: number }).checkedAt = Date.now();
         } catch (error) {
           log.warn("auth.session.recheck_failed", { userId: token.id, error });

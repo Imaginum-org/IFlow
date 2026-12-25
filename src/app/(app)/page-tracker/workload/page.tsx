@@ -5,11 +5,14 @@ import { redirect } from "next/navigation";
 import { getCachedSession, getCachedActiveProject } from "@/lib/queries";
 import { getWorkload } from "@/lib/page-tracker/queries";
 import { WorkloadClient } from "@/components/page-tracker/WorkloadClient";
+import { ToolClosed } from "@/components/shared/ToolClosed";
+import { toolIsClosed } from "@/lib/authz/tools";
 
 export const metadata: Metadata = { title: "Workload — Page Tracker — IFlow" };
 export const dynamic = "force-dynamic";
 
 export default async function WorkloadPage() {
+  if (await toolIsClosed("tracker")) return <ToolClosed tool="tracker" />;
   const [session, project] = await Promise.all([getCachedSession(), getCachedActiveProject()]);
   if (!session?.user || !project) return null;
   // Team workload is a lead view (it is visibility, not a performance ranking).

@@ -193,8 +193,8 @@ export function EnvironmentsClient({
           {environments.length === 0 ? (
             <EmptyState
               sketch="branch"
-              title="No environments yet"
-              description="Environments store API keys and secrets securely, per project, with read and write access you control."
+              title={isAdmin ? "No environments yet" : "No environments shared with you"}
+              description={isAdmin ? "Environments store API keys and secrets securely, per project, with read and write access you control." : "They hold a project’s API keys and secrets. Ask an admin if you need one."}
               action={isAdmin ? <Button variant="primary" onClick={() => setIsModalOpen(true)}><Plus size={15} /> Create environment</Button> : undefined}
             />
           ) : visible.length === 0 ? (

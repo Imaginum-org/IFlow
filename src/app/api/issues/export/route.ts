@@ -6,6 +6,7 @@
  */
 import { NextResponse, type NextRequest } from "next/server";
 import { auth } from "@/lib/auth";
+import { hasTool, toolOffMessage } from "@/lib/tools";
 import { assertBoardAccess, BoardAccessError, viewerOf } from "@/lib/authz/boards";
 import { parseFilters } from "@/lib/issues/filters";
 import { EXPORT_LIMIT, listIssues } from "@/lib/issues/query";
@@ -32,6 +33,7 @@ export async function GET(req: NextRequest) {
     const params = req.nextUrl.searchParams;
     const boardId = params.get("boardId");
     let fileBase = "issues";
+    if (!boardId && !hasTool(session.user, "issues")) return NextResponse.json({ error: toolOffMessage("issues") }, { status: 403 });
     if (boardId) {
       if (!/^[A-Za-z0-9_-]{1,40}$/.test(boardId)) return NextResponse.json({ error: "not found" }, { status: 404 });
       await assertBoardAccess(viewer, boardId);

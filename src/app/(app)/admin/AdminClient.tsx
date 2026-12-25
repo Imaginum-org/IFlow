@@ -1,23 +1,21 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { toast } from "sonner";
-import { KeyRound, Plus, Search, ShieldCheck, UserX, Users, UserCheck, Crown, ScrollText, Upload } from "lucide-react";
-import { deactivateUser, resetPassword, updateUserRole } from "@/server/actions/user.actions";
+import { KeyRound, Plus, Search, ShieldCheck, SlidersHorizontal, UserX, Users, UserCheck, Crown, Upload } from "lucide-react";
 import { Avatar, DepartmentTag } from "@/components/shared";
 import { CreateUserModal } from "@/app/(app)/people/CreateUserModal";
-import { Badge, Button, buttonStyles, Card, Dialog, EmptyState, Field, IconButton, Input, SectionLabel, Select, StatCard, StatGroup } from "@/components/ui";
+import { Badge, Button, buttonStyles, Card, EmptyState, IconButton, Input, SectionLabel, Select, StatCard, StatGroup } from "@/components/ui";
 import type { Branding } from "@/lib/branding";
 import { WorkspaceBrandingCard } from "./WorkspaceBrandingCard";
 import { DefaultAccessCard } from "./DefaultAccessCard";
 import { GithubCard } from "./GithubCard";
+import { AdminHeader } from "./AdminHeader";
+import { DeactivateDialog, ReactivateDialog, ResetPasswordDialog, RoleDialog, type Role } from "./person-dialogs";
 import type { AccessDefaults } from "@/lib/authz/default-access";
 import type { GithubAdminView } from "@/lib/github-app/admin-view";
 import Link from "next/link";
 import { Suspense } from "react";
-
-type Role = "ADMIN" | "MANAGER" | "MEMBER";
 
 interface AdminUser {
   id: string;
@@ -41,22 +39,19 @@ interface AdminClientProps {
 
 const ROLE_TONE = { ADMIN: "primary", MANAGER: "purple", MEMBER: "neutral" } as const;
 
-export function AdminClient({ users: initialUsers, currentUserId, branding, accessDefaults, github }: AdminClientProps) {
+export function AdminClient({ users, currentUserId, branding, accessDefaults, github }: AdminClientProps) {
   const router = useRouter();
-  const [users, setUsers] = useState(initialUsers);
   const [showCreate, setShowCreate] = useState(false);
-  const [busy, setBusy] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [roleFilter, setRoleFilter] = useState<"all" | Role>("all");
 
-  // Dialog state replaces the native prompt()/confirm() calls (blocked in many browsers, inaccessible).
-  const [resetFor, setResetFor] = useState<AdminUser | null>(null);
-  const [tempPassword, setTempPassword] = useState("");
-  const [deactivateFor, setDeactivateFor] = useState<AdminUser | null>(null);
-  const [roleChange, setRoleChange] = useState<{ user: AdminUser; role: Role } | null>(null);
-
-  // New users are created in a shared dialog and arrive via the server refresh.
-  useEffect(() => setUsers(initialUsers), [initialUsers]);
+  // One dialog at a time; the table shows the result once the page has refreshed.
+  const [dialog, setDialog] = useState<{ kind: "password" | "deactivate" | "reactivate"; user: AdminUser } | { kind: "role"; user: AdminUser; role: Role } | null>(null);
+  const close = () => setDialog(null);
+  const done = () => {
+    setDialog(null);
+    router.refresh();
+  };
 
   const stats = useMemo(
     () => ({
@@ -74,51 +69,13 @@ export function AdminClient({ users: initialUsers, currentUserId, branding, acce
       (u.displayName + " " + u.username).toLowerCase().includes(query.trim().toLowerCase())
   );
 
-  const doReset = async () => {
-    if (!resetFor) return;
-    setBusy(resetFor.id + "-reset");
-    const result = await resetPassword({ userId: resetFor.id, newTempPassword: tempPassword });
-    setBusy(null);
-    if (!result.success) return toast.error(result.error);
-    toast.success(`Password reset for ${resetFor.displayName}`, { description: "They’ll be asked to choose a new one at next sign-in." });
-    setUsers((prev) => prev.map((u) => (u.id === resetFor.id ? { ...u, mustChangePassword: true } : u)));
-    setResetFor(null);
-    setTempPassword("");
-  };
-
-  const doDeactivate = async () => {
-    if (!deactivateFor) return;
-    setBusy(deactivateFor.id);
-    const result = await deactivateUser({ userId: deactivateFor.id });
-    setBusy(null);
-    if (!result.success) return toast.error(result.error);
-    toast.success(`${deactivateFor.displayName} deactivated`);
-    setUsers((prev) => prev.map((u) => (u.id === deactivateFor.id ? { ...u, isActive: false } : u)));
-    setDeactivateFor(null);
-  };
-
-  const doRoleChange = async () => {
-    if (!roleChange) return;
-    setBusy(roleChange.user.id + "-role");
-    const result = await updateUserRole({ userId: roleChange.user.id, newRole: roleChange.role });
-    setBusy(null);
-    if (!result.success) return toast.error(result.error);
-    toast.success(`${roleChange.user.displayName} is now ${roleChange.role.toLowerCase()}`);
-    setUsers((prev) => prev.map((u) => (u.id === roleChange.user.id ? { ...u, role: roleChange.role } : u)));
-    setRoleChange(null);
-  };
-
   return (
     <div className="w-full px-4 sm:px-6 lg:px-10 py-6 max-w-6xl mx-auto space-y-5 animate-fade-in">
-      <div className="flex flex-wrap items-center gap-2">
-        <h1 className="page-title mr-auto">Admin</h1>
+      <AdminHeader active="home">
         <Link href="/import" className={buttonStyles("secondary", "sm")}>
           <Upload size={14} /> Import from Jira or Trello
         </Link>
-        <Link href="/admin/audit" className={buttonStyles("secondary", "sm")}>
-          <ScrollText size={14} /> Audit log
-        </Link>
-      </div>
+      </AdminHeader>
       <WorkspaceBrandingCard initial={branding} />
       <DefaultAccessCard initial={accessDefaults} />
       <Suspense>
@@ -173,7 +130,7 @@ export function AdminClient({ users: initialUsers, currentUserId, branding, acce
                         <Avatar displayName={user.displayName} avatarColor={user.avatarColor} size="sm" />
                         <div className="min-w-0">
                           <p className="text-base font-semibold text-foreground truncate">
-                            {user.displayName} {user.id === currentUserId && <span className="text-2xs text-muted-foreground font-normal">(you)</span>}
+                            <Link href={`/admin/people/${user.id}`} className="hover:underline underline-offset-2">{user.displayName}</Link> {user.id === currentUserId && <span className="text-2xs text-muted-foreground font-normal">(you)</span>}
                           </p>
                           {user.mustChangePassword && <span className="text-2xs text-amber-500">Must change password</span>}
                         </div>
@@ -193,8 +150,7 @@ export function AdminClient({ users: initialUsers, currentUserId, branding, acce
                       ) : (
                         <Select
                           value={user.role}
-                          onChange={(e) => setRoleChange({ user, role: e.target.value as Role })}
-                          disabled={busy === user.id + "-role"}
+                          onChange={(e) => setDialog({ kind: "role", user, role: e.target.value as Role })}
                           className="!w-auto !min-h-8 !py-1 text-sm"
                           aria-label={`Role for ${user.displayName}`}
                         >
@@ -211,12 +167,20 @@ export function AdminClient({ users: initialUsers, currentUserId, branding, acce
                     </td>
                     <td className="px-5 py-3">
                       <div className="flex justify-end gap-1">
-                        <IconButton label={`Reset password for ${user.displayName}`} onClick={() => { setResetFor(user); setTempPassword(""); }} className="hover:!text-amber-500">
+                        <Link href={`/admin/people/${user.id}`} className={buttonStyles("ghost", "sm")} aria-label={`Manage ${user.displayName}`}>
+                          <SlidersHorizontal size={14} /> Manage
+                        </Link>
+                        <IconButton label={`Reset password for ${user.displayName}`} onClick={() => setDialog({ kind: "password", user })} className="hover:!text-amber-500">
                           <KeyRound size={15} />
                         </IconButton>
                         {user.id !== currentUserId && user.isActive && (
-                          <IconButton label={`Deactivate ${user.displayName}`} onClick={() => setDeactivateFor(user)} className="hover:!text-red-500">
+                          <IconButton label={`Deactivate ${user.displayName}`} onClick={() => setDialog({ kind: "deactivate", user })} className="hover:!text-red-500">
                             <UserX size={15} />
+                          </IconButton>
+                        )}
+                        {!user.isActive && (
+                          <IconButton label={`Reactivate ${user.displayName}`} onClick={() => setDialog({ kind: "reactivate", user })} className="hover:!text-success">
+                            <UserCheck size={15} />
                           </IconButton>
                         )}
                       </div>
@@ -238,70 +202,10 @@ export function AdminClient({ users: initialUsers, currentUserId, branding, acce
         />
       )}
 
-      {resetFor && (
-        <Dialog
-          size="sm"
-          title="Reset password"
-          description={`Set a temporary password for ${resetFor.displayName}.`}
-          onClose={() => setResetFor(null)}
-          footer={
-            <>
-              <Button onClick={() => setResetFor(null)}>Cancel</Button>
-              <Button variant="primary" loading={busy === resetFor.id + "-reset"} disabled={tempPassword.length < 8} onClick={doReset}>
-                Reset password
-              </Button>
-            </>
-          }
-        >
-          <Field label="Temporary password" hint="At least 8 characters. They must change it on next sign-in.">
-            <Input autoFocus value={tempPassword} onChange={(e) => setTempPassword(e.target.value)} className="font-mono" placeholder="e.g. iflow-2026" onKeyDown={(e) => e.key === "Enter" && tempPassword.length >= 8 && doReset()} />
-          </Field>
-        </Dialog>
-      )}
-
-      {deactivateFor && (
-        <Dialog
-          size="sm"
-          title={`Deactivate ${deactivateFor.displayName}?`}
-          description="They won’t be able to sign in. Their work and history stay intact."
-          onClose={() => setDeactivateFor(null)}
-          footer={
-            <>
-              <Button onClick={() => setDeactivateFor(null)}>Cancel</Button>
-              <Button variant="primary" className="!bg-red-600 hover:!bg-red-700 !text-white" loading={busy === deactivateFor.id} onClick={doDeactivate}>
-                Deactivate
-              </Button>
-            </>
-          }
-        >
-          <p className="text-sm text-muted-foreground">You can’t undo this from the interface — reactivation needs a database change.</p>
-        </Dialog>
-      )}
-
-      {roleChange && (
-        <Dialog
-          size="sm"
-          title="Change role?"
-          description={`${roleChange.user.displayName} will become ${roleChange.role.toLowerCase()}.`}
-          onClose={() => setRoleChange(null)}
-          footer={
-            <>
-              <Button onClick={() => setRoleChange(null)}>Cancel</Button>
-              <Button variant="primary" loading={busy === roleChange.user.id + "-role"} onClick={doRoleChange}>
-                Change role
-              </Button>
-            </>
-          }
-        >
-          <p className="text-sm text-muted-foreground">
-            {roleChange.role === "ADMIN"
-              ? "Admins can manage users, environments, projects and every board."
-              : roleChange.role === "MANAGER"
-                ? "Managers can create boards and manage assignments and the Page Tracker."
-                : "Members work on issues they can access and the work items assigned to them."}
-          </p>
-        </Dialog>
-      )}
+      {dialog?.kind === "password" && <ResetPasswordDialog person={dialog.user} onClose={close} onDone={done} />}
+      {dialog?.kind === "deactivate" && <DeactivateDialog person={dialog.user} onClose={close} onDone={done} />}
+      {dialog?.kind === "reactivate" && <ReactivateDialog person={dialog.user} onClose={close} onDone={done} />}
+      {dialog?.kind === "role" && <RoleDialog person={dialog.user} role={dialog.role} onClose={close} onDone={done} />}
     </div>
   );
 }

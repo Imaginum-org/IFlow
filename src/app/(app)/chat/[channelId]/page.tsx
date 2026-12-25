@@ -4,6 +4,8 @@ import { ChatShell } from "@/components/chat/ChatShell";
 import { readableChannel } from "@/lib/chat/access";
 import { channelMessages, conversationInfo } from "@/lib/chat/service";
 import { chatBase } from "../data";
+import { ToolClosed } from "@/components/shared/ToolClosed";
+import { toolIsClosed } from "@/lib/authz/tools";
 
 export const metadata: Metadata = { title: "Chat - IFlow" };
 
@@ -16,6 +18,7 @@ export default async function ChatChannelPage({
   params: Promise<{ channelId: string }>;
   searchParams: Promise<{ thread?: string; m?: string }>;
 }) {
+  if (await toolIsClosed("chat")) return <ToolClosed tool="chat" />;
   const [{ channelId }, sp, base] = await Promise.all([params, searchParams, chatBase()]);
   if (!base) return null;
   // Private channels and DMs someone isn't in look exactly like missing ones.

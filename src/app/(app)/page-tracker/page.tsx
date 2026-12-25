@@ -4,10 +4,13 @@ import type { Metadata } from "next";
 import { getCachedSession, getCachedActiveProject, getCachedUsers } from "@/lib/queries";
 import { getTrackerOverview } from "@/lib/page-tracker/queries";
 import { PageTrackerClient } from "@/components/page-tracker/PageTrackerClient";
+import { ToolClosed } from "@/components/shared/ToolClosed";
+import { toolIsClosed } from "@/lib/authz/tools";
 
 export const metadata: Metadata = { title: "Page Tracker — IFlow" };
 
 export default async function PageTrackerPage() {
+  if (await toolIsClosed("tracker")) return <ToolClosed tool="tracker" />;
   const [session, project, users] = await Promise.all([
     getCachedSession(),
     getCachedActiveProject(),

@@ -5,6 +5,8 @@
  *
  * IFlow staff appear as "IFlow staff": a customer never sees which staff member it was.
  */
+import { cleanTools, toolLabel } from "@/lib/tools";
+
 export type AuditRow = {
   id: string;
   action: string;
@@ -19,9 +21,11 @@ export type AuditRow = {
 };
 
 export const AUDIT_CATEGORIES = {
-  people: { label: "People and invites", prefixes: ["member.invite", "member.created", "member.deactivated", "member.password", "member.role", "member.joined"] },
-  access: { label: "Board access", prefixes: ["member.board_access", "workspace.default_access"] },
-  boards: { label: "Projects and boards", prefixes: ["board.", "project.created"] },
+  people: { label: "People and invites", prefixes: ["member.invite", "member.created", "member.deactivated", "member.reactivated", "member.details", "member.password", "member.role", "member.joined"] },
+  access: { label: "Tools and access", prefixes: ["member.board_access", "member.tools", "member.environment_access", "workspace.default_access", "workspace.tools"] },
+  boards: { label: "Projects and boards", prefixes: ["board.", "project.created", "project.renamed", "project.deleted"] },
+  environments: { label: "Environments", prefixes: ["environment."] },
+  expenses: { label: "Expenses", prefixes: ["expense."] },
   workspace: { label: "Workspace", prefixes: ["workspace.created", "workspace.updated", "workspace.branding", "workspace.deletion"] },
   integrations: { label: "Integrations", prefixes: ["github.", "project.github"] },
   imports: { label: "Imports", prefixes: ["issues.imported"] },
@@ -44,6 +48,11 @@ const str = (v: unknown): string | null => (typeof v === "string" && v ? v : nul
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
 const list = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
 const role = (v: unknown) => ROLE[String(v)] ?? String(v ?? "");
+const DEPARTMENT: Record<string, string> = { DEV: "Dev", DESIGN: "Design", MARKETING: "Marketing", GENERAL: "General" };
+const LEVEL: Record<string, string> = { none: "no access", view: "view access", edit: "edit access" };
+const department = (v: unknown) => DEPARTMENT[String(v)] ?? String(v ?? "");
+const rupees = (v: unknown) => (num(v) === null ? "" : ` (₹${num(v)!.toLocaleString("en-IN", { maximumFractionDigits: 2 })})`);
+const tools = (v: unknown) => cleanTools(list(v)).map(toolLabel).join(", ");
 const names = (xs: string[], max = 4) => (xs.length <= max ? xs.join(", ") : `${xs.slice(0, max).join(", ")} and ${xs.length - max} more`);
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const day = (iso: unknown) => {
@@ -77,6 +86,23 @@ export function auditSentence(row: AuditRow): string {
       return `joined the workspace${m.role ? ` as ${role(m.role)}` : ""}`;
     case "member.deactivated":
       return `deactivated ${target}`;
+    case "member.reactivated":
+      return `reactivated ${target}`;
+    case "member.details_changed": {
+      const parts: string[] = [];
+      if (str(m.nameTo)) parts.push(`renamed ${m.nameFrom} to ${m.nameTo}`);
+      if (str(m.departmentTo)) parts.push(`moved ${parts.length ? "them" : target} from ${department(m.departmentFrom)} to ${department(m.departmentTo)}`);
+      return parts.join(" and ") || `changed ${target}'s details`;
+    }
+    case "member.tools_changed": {
+      const parts: string[] = [];
+      if (tools(m.off)) parts.push(`turned off ${tools(m.off)}`);
+      if (tools(m.on)) parts.push(`turned on ${tools(m.on)}`);
+      if (tools(m.role)) parts.push(`set ${tools(m.role)} back to follow the role`);
+      return `changed ${target}'s tools: ${parts.join("; ") || "no change"}`;
+    }
+    case "member.environment_access_changed":
+      return `gave ${target} ${LEVEL[String(m.level)] ?? "access"} to the environment ${m.name ?? ""}`.trim();
     case "member.password_reset_by_admin":
       return `reset ${target}'s password`;
     case "member.role_changed":
@@ -117,6 +143,15 @@ export function auditSentence(row: AuditRow): string {
       if (m.manager !== m.managerFrom) parts.push(`new Managers get ${ACCESS[String(m.manager)] ?? m.manager}`);
       return `changed default board access: ${parts.join("; ") || "no change"}`;
     }
+    case "workspace.tools_changed": {
+      const parts: string[] = [];
+      for (const [key, who] of [["company", "everyone"], ["member", "Members"], ["manager", "Managers"]] as const) {
+        const c = obj(m[key]);
+        if (tools(c.off)) parts.push(`turned off ${tools(c.off)} for ${who}`);
+        if (tools(c.on)) parts.push(`turned on ${tools(c.on)} for ${who}`);
+      }
+      return parts.join("; ") || "changed which tools people have";
+    }
     case "workspace.deletion_scheduled":
       return `scheduled this workspace for deletion on ${day(m.deleteAfter)}`;
     case "workspace.deletion_cancelled":
@@ -136,6 +171,31 @@ export function auditSentence(row: AuditRow): string {
     }
     case "project.created":
       return `created the project ${m.name ?? ""}`;
+    case "project.renamed":
+      return `renamed the project ${m.from ?? ""} to ${m.to ?? ""}`;
+    case "project.deleted": {
+      const boards = num(m.boards);
+      const issues = num(m.issues);
+      const parts = [boards ? plural(boards, "board") : "", issues ? plural(issues, "issue") : ""].filter(Boolean);
+      return `deleted the project ${m.name ?? ""}${parts.length ? ` with its ${parts.join(" and ")}` : ""}`;
+    }
+    case "environment.created":
+      return `created the environment ${m.name ?? ""}`;
+    case "environment.deleted":
+      return `deleted the environment ${m.name ?? ""} and its variables`;
+    case "environment.access_changed":
+      return `changed who can open the environment ${m.name ?? ""}: ${num(m.canView) ?? 0} can view, ${num(m.canEdit) ?? 0} can edit`;
+    case "environment.variables_saved": {
+      const keys = list(m.keys);
+      const more = Math.max(0, (num(m.count) ?? keys.length) - Math.min(4, keys.length));
+      return `saved ${keys.slice(0, 4).join(", ") || "variables"}${more ? ` and ${more} more` : ""} in the environment ${m.name ?? ""}`;
+    }
+    case "environment.variable_deleted":
+      return `deleted ${list(m.keys)[0] ?? "a variable"} from the environment ${m.name ?? ""}`;
+    case "expense.created":
+      return `added the expense ${m.name ?? ""}${rupees(m.amount)}`;
+    case "expense.deleted":
+      return `deleted the expense ${m.name ?? ""}${rupees(m.amount)}`;
     case "project.github_repo_changed":
       return m.repo ? `set ${m.name ?? "a project"}'s GitHub repository to ${m.repo}` : `removed ${m.name ?? "a project"}'s GitHub repository`;
     case "issues.imported": {

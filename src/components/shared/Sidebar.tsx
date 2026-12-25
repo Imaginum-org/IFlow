@@ -60,7 +60,8 @@ export function Sidebar({ isAdmin, isManager, projects, activeProject, boards, u
   const chatUnread = useOptionalChat()?.unread.size ?? 0;
   const pathname = usePathname();
   const router = useRouter();
-  const { id: viewerId, isPlatformAdmin } = useViewer();
+  const viewer = useViewer();
+  const viewerId = viewer.id;
   // Starred boards first (in the order they were listed), as in Jira.
   const { starred, toggle: toggleStar } = useStarredBoards();
   const activeBoardId = pathname?.match(/^\/board\/([^/]+)/)?.[1] ?? null;
@@ -141,7 +142,7 @@ export function Sidebar({ isAdmin, isManager, projects, activeProject, boards, u
   };
 
   const isActive = (href: string) => pathname === href || (pathname?.startsWith(href + "/") ?? false);
-  const groups = NAV_GROUPS.map((g) => ({ label: g.label, items: g.items.filter((i) => canSeeNavItem(i, { isAdmin, isPlatformAdmin })) }));
+  const groups = NAV_GROUPS.map((g) => ({ label: g.label, items: g.items.filter((i) => canSeeNavItem(i, viewer)) }));
   // The page you are on is never hidden or folded away.
   const isHidden = (i: NavItem) => prefs.hidden.includes(i.href) && !isActive(i.href);
   const more = groups.flatMap((g) => g.items).filter(isHidden);

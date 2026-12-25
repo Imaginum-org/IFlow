@@ -1,6 +1,8 @@
 "use server";
 
 import { auth } from "@/lib/auth";
+import type { Prisma } from "@prisma/client";
+import { TOOLS } from "@/lib/tools";
 import { prisma } from "@/lib/prisma";
 import { isId } from "@/lib/validators";
 import { log, logId } from "@/lib/log";
@@ -21,6 +23,17 @@ export interface NotificationItem {
   actor: { id: string; displayName: string; avatarColor: string } | null;
 }
 
+/**
+ * The person's notifications, without those that lead into a tool an admin turned off for them.
+ * They are kept, so they are back if the tool is turned on again.
+ */
+function mine(user: { id: string; role: string; toolsOff: readonly string[] }): Prisma.NotificationWhereInput {
+  const closed = user.role === "ADMIN" ? [] : TOOLS.filter((t) => user.toolsOff.includes(t.key));
+  if (closed.length === 0) return { userId: user.id };
+  // Spelled out for null: in SQL, NOT (link LIKE …) is never true for a notification without a link.
+  return { userId: user.id, OR: [{ link: null }, { AND: closed.map((t) => ({ NOT: { link: { startsWith: t.path } } })) }] };
+}
+
 /** Latest notifications for the current user (scrollable dropdown source). */
 export async function getNotifications(input?: {
   limit?: number;
@@ -35,7 +48,7 @@ export async function getNotifications(input?: {
     const loadItems = async (): Promise<NotificationItem[]> => {
       try {
         return await prisma.notification.findMany({
-          where: { userId: session.user.id },
+          where: mine(session.user),
           include: { actor: actorSelect },
           orderBy: { createdAt: "desc" },
           take: limit,
@@ -59,7 +72,7 @@ export async function getNotifications(input?: {
     const [items, unreadCount] = await Promise.all([
       loadItems(),
       prisma.notification.count({
-        where: { userId: session.user.id, isRead: false },
+        where: { ...mine(session.user), isRead: false },
       }),
     ]);
 
@@ -97,7 +110,7 @@ export async function markAllNotificationsRead(): Promise<Result<void>> {
     if (!session?.user?.id) return { success: false, error: "Unauthorized" };
 
     await prisma.notification.updateMany({
-      where: { userId: session.user.id, isRead: false },
+      where: { ...mine(session.user), isRead: false },
       data: { isRead: true },
     });
     return { success: true, data: undefined };

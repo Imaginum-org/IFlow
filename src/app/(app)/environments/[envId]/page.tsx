@@ -4,12 +4,15 @@ import { getCachedSession } from "@/lib/queries";
 import type { Metadata } from "next";
 import { EnvironmentDetailClient } from "./EnvironmentDetailClient";
 import { redirect } from "next/navigation";
+import { ToolClosed } from "@/components/shared/ToolClosed";
+import { toolIsClosed } from "@/lib/authz/tools";
 
 export const metadata: Metadata = {
   title: "Environment Variables - IFlow",
 };
 
 export default async function EnvironmentDetailPage(props: { params: Promise<{ envId: string }> }) {
+  if (await toolIsClosed("environments")) return <ToolClosed tool="environments" />;
   const params = await props.params;
   const session = await getCachedSession();
   if (!session?.user) return null;

@@ -5,6 +5,8 @@ import { getMeetingsPageData } from "@/lib/meetings/queries";
 import { isMissingSchema } from "@/lib/page-tracker/server";
 import { MeetingsClient } from "@/components/meetings/MeetingsClient";
 import { MeetingsSetupNeeded } from "@/components/meetings/MeetingsSetupNeeded";
+import { ToolClosed } from "@/components/shared/ToolClosed";
+import { toolIsClosed } from "@/lib/authz/tools";
 
 export const metadata: Metadata = { title: "Meetings — IFlow" };
 export const dynamic = "force-dynamic";
@@ -14,6 +16,7 @@ export default async function MeetingsPage({
 }: {
   searchParams: Promise<{ connected?: string; error?: string; meeting?: string }>;
 }) {
+  if (await toolIsClosed("meetings")) return <ToolClosed tool="meetings" />;
   const [session, project, sp, h] = await Promise.all([getCachedSession(), getCachedActiveProject(), searchParams, headers()]);
   if (!session?.user || !project) return null;
 

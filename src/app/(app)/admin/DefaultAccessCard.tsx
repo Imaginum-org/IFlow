@@ -39,7 +39,7 @@ export function DefaultAccessCard({ initial }: { initial: AccessDefaults }) {
       <div className="p-4 grid gap-4 sm:grid-cols-2">
         <p className="text-sm text-muted-foreground sm:col-span-2">
           New boards follow the same rule when their creator doesn&apos;t pick people. People already here keep their boards; change
-          those in People → Manage access.
+          those on each person&apos;s page.
         </p>
         <Field label="New Members get">
           <Select value={value.member} onChange={(e) => setValue((v) => ({ ...v, member: e.target.value as BoardAccessDefault }))}>

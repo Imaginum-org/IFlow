@@ -43,7 +43,8 @@ export const useOptionalChat = () => useContext(ChatContext);
 
 const REALTIME_URL = process.env.NEXT_PUBLIC_REALTIME_URL;
 
-export function ChatProvider({ userId, initialUnread, children }: { userId: string; initialUnread: string[]; children: React.ReactNode }) {
+/** `enabled` false (an admin turned Chat off for this person): no connection and no checks. */
+export function ChatProvider({ userId, initialUnread, enabled, children }: { userId: string; initialUnread: string[]; enabled: boolean; children: React.ReactNode }) {
   const [unread, setUnread] = useState<Set<string>>(() => new Set(initialUnread));
   const [connected, setConnected] = useState(false);
   const listeners = useRef(new Set<Listener>());
@@ -98,7 +99,7 @@ export function ChatProvider({ userId, initialUnread, children }: { userId: stri
 
   // Live signals from the realtime service.
   useEffect(() => {
-    if (!REALTIME_URL) return;
+    if (!REALTIME_URL || !enabled) return;
     let provider: { destroy: () => void } | null = null;
     let cancelled = false;
     (async () => {
@@ -133,10 +134,11 @@ export function ChatProvider({ userId, initialUnread, children }: { userId: stri
       provider?.destroy();
       setConnected(false);
     };
-  }, [userId, dispatch]);
+  }, [userId, dispatch, enabled]);
 
   // The badge also checks the server now and then (every 30 s without the live connection, 2 min with it).
   useEffect(() => {
+    if (!enabled) return;
     let stopped = false;
     const check = async () => {
       if (document.visibilityState !== "visible" && !isDesktopApp()) return; // the app's taskbar number stays right
@@ -158,7 +160,7 @@ export function ChatProvider({ userId, initialUnread, children }: { userId: stri
       clearInterval(timer);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [connected]);
+  }, [connected, enabled]);
 
   const emit = useCallback((e: ChatEvent) => {
     for (const fn of listeners.current) fn(e);

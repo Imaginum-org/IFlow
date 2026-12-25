@@ -8,6 +8,7 @@
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { auth } from "@/lib/auth";
+import { toolRefusal } from "@/lib/authz/tools";
 import { prisma } from "@/lib/prisma";
 import { rateLimit } from "@/lib/rate-limit";
 import { MAX_TEAM_DESCRIPTION, MAX_TEAM_MEMBERS, MAX_TEAM_NAME, teamRights } from "@/lib/teams";
@@ -40,6 +41,8 @@ const firstError = (e: z.ZodError) => ({ success: false as const, error: e.error
 async function load(teamId: string) {
   const session = await auth();
   if (!session?.user?.id) return UNAUTHORIZED;
+  const off = toolRefusal(session.user, "teams");
+  if (off) return off;
   if (!idSchema.safeParse(teamId).success) return NOT_FOUND;
   const team = await prisma.team.findUnique({ where: { id: teamId }, select: { id: true, name: true, openToJoin: true, createdById: true, members: { select: { userId: true } } } });
   if (!team) return NOT_FOUND;
@@ -55,6 +58,8 @@ export async function createTeam(input: z.input<typeof createSchema>): Promise<R
   try {
     const session = await auth();
     if (!session?.user?.id) return UNAUTHORIZED;
+    const off = toolRefusal(session.user, "teams");
+    if (off) return off;
     const parsed = createSchema.safeParse(input);
     if (!parsed.success) return firstError(parsed.error);
     if (!(await rateLimit(`teams:create:${session.user.id}`, 20, 60 * 60_000)).ok) return { success: false, error: "Too many new teams in an hour. Try again later." };

@@ -126,6 +126,7 @@ export const authConfig: NextAuthConfig = {
         session.user.orgName = token.orgName;
         session.user.isPlatformAdmin = !!token.isPlatformAdmin;
         session.user.hasVerifiedEmail = !!token.hasVerifiedEmail;
+        session.user.toolsOff = token.toolsOff ?? [];
       }
       return session;
     },

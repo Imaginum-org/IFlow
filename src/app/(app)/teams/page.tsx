@@ -3,10 +3,13 @@ import { TeamsHome } from "@/components/teams/TeamsHome";
 import { prisma } from "@/lib/prisma";
 import { getCachedSession, getCachedUsers } from "@/lib/queries";
 import { teamRights } from "@/lib/teams";
+import { ToolClosed } from "@/components/shared/ToolClosed";
+import { toolIsClosed } from "@/lib/authz/tools";
 
 export const metadata: Metadata = { title: "Teams — IFlow" };
 
 export default async function TeamsPage() {
+  if (await toolIsClosed("teams")) return <ToolClosed tool="teams" />;
   const session = await getCachedSession();
   if (!session?.user) return null;
   const me = session.user;

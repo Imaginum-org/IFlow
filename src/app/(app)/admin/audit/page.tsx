@@ -1,13 +1,14 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import type { Metadata } from "next";
-import { ArrowLeft, Download } from "lucide-react";
+import { Download } from "lucide-react";
 import { getCachedSession, getCachedUsers } from "@/lib/queries";
 import { loadAudit, parseAuditFilters } from "@/lib/audit-query";
 import { AUDIT_CATEGORIES, auditActor, auditSentence } from "@/lib/audit-view";
 import { Avatar } from "@/components/shared";
 import { Card, EmptyState, Input, Select } from "@/components/ui";
 import { buttonStyles } from "@/components/ui/styles";
+import { AdminHeader } from "../AdminHeader";
 
 export const metadata: Metadata = { title: "Audit log — IFlow" };
 
@@ -39,18 +40,14 @@ export default async function AuditLogPage({ searchParams }: Props) {
 
   return (
     <div className="w-full px-4 sm:px-6 lg:px-10 py-6 max-w-6xl mx-auto space-y-5 animate-fade-in">
-      <div className="flex flex-wrap items-center gap-3">
-        <Link href="/admin" className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
-          <ArrowLeft size={14} /> Admin
-        </Link>
-        <h1 className="page-title flex items-center gap-2 w-full sm:w-auto sm:order-none order-last">Audit log</h1>
-        <a href={csvHref} className={buttonStyles("secondary", "sm", "ml-auto")} download>
+      <AdminHeader active="audit">
+        <a href={csvHref} className={buttonStyles("secondary", "sm")} download>
           <Download size={14} /> Download CSV
         </a>
-      </div>
+      </AdminHeader>
       <p className="text-sm text-muted-foreground max-w-3xl">
-        Changes to people, invites, roles, board access, boards, branding, imports and integrations. Issue changes are in each
-        issue&apos;s history.
+        Changes to people, roles, tools and access, projects and boards, environments, expenses, branding, imports and
+        integrations. Issue changes are in each issue&apos;s history.
       </p>
 
       <form method="get" className="flex flex-wrap items-end gap-2" aria-label="Filter the audit log">

@@ -11,6 +11,8 @@ import { channelNameProblem, dmKeyOf, dmMembersOf, isChatEmoji, mentionsEveryone
 import { messageSelect, serializeMessages } from "@/lib/chat/service";
 import { notifyChatMentions, notifyThreadReply } from "@/lib/chat/notify";
 import { pushChat } from "@/lib/chat/push";
+import { hasTool, toolOffMessage } from "@/lib/tools";
+import { peopleWithoutTool } from "@/lib/authz/tools";
 import type { ChatChannelDetail, ChatMessage } from "@/lib/chat/types";
 import * as v from "@/lib/validators/chat";
 
@@ -20,6 +22,7 @@ type Me = ChatViewer & { orgId: string };
 async function me(): Promise<Me | null> {
   const session = await auth();
   if (!session?.user?.id) return null;
+  if (!hasTool(session.user, "chat")) throw new ChatAccessError(toolOffMessage("chat"));
   return { id: session.user.id, role: session.user.role, displayName: session.user.displayName, orgId: session.user.orgId };
 }
 
@@ -228,6 +231,8 @@ export async function openDirectMessage(input: unknown): Promise<Result<{ id: st
     const dmKey = dmKeyOf(ids);
     const existing = await prisma.channel.findFirst({ where: { dmKey }, select: { id: true } });
     if (existing) return { success: true, data: existing };
+    const [without] = await peopleWithoutTool("chat", others);
+    if (without) return { success: false, error: `${without.displayName} doesn't have Chat, so they wouldn't see your message. An admin can turn it on for them.` };
     if (await limited(`chat:dm:${user.id}`, 60, 60 * 60_000)) return { success: false, error: "Too many new conversations in an hour. Try again later." };
     try {
       const channel = await prisma.channel.create({

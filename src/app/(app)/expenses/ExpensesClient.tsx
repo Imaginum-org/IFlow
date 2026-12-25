@@ -151,12 +151,15 @@ export function ExpensesClient({ expenses, allUsers, currentUserId, currentUserR
   });
 
   const fmt = (n: number) => n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  const totalOutstanding = Object.values(totals).reduce((a, b) => a + b, 0);
-  const paidShare = totalProjectSpend > 0 ? Math.round(((totalProjectSpend - totalOutstanding) / totalProjectSpend) * 100) : 0;
+  // Members read their own numbers: what they shared in, and what they still owe.
+  const myShares = localExpenses.flatMap((e) => e.splits.filter((s) => s.userId === currentUserId));
+  const total = canEdit ? totalProjectSpend : myShares.reduce((sum, s) => sum + s.amountOwed, 0);
+  const totalOutstanding = canEdit ? Object.values(totals).reduce((a, b) => a + b, 0) : myShares.filter((s) => !s.isPaid).reduce((sum, s) => sum + s.amountOwed, 0);
+  const paidShare = total > 0 ? Math.round(((total - totalOutstanding) / total) * 100) : 0;
 
   return (
     <div className="w-full max-w-6xl mx-auto space-y-5 pb-12 animate-fade-in">
-      <PageHeader sketch={localExpenses.length ? "folder" : undefined} title="Shared expenses" description="Log what the team spends and track who has settled their share.">
+      <PageHeader sketch={localExpenses.length ? "folder" : undefined} title="Shared expenses" description={canEdit ? "Log what the team spends and track who has settled their share." : "The expenses you paid for or have a share in."}>
         {canEdit && (
           <Button variant="primary" onClick={() => setIsFormExpanded(true)}>
             <Plus size={15} /> Add expense
@@ -165,15 +168,15 @@ export function ExpensesClient({ expenses, allUsers, currentUserId, currentUserR
       </PageHeader>
 
       <StatGroup className="grid-cols-1 sm:grid-cols-3">
-        <StatCard label="Total project spend" value={`₹${fmt(totalProjectSpend)}`} tone="primary" icon={<Wallet size={15} />} hint={`${localExpenses.length} expense${localExpenses.length === 1 ? "" : "s"} logged`} />
-        <StatCard label="Still owed" value={`₹${fmt(totalOutstanding)}`} tone={totalOutstanding > 0 ? "warning" : "success"} icon={<Users size={15} />} hint="Unpaid shares across the team" />
+        <StatCard label={canEdit ? "Total project spend" : "Your share"} value={`₹${fmt(total)}`} tone="primary" icon={<Wallet size={15} />} hint={`${localExpenses.length} expense${localExpenses.length === 1 ? "" : "s"} logged`} />
+        <StatCard label={canEdit ? "Still owed" : "You still owe"} value={`₹${fmt(totalOutstanding)}`} tone={totalOutstanding > 0 ? "warning" : "success"} icon={<Users size={15} />} hint={canEdit ? "Unpaid shares across the team" : "Your shares not marked as paid"} />
         <Card className="p-4 sm:p-5">
           <div className="flex items-center justify-between">
             <SectionLabel>Settled</SectionLabel>
             <span className="text-sm font-semibold tabular-nums">{paidShare}%</span>
           </div>
           <Progress value={paidShare} tone="success" className="mt-4" />
-          <p className="text-xs text-muted-foreground mt-3">Share of total spend that has been paid back</p>
+          <p className="text-xs text-muted-foreground mt-3">{canEdit ? "Share of total spend that has been paid back" : "Part of your share that has been paid back"}</p>
         </Card>
       </StatGroup>
 
@@ -183,7 +186,7 @@ export function ExpensesClient({ expenses, allUsers, currentUserId, currentUserR
           <div className="p-5">
             <EmptyState
               sketch="chart"
-              title="No expenses logged yet"
+              title={canEdit ? "No expenses logged yet" : "No expenses with you yet"}
               description={canEdit ? "Add the first shared expense to start tracking who owes what." : "A manager or admin logs the team’s shared expenses."}
               action={canEdit ? <Button variant="primary" onClick={() => setIsFormExpanded(true)}><Plus size={15} /> Add expense</Button> : undefined}
             />
@@ -248,7 +251,7 @@ export function ExpensesClient({ expenses, allUsers, currentUserId, currentUserR
                   </tr>
                 ))}
               </tbody>
-              <tfoot className="bg-surface-base/60 border-t border-surface-border">
+              {canEdit && <tfoot className="bg-surface-base/60 border-t border-surface-border">
                 <tr>
                   <td colSpan={3} className="px-5 py-4 text-right"><SectionLabel>Total owed</SectionLabel></td>
                   {teamMembers.map((m) => (
@@ -258,9 +261,9 @@ export function ExpensesClient({ expenses, allUsers, currentUserId, currentUserR
                       </Badge>
                     </td>
                   ))}
-                  {canEdit && <td />}
+                  <td />
                 </tr>
-              </tfoot>
+              </tfoot>}
             </table>
           </div>
         )}

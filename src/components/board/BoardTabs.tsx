@@ -8,9 +8,11 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
 import { Mark } from "@/components/sketch";
+import { useHasTool } from "@/components/shared/ViewerContext";
 
 export function BoardTabs({ boardId, scrum }: { boardId: string; scrum: boolean }) {
   const pathname = usePathname();
+  const hasTool = useHasTool();
   const base = `/board/${boardId}`;
   const tabs = [
     { href: `${base}/summary`, label: "Summary" },
@@ -19,7 +21,7 @@ export function BoardTabs({ boardId, scrum }: { boardId: string; scrum: boolean 
     { href: base, label: "Board" },
     { href: `${base}/list`, label: "List" },
     { href: `${base}/calendar`, label: "Calendar" },
-    { href: `${base}/docs`, label: "Docs" },
+    ...(hasTool("docs") ? [{ href: `${base}/docs`, label: "Docs" }] : []),
     { href: `${base}/releases`, label: "Releases" },
     ...(scrum ? [{ href: `${base}/reports`, label: "Reports" }] : []),
   ];

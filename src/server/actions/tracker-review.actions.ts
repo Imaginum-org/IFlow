@@ -40,7 +40,7 @@ async function loadSubmission(submissionId: string) {
  */
 export async function approveSubmission(input: z.input<typeof approveSchema>): Promise<Result<void>> {
   try {
-    const actor = await requireActor();
+    const actor = await requireActor("tracker");
     const parsed = approveSchema.safeParse(input);
     if (!parsed.success) return fail(parsed.error.errors[0].message);
     const { submissionId, comment, exceptionReason } = parsed.data;
@@ -117,7 +117,7 @@ export async function approveSubmission(input: z.input<typeof approveSchema>): P
 
 export async function requestChanges(input: z.input<typeof requestChangesSchema>): Promise<Result<void>> {
   try {
-    const actor = await requireActor();
+    const actor = await requireActor("tracker");
     const parsed = requestChangesSchema.safeParse(input);
     if (!parsed.success) return fail(parsed.error.errors[0].message);
     const { submissionId, comment } = parsed.data;

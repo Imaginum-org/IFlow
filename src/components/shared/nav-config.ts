@@ -1,3 +1,5 @@
+import { hasTool, toolOfPath } from "@/lib/tools";
+import type { Role } from "@prisma/client";
 import {
   Users,
   UsersRound,
@@ -82,9 +84,12 @@ export const NAV_GROUPS: NavGroup[] = [
   },
 ];
 
-/** Whether this viewer may see a nav entry. */
-export function canSeeNavItem(item: NavItem, viewer: { isAdmin: boolean; isPlatformAdmin: boolean }): boolean {
-  return (!item.adminOnly || viewer.isAdmin) && (!item.staffOnly || viewer.isPlatformAdmin);
+/** Whether this viewer may see a nav entry: their role allows it, and no admin turned the tool off for them. */
+export function canSeeNavItem(item: Pick<NavItem, "href" | "adminOnly" | "staffOnly">, viewer: { role: Role; isPlatformAdmin: boolean; toolsOff: readonly string[] }): boolean {
+  if (item.adminOnly && viewer.role !== "ADMIN") return false;
+  if (item.staffOnly && !viewer.isPlatformAdmin) return false;
+  const tool = toolOfPath(item.href);
+  return !tool || hasTool(viewer, tool);
 }
 
 /** Deep links only the command palette offers (not shown in the sidebar). */

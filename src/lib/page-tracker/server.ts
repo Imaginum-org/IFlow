@@ -7,6 +7,7 @@ import { auth } from "@/lib/auth";
 import { prisma, type Tx as ScopedTx } from "@/lib/prisma";
 import { logActivity } from "@/lib/activity";
 import { log } from "@/lib/log";
+import { hasTool, toolOffMessage, type ToolKey } from "@/lib/tools";
 import { ASSIGNEE_NO_BOARD_ACCESS_MESSAGE, usersWithBoardAccessWhere } from "@/lib/authz/board-policy";
 import type { Prisma } from "@prisma/client";
 import type { Actor, Decision } from "./policy";
@@ -29,10 +30,11 @@ export interface SessionActor extends Actor {
   displayName: string;
 }
 
-/** The acting user ALWAYS comes from the authenticated session — never the client. */
-export async function requireActor(): Promise<SessionActor> {
+/** The acting user ALWAYS comes from the authenticated session — never the client. They must have the tool. */
+export async function requireActor(tool: ToolKey): Promise<SessionActor> {
   const session = await auth();
   if (!session?.user?.id) throw new Error("Unauthorized");
+  if (!hasTool(session.user, tool)) throw new ActionError(toolOffMessage(tool));
   return {
     id: session.user.id,
     role: session.user.role as Role,
@@ -374,6 +376,9 @@ export async function applyLinkedMove(
 export async function getTrackerLinksForTickets(ticketIds: string[]) {
   const map = new Map<string, { workItemId: string; pageId: string; pageName: string; workstream: Workstream; status: WorkItemStatus }>();
   if (ticketIds.length === 0) return map;
+  // Page names stay out of board cards for someone without the Page Tracker.
+  const session = await auth();
+  if (session?.user && !hasTool(session.user, "tracker")) return map;
   try {
     const rows = await prisma.workItem.findMany({
       where: { ticketId: { in: ticketIds } },

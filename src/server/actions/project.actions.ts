@@ -116,12 +116,15 @@ export async function updateProject(input: { projectId: string; name: string; de
     if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
     const { projectId, name, description } = parsed.data;
 
-    const found = await prisma.project.findFirst({ where: { id: projectId }, select: { id: true } });
+    const found = await prisma.project.findFirst({ where: { id: projectId }, select: { name: true } });
     if (!found) return { success: false, error: "Project not found" };
     const project = await prisma.project.update({
       where: { id: projectId },
       data: { name, ...(description !== undefined ? { description: description || null } : {}) },
     });
+    if (found.name !== name) {
+      await audit({ actorId: session.user.id, action: "project.renamed", targetType: "Project", targetId: projectId, meta: { from: found.name, to: name } });
+    }
     revalidatePath("/", "layout");
     await revalidateProjectsCache();
     return { success: true, data: project };

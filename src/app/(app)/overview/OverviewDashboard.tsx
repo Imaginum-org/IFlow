@@ -7,7 +7,7 @@ import { ArrowRight, ArrowRightLeft, CheckCircle, Loader2, MessageSquare, Tag, T
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
 import { Avatar } from "@/components/shared/Avatar";
 import { DeploymentDashboardWidget } from "@/components/shared/DeploymentDashboardWidget";
-import { useViewer } from "@/components/shared/ViewerContext";
+import { useHasTool, useViewer } from "@/components/shared/ViewerContext";
 import { StageIcon, stageOf } from "@/components/shared/StatusGlyphs";
 import { Button, Segmented, Select, buttonStyles } from "@/components/ui";
 import { Marked, Sketch } from "@/components/sketch";
@@ -126,6 +126,7 @@ export function OverviewDashboard({
 }: OverviewProps) {
   const router = useRouter();
   const { isPlatformAdmin } = useViewer();
+  const hasTool = useHasTool();
   const [isPending, startTransition] = useTransition();
   const [visibleActivities, setVisibleActivities] = useState(8);
   // The palette shortcut as this computer writes it (⌘K on a Mac, Ctrl K elsewhere).
@@ -252,7 +253,7 @@ export function OverviewDashboard({
                 <p className="note text-[21px] text-foreground">A clear desk. Lovely.</p>
                 <p className="mt-1.5 text-sm text-muted-foreground leading-relaxed">Pick something up from a board, or search for an issue to help with.</p>
                 <div className="mt-4 flex flex-wrap gap-2">
-                  <Link href="/issues" className={buttonStyles("primary")}>Find an issue</Link>
+                  {hasTool("issues") && <Link href="/issues" className={buttonStyles("primary")}>Find an issue</Link>}
                   <Button onClick={openPalette}>
                     Search <span className="text-tertiary">{shortcut}</span>
                   </Button>
@@ -465,7 +466,7 @@ export function OverviewDashboard({
 
         {/* ── Rail ── */}
         <aside className="space-y-10 lg:border-l lg:border-surface-border lg:pl-10 min-w-0">
-          <Section title="Coming up" action={<SectionLink href="/calendar">Calendar</SectionLink>}>
+          <Section title="Coming up" action={hasTool("calendar") && <SectionLink href="/calendar">Calendar</SectionLink>}>
             {upcomingDeadlines.length === 0 ? (
               <Quiet>No upcoming deadlines.</Quiet>
             ) : (
@@ -525,7 +526,7 @@ export function OverviewDashboard({
           <Section
             title="Team load"
             hint={`${teamStats.online.length} of ${teamStats.total} online`}
-            action={<SectionLink href="/people">People</SectionLink>}
+            action={hasTool("people") && <SectionLink href="/people">People</SectionLink>}
           >
             {workload.length === 0 ? (
               <Quiet>{teamStats.balanceText}.</Quiet>

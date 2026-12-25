@@ -3,6 +3,7 @@
 /** The next page of a list view (W3): same filters, same access rules as the page itself. */
 import { z } from "zod";
 import { auth } from "@/lib/auth";
+import { toolRefusal } from "@/lib/authz/tools";
 import { assertBoardAccess, BoardAccessError, viewerOf } from "@/lib/authz/boards";
 import { parseFilters } from "@/lib/issues/filters";
 import { listIssues, type IssueRow } from "@/lib/issues/query";
@@ -17,6 +18,8 @@ export async function loadIssuePage(input: { boardId: string | null; query: stri
     const parsed = z.object({ boardId: z.string().cuid().nullable(), query: z.string().max(2000), offset: z.number().int().min(0).max(5000) }).safeParse(input);
     if (!parsed.success) return { success: false, error: "Invalid request" };
     const viewer = viewerOf(session.user);
+    const off = parsed.data.boardId ? null : toolRefusal(session.user, "issues");
+    if (off) return off;
     if (parsed.data.boardId) await assertBoardAccess(viewer, parsed.data.boardId);
     const { rows, hasMore } = await listIssues({
       viewer,

@@ -4,10 +4,13 @@ import type { Metadata } from "next";
 import { PeopleClient } from "./PeopleClient";
 import { getSeatUsage } from "@/lib/seats";
 import { boardAccessWhere, ticketAccessWhere, viewerOf } from "@/lib/authz/boards";
+import { ToolClosed } from "@/components/shared/ToolClosed";
+import { toolIsClosed } from "@/lib/authz/tools";
 
 export const metadata: Metadata = { title: "People - IFlow" };
 
 export default async function PeoplePage() {
+  if (await toolIsClosed("people")) return <ToolClosed tool="people" />;
   const session = await getCachedSession();
   if (!session?.user) return null;
 

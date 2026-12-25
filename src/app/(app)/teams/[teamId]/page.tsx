@@ -6,16 +6,20 @@ import { accessibleBoardIds, ticketAccessWhere, ticketHref, viewerOf } from "@/l
 import { prisma } from "@/lib/prisma";
 import { getCachedSession, getCachedUsers } from "@/lib/queries";
 import { teamRights } from "@/lib/teams";
+import { ToolClosed } from "@/components/shared/ToolClosed";
+import { toolIsClosed } from "@/lib/authz/tools";
 
 type Props = { params: Promise<{ teamId: string }> };
 const PERSON = { id: true, displayName: true, avatarColor: true } as const;
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  if (await toolIsClosed("teams")) return { title: "Teams — IFlow" };
   const team = await prisma.team.findUnique({ where: { id: (await params).teamId }, select: { name: true } });
   return { title: `${team?.name ?? "Team"} — IFlow` };
 }
 
 export default async function TeamPage({ params }: Props) {
+  if (await toolIsClosed("teams")) return <ToolClosed tool="teams" />;
   const [{ teamId }, session] = await Promise.all([params, getCachedSession()]);
   if (!session?.user) return null;
   const viewer = viewerOf(session.user);

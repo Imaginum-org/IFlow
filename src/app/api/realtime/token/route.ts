@@ -1,4 +1,5 @@
 import { auth } from "@/lib/auth";
+import { hasTool } from "@/lib/tools";
 import { prisma } from "@/lib/prisma";
 import { realtimeConfigured, signRealtimeToken } from "@/lib/realtime-token";
 import { log } from "@/lib/log";
@@ -21,7 +22,9 @@ export async function GET(req: Request) {
   if (!session?.user?.id) return Response.json({ error: "unauthorized" }, { status: 401, headers: noStore });
 
   const params = new URL(req.url).searchParams;
-  if (params.get("inbox") === "1") {
+  const inbox = params.get("inbox") === "1";
+  if (!hasTool(session.user, inbox ? "chat" : "docs")) return Response.json({ error: "tool_off" }, { status: 403, headers: noStore });
+  if (inbox) {
     try {
       const token = signRealtimeToken({ sub: session.user.id, org: session.user.orgId, doc: `inbox:${session.user.id}`, name: session.user.displayName });
       return Response.json({ token }, { headers: noStore });

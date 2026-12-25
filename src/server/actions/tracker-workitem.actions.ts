@@ -57,7 +57,7 @@ export async function createWorkItem(
   input: z.input<typeof createWorkItemSchema>
 ): Promise<Result<{ id: string }>> {
   try {
-    const actor = await requireActor();
+    const actor = await requireActor("tracker");
     const parsed = createWorkItemSchema.safeParse(input);
     if (!parsed.success) return fail(parsed.error.errors[0].message);
     const v = parsed.data;
@@ -159,7 +159,7 @@ export async function updateWorkItem(
   input: z.input<typeof updateWorkItemSchema>
 ): Promise<Result<{ version: number }>> {
   try {
-    const actor = await requireActor();
+    const actor = await requireActor("tracker");
     const parsed = updateWorkItemSchema.safeParse(input);
     if (!parsed.success) return fail(parsed.error.errors[0].message);
     const { workItemId, expectedVersion, changes } = parsed.data;
@@ -236,7 +236,7 @@ export async function changeWorkItemStatus(
   input: z.input<typeof statusChangeSchema>
 ): Promise<Result<{ version: number }>> {
   try {
-    const actor = await requireActor();
+    const actor = await requireActor("tracker");
     const parsed = statusChangeSchema.safeParse(input);
     if (!parsed.success) return fail(parsed.error.errors[0].message);
     const { workItemId, expectedVersion, to, reason } = parsed.data;
@@ -286,7 +286,7 @@ export async function changeWorkItemStatus(
 
 export async function acknowledgeOwnership(input: { workItemId: string }): Promise<Result<void>> {
   try {
-    const actor = await requireActor();
+    const actor = await requireActor("tracker");
     const id = idSchema.safeParse(input?.workItemId);
     if (!id.success) return fail("Invalid request");
     const item = await prisma.workItem.findUnique({ where: { id: id.data } });
@@ -319,7 +319,7 @@ export async function submitWorkItem(
   input: z.input<typeof submitSchema>
 ): Promise<Result<{ submissionNumber: number; status: "READY_FOR_REVIEW" | "DONE" }>> {
   try {
-    const actor = await requireActor();
+    const actor = await requireActor("tracker");
     const parsed = submitSchema.safeParse(input);
     if (!parsed.success) return fail(parsed.error.errors[0].message);
     const { workItemId, expectedVersion, summary } = parsed.data;
@@ -430,7 +430,7 @@ export async function submitWorkItem(
 
 export async function reassignWorkItem(input: z.input<typeof reassignSchema>): Promise<Result<void>> {
   try {
-    const actor = await requireActor();
+    const actor = await requireActor("tracker");
     const parsed = reassignSchema.safeParse(input);
     if (!parsed.success) return fail(parsed.error.errors[0].message);
     const { workItemId, newAssigneeId, reason } = parsed.data;
@@ -493,7 +493,7 @@ export async function reassignWorkItem(input: z.input<typeof reassignSchema>): P
 
 export async function changeReviewer(input: z.input<typeof changeReviewerSchema>): Promise<Result<void>> {
   try {
-    const actor = await requireActor();
+    const actor = await requireActor("tracker");
     const parsed = changeReviewerSchema.safeParse(input);
     if (!parsed.success) return fail(parsed.error.errors[0].message);
     const { workItemId, reviewerId, reason } = parsed.data;
@@ -556,7 +556,7 @@ export async function changeReviewer(input: z.input<typeof changeReviewerSchema>
 /** Lead-controlled planning fields: priority, due date, completion-gate membership. */
 export async function managePlanning(input: z.input<typeof planningSchema>): Promise<Result<void>> {
   try {
-    const actor = await requireActor();
+    const actor = await requireActor("tracker");
     const d = denied(canManageAssignment(actor));
     if (d) return d;
     const parsed = planningSchema.safeParse(input);
@@ -610,7 +610,7 @@ export async function managePlanning(input: z.input<typeof planningSchema>): Pro
 
 export async function cancelWorkItem(input: { workItemId: string; reason: string }): Promise<Result<void>> {
   try {
-    const actor = await requireActor();
+    const actor = await requireActor("tracker");
     const d = denied(canManageAssignment(actor));
     if (d) return d;
     const parsed = z
@@ -653,7 +653,7 @@ export async function cancelWorkItem(input: { workItemId: string; reason: string
 
 export async function setWorkItemArchived(input: { workItemId: string; archived: boolean }): Promise<Result<void>> {
   try {
-    const actor = await requireActor();
+    const actor = await requireActor("tracker");
     const d = denied(canManageAssignment(actor));
     if (d) return d;
     const parsed = z.object({ workItemId: idSchema, archived: z.boolean() }).safeParse(input);
@@ -680,7 +680,7 @@ export async function setWorkItemArchived(input: { workItemId: string; archived:
 
 export async function reorderWorkItem(input: { workItemId: string; direction: "up" | "down" }): Promise<Result<void>> {
   try {
-    const actor = await requireActor();
+    const actor = await requireActor("tracker");
     const d = denied(canManageAssignment(actor));
     if (d) return d;
     const parsed = z.object({ workItemId: idSchema, direction: z.enum(["up", "down"]) }).safeParse(input);
@@ -709,7 +709,7 @@ export async function reorderWorkItem(input: { workItemId: string; direction: "u
 
 export async function adminOverrideUpdate(input: z.input<typeof overrideSchema>): Promise<Result<void>> {
   try {
-    const actor = await requireActor();
+    const actor = await requireActor("tracker");
     const d = denied(canOverride(actor));
     if (d) return d;
     const parsed = overrideSchema.safeParse(input);
@@ -787,7 +787,7 @@ export async function adminOverrideUpdate(input: z.input<typeof overrideSchema>)
 
 export async function addWorkItemComment(input: z.input<typeof commentSchema>): Promise<Result<void>> {
   try {
-    const actor = await requireActor();
+    const actor = await requireActor("tracker");
     const parsed = commentSchema.safeParse(input);
     if (!parsed.success) return fail(parsed.error.errors[0].message);
     const { workItemId, body } = parsed.data;

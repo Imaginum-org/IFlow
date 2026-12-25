@@ -20,7 +20,7 @@ import { z } from "zod";
 
 export async function createPage(input: z.input<typeof createPageSchema>): Promise<Result<{ id: string }>> {
   try {
-    const actor = await requireActor();
+    const actor = await requireActor("tracker");
     const d = denied(canManagePage(actor));
     if (d) return d;
     const parsed = createPageSchema.safeParse(input);
@@ -66,7 +66,7 @@ export async function createPage(input: z.input<typeof createPageSchema>): Promi
 
 export async function updatePage(input: z.input<typeof updatePageSchema>): Promise<Result<void>> {
   try {
-    const actor = await requireActor();
+    const actor = await requireActor("tracker");
     const d = denied(canManagePage(actor));
     if (d) return d;
     const parsed = updatePageSchema.safeParse(input);
@@ -113,7 +113,7 @@ export async function updatePage(input: z.input<typeof updatePageSchema>): Promi
 
 export async function setPageArchived(input: { pageId: string; archived: boolean }): Promise<Result<void>> {
   try {
-    const actor = await requireActor();
+    const actor = await requireActor("tracker");
     const d = denied(canManagePage(actor));
     if (d) return d;
     const parsed = z.object({ pageId: z.string().cuid(), archived: z.boolean() }).safeParse(input);
@@ -142,7 +142,7 @@ export async function setPageArchived(input: { pageId: string; archived: boolean
 /** Final release sign-off. Only possible once the completion gate passes. */
 export async function approveRelease(input: { pageId: string }): Promise<Result<void>> {
   try {
-    const actor = await requireActor();
+    const actor = await requireActor("tracker");
     const d = denied(canManagePage(actor));
     if (d) return d;
     const parsed = z.object({ pageId: z.string().cuid() }).safeParse(input);

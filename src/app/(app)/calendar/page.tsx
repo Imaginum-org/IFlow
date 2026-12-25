@@ -3,6 +3,8 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { accessibleBoardIds, boardAccessWhere, ticketAccessWhere, ticketHref, viewerOf } from "@/lib/authz/boards";
 import CalendarClient from "./CalendarClient";
+import { ToolClosed } from "@/components/shared/ToolClosed";
+import { toolIsClosed } from "@/lib/authz/tools";
 
 export const metadata = {
   title: "Calendar — IFlow",
@@ -10,6 +12,7 @@ export const metadata = {
 };
 
 export default async function CalendarPage({ searchParams }: { searchParams: Promise<{ month?: string, year?: string }> }) {
+  if (await toolIsClosed("calendar")) return <ToolClosed tool="calendar" />;
   const params = await searchParams;
   const today = new Date();
 

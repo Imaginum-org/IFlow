@@ -1,9 +1,14 @@
 /**
- * What the /environments list may show about one environment. Everyone sees
- * every environment's name and project (so they know what to ask an Admin
- * for), but only viewers with access get its details: variable count, creator
- * and access lists. Pure (no database) so the rule is unit tested.
+ * Which environments someone sees on /environments, and what about them. People only learn about
+ * the environments they were given (view or edit); Admins see all of them. environmentListItem
+ * still blanks the details for anyone without access, so a wrong query can't leak them.
+ * Pure (no database) so the rules are unit tested.
  */
+import type { Prisma } from "@prisma/client";
+
+export function environmentAccessWhere(viewer: { id: string; isAdmin: boolean }): Prisma.EnvironmentWhereInput {
+  return viewer.isAdmin ? {} : { OR: [{ allowedUsers: { some: { id: viewer.id } } }, { writeUsers: { some: { id: viewer.id } } }] };
+}
 
 type UserBasic = { id: string; displayName: string; avatarColor: string };
 

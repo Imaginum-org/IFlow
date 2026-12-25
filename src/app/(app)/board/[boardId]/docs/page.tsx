@@ -6,6 +6,8 @@ import { DocsHome } from "@/components/docs/DocsHome";
 import { DOC_LIST_SELECT } from "@/lib/docs/select";
 import { prisma } from "@/lib/prisma";
 import { getCachedBoardMeta, getCachedSession } from "@/lib/queries";
+import { ToolClosed } from "@/components/shared/ToolClosed";
+import { toolIsClosed } from "@/lib/authz/tools";
 
 type Props = { params: Promise<{ boardId: string }> };
 
@@ -17,6 +19,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 /** A board's Docs tab: the documents of the board's project (documents belong to projects, so its boards share them). */
 export default async function BoardDocsPage({ params }: Props) {
+  if (await toolIsClosed("docs")) return <ToolClosed tool="docs" />;
   const [{ boardId }, session] = await Promise.all([params, getCachedSession()]);
   if (!session?.user) return null;
   const board = await getCachedBoardMeta(boardId);

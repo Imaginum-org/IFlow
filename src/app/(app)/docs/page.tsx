@@ -5,10 +5,13 @@ import { DocTree } from "@/components/docs/DocTree";
 import { DOC_LIST_SELECT } from "@/lib/docs/select";
 import { prisma } from "@/lib/prisma";
 import { getCachedActiveProject, getCachedSession } from "@/lib/queries";
+import { ToolClosed } from "@/components/shared/ToolClosed";
+import { toolIsClosed } from "@/lib/authz/tools";
 
 export const metadata = { title: "Docs | IFlow" };
 
 export default async function DocsPage() {
+  if (await toolIsClosed("docs")) return <ToolClosed tool="docs" />;
   const [session, project] = await Promise.all([getCachedSession(), getCachedActiveProject()]);
   if (!session?.user) redirect("/login");
   if (!project) return <div className="p-8 text-muted-foreground">No active project found.</div>;

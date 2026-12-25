@@ -30,7 +30,8 @@ interface ReportsClientProps {
   /** Legacy shapes, used only until the page passes `report`. */
   velocityData?: Record<string, string | number>[];
   workloadData?: { name: string; value: number; fill?: string }[];
-  budgetData: { name: string; spend: number }[];
+  /** null: the person may not see the company's spending. */
+  budgetData: { name: string; spend: number }[] | null;
   users: Person[];
   currentRange: string;
 }
@@ -128,7 +129,7 @@ export function ReportsClient({
     ...report.workload.map((w) => ({ name: w.displayName, value: w.open, other: false })),
     ...(report.workloadOther ? [{ name: `${report.workloadOther.count} other${report.workloadOther.count === 1 ? "" : "s"}`, value: report.workloadOther.open, other: true }] : []),
   ];
-  const hasSpend = budgetData.length > 0 && budgetData[budgetData.length - 1].spend > 0;
+  const hasSpend = !!budgetData && budgetData.length > 0 && budgetData[budgetData.length - 1].spend > 0;
 
   const tiles = [
     { label: "Created", value: stats.createdCount, sub: "Issues opened in this period" },
@@ -239,7 +240,7 @@ export function ReportsClient({
       </ChartCard>
 
       {/* 5. Spend: cumulative, one line */}
-      <ChartCard title="Spend to date" hint={`Cumulative expenses · ${rangeLabel}`}>
+      {budgetData && <ChartCard title="Spend to date" hint={`Cumulative expenses · ${rangeLabel}`}>
         {!hasSpend ? (
           <Empty>No expenses logged in this period.</Empty>
         ) : (
@@ -258,7 +259,7 @@ export function ReportsClient({
             <ChartTable caption="Cumulative spend per interval" columns={["Interval", "Spent so far"]} rows={budgetData.map((d) => [d.name, inr(d.spend)])} />
           </>
         )}
-      </ChartCard>
+      </ChartCard>}
 
       {/* Overdue tickets */}
       <div className="rounded-xl border border-surface-border shadow-sm overflow-hidden flex flex-col bg-surface-elevated">

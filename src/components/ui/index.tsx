@@ -263,7 +263,8 @@ export function Input({ className, ...props }: React.ComponentProps<"input">) {
 }
 
 export function Select({ className, ...props }: React.ComponentProps<"select">) {
-  return <select className={cn(controlCls, "pr-8 cursor-pointer", className)} {...props} />;
+  // 34px: a native select is 2px shorter than an input with the same padding.
+  return <select className={cn(controlCls, "min-h-[34px] pr-8 cursor-pointer", className)} {...props} />;
 }
 
 export function Textarea({ className, ...props }: React.ComponentProps<"textarea">) {
@@ -389,6 +390,29 @@ export function Segmented<T extends string>({
         );
       })}
     </div>
+  );
+}
+
+/** On or off, applied where it stands (the page decides when it is saved). */
+export function Switch({ checked, onChange, label, disabled, className }: { checked: boolean; onChange: (on: boolean) => void; label: string; disabled?: boolean; className?: string }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      title={label}
+      disabled={disabled}
+      onClick={() => onChange(!checked)}
+      className={cn(
+        "relative inline-flex h-5 w-9 shrink-0 items-center rounded-full align-middle transition-colors focus-visible:outline-none focus-visible:shadow-focus disabled:opacity-40 disabled:cursor-not-allowed",
+        "after:absolute after:-inset-2.5 after:content-['']",
+        checked ? "bg-primary" : "bg-foreground/25",
+        className,
+      )}
+    >
+      <span aria-hidden className={cn("h-4 w-4 rounded-full bg-white shadow-sm transition-transform", checked ? "translate-x-[18px]" : "translate-x-0.5")} />
+    </button>
   );
 }
 

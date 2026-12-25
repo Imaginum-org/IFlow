@@ -7,6 +7,7 @@ import {
   deactivateUserSchema,
   resetPasswordSchema,
   updateOwnPasswordSchema,
+  updateUserDetailsSchema,
 } from "@/lib/validators";
 import type { User } from "@prisma/client";
 import { Prisma, Role } from "@prisma/client";
@@ -152,6 +153,66 @@ export async function deactivateUser(input: {
     if (error instanceof StaffTargetError || error instanceof RuleError) return { success: false, error: error.message };
     log.error("user.deactivate_failed", { error, targetUserId: logId(input?.userId) });
     return { success: false, error: "Failed to deactivate user" };
+  }
+}
+
+/** Lets someone who was deactivated sign in again, with the role, boards and tools they had. Takes a seat. */
+export async function reactivateUser(input: { userId: string }): Promise<Result<void>> {
+  try {
+    const session = await requireAdmin();
+    const parsed = deactivateUserSchema.safeParse(input);
+    if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
+    const { userId } = parsed.data;
+    if (!(await assertCanManageUser(session.user.id, userId))) return { success: false, error: "User not found" };
+
+    const changed = await prisma.$transaction(async (tx) => {
+      // Under the company lock, so two admins can't both take the last seat (QA-12).
+      await lockOrganization(tx);
+      const target = await tx.user.findUnique({ where: { id: userId }, select: { isActive: true } });
+      if (!target) throw new RuleError("User not found");
+      if (target.isActive) return false;
+      const seats = await seatUsageIn(tx);
+      if (seats.free === 0) throw new RuleError(seatLimitMessage(seats));
+      await tx.user.update({ where: { id: userId }, data: { isActive: true } });
+      return true;
+    });
+    invalidateProfile(userId);
+    if (changed) await audit({ actorId: session.user.id, action: "member.reactivated", targetType: "User", targetId: userId });
+    await revalidateUsersCache();
+    return { success: true, data: undefined };
+  } catch (error) {
+    if (error instanceof Error && error.message === "Admin only") return { success: false, error: "Admin only" };
+    if (error instanceof StaffTargetError || error instanceof RuleError) return { success: false, error: error.message };
+    log.error("user.reactivate_failed", { error, targetUserId: logId(input?.userId) });
+    return { success: false, error: "Couldn't reactivate this person. Please try again." };
+  }
+}
+
+/** A person's name and department (Admins). Boards they already have stay as they are. */
+export async function updateUserDetails(input: { userId: string; displayName: string; department: "DEV" | "DESIGN" | "MARKETING" | "GENERAL" }): Promise<Result<{ displayName: string }>> {
+  try {
+    const session = await requireAdmin();
+    const parsed = updateUserDetailsSchema.safeParse(input);
+    if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
+    const { userId, displayName, department } = parsed.data;
+    if (!(await assertCanManageUser(session.user.id, userId))) return { success: false, error: "User not found" };
+
+    const before = await prisma.user.findUnique({ where: { id: userId }, select: { displayName: true, department: true } });
+    if (!before) return { success: false, error: "User not found" };
+    await prisma.user.update({ where: { id: userId }, data: { displayName, department } });
+    invalidateProfile(userId);
+    const meta = {
+      ...(before.displayName !== displayName ? { nameFrom: before.displayName, nameTo: displayName } : {}),
+      ...(before.department !== department ? { departmentFrom: before.department, departmentTo: department } : {}),
+    };
+    if (Object.keys(meta).length > 0) await audit({ actorId: session.user.id, action: "member.details_changed", targetType: "User", targetId: userId, meta });
+    await revalidateUsersCache();
+    return { success: true, data: { displayName } };
+  } catch (error) {
+    if (error instanceof Error && error.message === "Admin only") return { success: false, error: "Admin only" };
+    if (error instanceof StaffTargetError) return { success: false, error: error.message };
+    log.error("user.details_update_failed", { error, targetUserId: logId(input?.userId) });
+    return { success: false, error: "Couldn't save the changes. Please try again." };
   }
 }
 

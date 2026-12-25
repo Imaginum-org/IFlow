@@ -6,8 +6,10 @@ import { getCachedSession } from "@/lib/queries";
 import { revalidatePath } from "next/cache";
 import { DECRYPTION_FAILED, encryptValue, decryptValue, envVarAad } from "@/lib/encryption";
 import { idSchema as baseIdSchema } from "@/lib/validators";
-import { environmentListItem } from "@/lib/environments/list-view";
+import { environmentAccessWhere, environmentListItem } from "@/lib/environments/list-view";
 import { log, logId, type LogFields } from "@/lib/log";
+import { audit } from "@/lib/audit";
+import { hasTool, toolOffMessage } from "@/lib/tools";
 
 // Mutations return { success, error } (the *Env* functions below): in production Next.js hides
 // the message of an error THROWN from a server action, so expected failures are returned instead.
@@ -63,6 +65,7 @@ async function verifyAdmin() {
 async function verifyAccess(environmentId: string) {
   const session = await getCachedSession();
   if (!session?.user) throw new EnvError("Unauthorized");
+  if (!hasTool(session.user, "environments")) throw new EnvError(toolOffMessage("environments"));
 
   if (session.user.role === "ADMIN") return session.user;
 
@@ -85,6 +88,7 @@ async function verifyAccess(environmentId: string) {
 async function verifyWriteAccess(environmentId: string) {
   const session = await getCachedSession();
   if (!session?.user) throw new EnvError("Unauthorized");
+  if (!hasTool(session.user, "environments")) throw new EnvError(toolOffMessage("environments"));
 
   if (session.user.role === "ADMIN") {
     // Admins bypass the ACL, but the environment must still exist in their company.
@@ -114,11 +118,12 @@ async function assertUsersExist(ids: string[]) {
 
 export async function getEnvironments() {
   const session = await getCachedSession();
-  if (!session?.user) return [];
+  if (!session?.user || !hasTool(session.user, "environments")) return [];
+  const viewer = { id: session.user.id, isAdmin: session.user.role === "ADMIN" };
 
-  // Everyone sees every environment's name; details (variable count, creator,
-  // access lists) only reach viewers with access (environmentListItem).
+  // People only learn about the environments they were given; Admins see all of them.
   const envs = await prisma.environment.findMany({
+    where: environmentAccessWhere(viewer),
     include: {
       createdBy: { select: { id: true, displayName: true, avatarColor: true } },
       project: { select: { name: true } },
@@ -129,7 +134,6 @@ export async function getEnvironments() {
     orderBy: { createdAt: "desc" }
   });
 
-  const viewer = { id: session.user.id, isAdmin: session.user.role === "ADMIN" };
   return envs.map((env) => environmentListItem(env, viewer));
 }
 
@@ -165,6 +169,7 @@ async function createEnvironmentImpl(data: { name: string, projectId: string, al
     }
   });
 
+  await audit({ actorId: user.id, action: "environment.created", targetType: "Environment", targetId: env.id, meta: { name: env.name } });
   revalidatePath("/environments");
   return env;
 }
@@ -204,13 +209,19 @@ function guardStorableValue(key: string, value: string) {
   }
 }
 
+/** Records which variables changed: their names only, never a value. */
+async function auditVariables(actorId: string, environmentId: string, action: "environment.variables_saved" | "environment.variable_deleted", keys: string[]) {
+  const env = await prisma.environment.findUnique({ where: { id: environmentId }, select: { name: true } });
+  await audit({ actorId, action, targetType: "Environment", targetId: environmentId, meta: { name: env?.name ?? null, keys: keys.slice(0, 50), count: keys.length } });
+}
+
 /** What the browser gets back after a save: never the stored (encrypted) value. */
 const SAVED_VARIABLE_SELECT = { id: true, key: true, environmentId: true, createdAt: true, updatedAt: true } as const;
 
 async function saveEnvironmentVariableImpl(environmentId: string, key: string, value: string) {
   const envId = parse(idSchema, environmentId);
   const v = parse(valueSchema, value);
-  await verifyWriteAccess(envId);
+  const user = await verifyWriteAccess(envId);
   const k = await resolveKey(envId, key);
   guardStorableValue(k, v);
 
@@ -223,6 +234,7 @@ async function saveEnvironmentVariableImpl(environmentId: string, key: string, v
     select: SAVED_VARIABLE_SELECT,
   });
 
+  await auditVariables(user.id, envId, "environment.variables_saved", [k]);
   revalidatePath(`/environments/${envId}`);
   return variable;
 }
@@ -230,13 +242,15 @@ async function saveEnvironmentVariableImpl(environmentId: string, key: string, v
 async function deleteEnvironmentVariableImpl(id: string, environmentId: string) {
   const varId = parse(idSchema, id);
   const envId = parse(idSchema, environmentId);
-  await verifyWriteAccess(envId);
+  const user = await verifyWriteAccess(envId);
 
   // Delete only if the variable belongs to the environment the caller may write to.
+  const found = await prisma.environmentVariable.findFirst({ where: { id: varId, environmentId: envId }, select: { key: true } });
   const res = await prisma.environmentVariable.deleteMany({
     where: { id: varId, environmentId: envId }
   });
   if (res.count === 0) throw new EnvError("Variable not found");
+  if (found) await auditVariables(user.id, envId, "environment.variable_deleted", [found.key]);
 
   revalidatePath(`/environments/${envId}`);
 }
@@ -247,13 +261,15 @@ async function assertEnvironmentExists(envId: string) {
 }
 
 async function deleteEnvironmentImpl(id: string) {
-  await verifyAdmin();
+  const user = await verifyAdmin();
   const envId = parse(idSchema, id);
   await assertEnvironmentExists(envId);
 
-  await prisma.environment.delete({
-    where: { id: envId }
+  const gone = await prisma.environment.delete({
+    where: { id: envId },
+    select: { name: true },
   });
+  await audit({ actorId: user.id, action: "environment.deleted", targetType: "Environment", targetId: envId, meta: { name: gone.name } });
 
   revalidatePath("/environments");
 }
@@ -261,15 +277,16 @@ async function deleteEnvironmentImpl(id: string) {
 const updateAccessSchema = z.object({ id: idSchema, allowedUserIds: userIdsSchema, writeUserIds: userIdsSchema });
 
 async function updateEnvironmentAccessImpl(id: string, allowedUserIds: string[], writeUserIds: string[] = []) {
-  await verifyAdmin();
+  const user = await verifyAdmin();
   const input = parse(updateAccessSchema, { id, allowedUserIds: allowedUserIds ?? [], writeUserIds: writeUserIds ?? [] });
   const allowed = Array.from(new Set(input.allowedUserIds));
   const write = Array.from(new Set(input.writeUserIds));
   await assertUsersExist(Array.from(new Set([...allowed, ...write])));
   await assertEnvironmentExists(input.id);
 
-  await prisma.environment.update({
+  const env = await prisma.environment.update({
     where: { id: input.id },
+    select: { name: true },
     data: {
       allowedUsers: {
         set: [],
@@ -281,7 +298,35 @@ async function updateEnvironmentAccessImpl(id: string, allowedUserIds: string[],
       }
     }
   });
+  await audit({
+    actorId: user.id,
+    action: "environment.access_changed",
+    targetType: "Environment",
+    targetId: input.id,
+    meta: { name: env.name, canView: allowed.filter((u) => !write.includes(u)).length, canEdit: write.length },
+  });
   revalidatePath('/environments');
+}
+
+const personAccessSchema = z.object({ userId: idSchema, environmentId: idSchema, level: z.enum(["none", "view", "edit"]) });
+
+/** One person's access to one environment (Admin → a person's page). */
+async function setPersonAccessImpl(input: z.input<typeof personAccessSchema>) {
+  const admin = await verifyAdmin();
+  const { userId, environmentId, level } = parse(personAccessSchema, input);
+  await assertUsersExist([userId]);
+  await assertEnvironmentExists(environmentId);
+  const me = { id: userId };
+  const env = await prisma.environment.update({
+    where: { id: environmentId },
+    data: {
+      allowedUsers: level === "none" ? { disconnect: me } : { connect: me },
+      writeUsers: level === "edit" ? { connect: me } : { disconnect: me },
+    },
+    select: { name: true },
+  });
+  await audit({ actorId: admin.id, action: "member.environment_access_changed", targetType: "User", targetId: userId, meta: { name: env.name, level } });
+  revalidatePath("/environments");
 }
 
 const importSchema = z
@@ -295,7 +340,7 @@ async function saveMultipleEnvironmentVariablesImpl(environmentId: string, varia
   if (parsedVars.reduce((n, x) => n + x.key.length + x.value.length, 0) > MAX_IMPORT_CHARS) {
     throw new EnvError("That import is too large to send at once. Split it into smaller files.");
   }
-  await verifyWriteAccess(envId);
+  const user = await verifyWriteAccess(envId);
   // New keys must follow the key rules; keys that already exist are kept exactly as they are.
   const existingKeys = new Set(
     (await prisma.environmentVariable.findMany({ where: { environmentId: envId, key: { in: parsedVars.map((x) => x.key) } }, select: { key: true } })).map((x) => x.key),
@@ -319,6 +364,7 @@ async function saveMultipleEnvironmentVariablesImpl(environmentId: string, varia
     }
     return out;
   }, { timeout: 30_000 });
+  await auditVariables(user.id, envId, "environment.variables_saved", vars.map((x) => x.key));
   revalidatePath('/environments/' + envId);
   return results;
 }
@@ -335,6 +381,9 @@ export async function updateEnvAccess(input: { id: string; allowedUserIds: strin
   return run("environment.access_update_failed", () => updateEnvironmentAccessImpl(input?.id, input?.allowedUserIds, input?.writeUserIds), {
     environmentId: logId(input?.id),
   });
+}
+export async function setPersonEnvAccess(input: { userId: string; environmentId: string; level: "none" | "view" | "edit" }) {
+  return run("environment.person_access_failed", () => setPersonAccessImpl(input), { environmentId: logId(input?.environmentId) });
 }
 export async function saveEnvVar(input: { environmentId: string; key: string; value: string }) {
   return run("environment.variable_save_failed", () => saveEnvironmentVariableImpl(input?.environmentId, input?.key, input?.value), {

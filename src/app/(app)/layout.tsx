@@ -24,6 +24,7 @@ import { cookies } from "next/headers";
 import { NAV_COOKIE, parseNavPrefs } from "@/lib/nav-prefs";
 import { StarredBoardsProvider } from "@/components/shared/StarredBoards";
 import { ServerClockProvider } from "@/components/shared/clock";
+import { hasTool } from "@/lib/tools";
 
 // Theme and toasts come from the single root <Providers> (src/components/Providers.tsx).
 
@@ -50,7 +51,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     avatarColor: session.user.avatarColor,
     role: session.user.role,
     isPlatformAdmin: !!session.user.isPlatformAdmin,
+    toolsOff: session.user.toolsOff,
   };
+  const chatOn = hasTool(session.user, "chat");
 
   if (!activeProject) {
     // Every part of the app lives inside a project, so this is the only way forward.
@@ -88,15 +91,15 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         column: { category: { not: "DONE" } },
       },
     }),
-    getPendingReviewCount(session.user.id),
-    unreadChannelIds(session.user.id),
+    hasTool(session.user, "tracker") ? getPendingReviewCount(session.user.id) : 0,
+    chatOn ? unreadChannelIds(session.user.id) : [],
     prisma.boardStar.findMany({ where: { userId: session.user.id }, orderBy: { createdAt: "asc" }, select: { boardId: true } }),
   ]);
 
   return (
     <ViewerProvider value={viewer}>
       <StarredBoardsProvider initial={stars.map((s) => s.boardId)}>
-      <ChatProvider userId={session.user.id} initialUnread={chatUnread}>
+      <ChatProvider userId={session.user.id} initialUnread={chatUnread} enabled={chatOn}>
       {/* The render time and zone, replayed by the browser while hydrating so
           relative times and due-date colours match the server's HTML. */}
       <ServerClockProvider now={Date.now()} timeZone={Intl.DateTimeFormat().resolvedOptions().timeZone}>

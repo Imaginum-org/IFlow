@@ -8,11 +8,14 @@ import { EmptyState } from "@/components/ui";
 import { DOC_LIST_SELECT } from "@/lib/docs/select";
 import { prisma } from "@/lib/prisma";
 import { getCachedSession } from "@/lib/queries";
+import { ToolClosed } from "@/components/shared/ToolClosed";
+import { toolIsClosed } from "@/lib/authz/tools";
 
 type Params = { params: Promise<{ docId: string }> };
 
 export async function generateMetadata({ params }: Params) {
   const { docId } = await params;
+  if (await toolIsClosed("docs")) return { title: "Docs | IFlow" };
   const doc = await prisma.notebook.findUnique({ where: { id: docId }, select: { title: true } });
   return { title: `${doc?.title ?? "Document"} | Docs` };
 }
@@ -20,6 +23,7 @@ export async function generateMetadata({ params }: Params) {
 const CURSOR_COLORS = ["#0B6A80", "#EC6A52", "#1EAE7C", "#D1495B", "#C79A3D", "#D9713C", "#7C3AED", "#059669"];
 
 export default async function DocPage({ params }: Params) {
+  if (await toolIsClosed("docs")) return <ToolClosed tool="docs" />;
   const { docId } = await params;
   const session = await getCachedSession();
   if (!session?.user) redirect("/login");

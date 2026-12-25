@@ -64,6 +64,11 @@ model Organization {
   /// creator picks nobody. Admins always see every board.
   memberBoardAccess    BoardAccessDefault @default(ALL)
   managerBoardAccess   BoardAccessDefault @default(ALL)
+  /// Tools (src/lib/tools.ts keys) an admin turned off: for everyone, for Members, for Managers.
+  /// Empty = everything on. Admins always have every tool.
+  toolsOff             String[]           @default([])
+  memberToolsOff       String[]           @default([])
+  managerToolsOff      String[]           @default([])
   /// Set when IFlow staff schedule the workspace for deletion (status becomes CLOSED). From this time
   /// on it may be deleted for good; until then staff can cancel and restore `statusBeforeDeletion`.
   deletionScheduledAt  DateTime?
@@ -241,6 +246,9 @@ model User {
   mustChangePassword     Boolean              @default(true)
   /// IFlow staff: can open the platform console. Never set from the app.
   isPlatformAdmin        Boolean              @default(false)
+  /// Exceptions to the role's tools: turned on or off for this person (src/lib/tools.ts keys).
+  toolsOn                String[]             @default([])
+  toolsOff               String[]             @default([])
   /// Bumped on password change/reset; sessions minted with an older value are signed out.
   sessionVersion         Int                  @default(0)
   createdAt              DateTime             @default(now())

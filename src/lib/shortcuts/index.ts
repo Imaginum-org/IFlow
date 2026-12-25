@@ -33,7 +33,8 @@ export const GO_WINDOW_MS = 1200;
 
 export type ShortcutGroup = { title: string; items: { keys: string[]; label: string }[] };
 
-export const SHORTCUT_GROUPS: ShortcutGroup[] = [
+/** The help's groups; `goTo` is the part of GO_TO the person can open. */
+export const shortcutGroups = (goTo: typeof GO_TO): ShortcutGroup[] => [
   {
     title: "Anywhere",
     items: [
@@ -45,7 +46,7 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
   },
   {
     title: "Go to",
-    items: Object.entries(GO_TO).map(([k, v]) => ({ keys: ["G", k.toUpperCase()], label: v.label })),
+    items: Object.entries(goTo).map(([k, v]) => ({ keys: ["G", k.toUpperCase()], label: v.label })),
   },
   {
     title: "Open issue",

@@ -5,6 +5,8 @@ import { usePathname } from "next/navigation";
 import { CheckSquare, Home, Layers, Menu, MessagesSquare } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useOptionalChat } from "@/components/chat/ChatProvider";
+import { useViewer } from "./ViewerContext";
+import { canSeeNavItem } from "./nav-config";
 
 /** Event the sidebar listens for to open its mobile drawer ("More"). */
 export const OPEN_NAV_EVENT = "iflow:open-nav";
@@ -22,6 +24,8 @@ const TABS = [
  */
 export function MobileTabBar({ myTasksCount = 0, pendingReviews = 0 }: { myTasksCount?: number; pendingReviews?: number }) {
   const pathname = usePathname() ?? "";
+  const viewer = useViewer();
+  const tabs = TABS.filter((t) => canSeeNavItem(t, viewer));
   const chatUnread = useOptionalChat()?.unread.size ?? 0;
   const badge: Record<string, number> = { "/my-tasks": myTasksCount, "/page-tracker": pendingReviews, "/chat": chatUnread };
 
@@ -30,8 +34,8 @@ export function MobileTabBar({ myTasksCount = 0, pendingReviews = 0 }: { myTasks
       className="lg:hidden fixed inset-x-0 bottom-0 z-40 chrome bg-chrome pb-[env(safe-area-inset-bottom)]"
       aria-label="Primary"
     >
-      <ul className="grid grid-cols-5 h-14">
-        {TABS.map(({ href, label, icon: Icon }) => {
+      <ul className="grid grid-flow-col auto-cols-fr h-14">
+        {tabs.map(({ href, label, icon: Icon }) => {
           const active = pathname === href || pathname.startsWith(href + "/");
           const n = badge[href] ?? 0;
           return (

@@ -5,18 +5,22 @@ import { accessibleBoardIds, ticketAccessWhere, ticketHref, viewerOf } from "@/l
 import { ProfileClient } from "@/components/people/ProfileClient";
 import { averageCycleDays } from "@/lib/dashboard/report";
 import type { Metadata } from "next";
+import { ToolClosed } from "@/components/shared/ToolClosed";
+import { toolIsClosed } from "@/lib/authz/tools";
 
 interface PersonPageProps {
   params: Promise<{ userId: string }>;
 }
 
 export async function generateMetadata(props: PersonPageProps): Promise<Metadata> {
+  if (await toolIsClosed("people")) return { title: "People — IFlow" };
   const { userId } = await props.params;
   const user = await prisma.user.findUnique({ where: { id: userId }, select: { displayName: true } });
   return { title: user ? `${user.displayName} — IFlow` : "Person — IFlow" };
 }
 
 export default async function PersonPage(props: PersonPageProps) {
+  if (await toolIsClosed("people")) return <ToolClosed tool="people" />;
   const { userId } = await props.params;
   const session = await auth();
   if (!session?.user) return null;

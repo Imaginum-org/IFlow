@@ -5,7 +5,7 @@ import { useState, useMemo, useEffect } from "react";
 import Link from "next/link";
 import { Avatar } from "@/components/shared";
 import { Badge, Button, Dialog, EmptyState, IconButton, Input, Menu, MenuItem, SectionLabel, Segmented, Select, useConfirm } from "@/components/ui";
-import { Plus, UserX, ShieldCheck, Loader2, Search, Filter, LayoutGrid, List as ListIcon, MoreVertical, Clock } from "lucide-react";
+import { Plus, UserX, ShieldCheck, Loader2, Search, Filter, LayoutGrid, List as ListIcon, MoreVertical, Clock, SlidersHorizontal } from "lucide-react";
 import { deactivateUser } from "@/server/actions/user.actions";
 import { updateUserBoards } from "@/server/actions/user.boards";
 import { useRouter } from "next/navigation";
@@ -186,6 +186,9 @@ export function PeopleClient({ initialUsers, pendingInvites, seatsFree, isAdmin,
         >
           <MenuItem icon={<ShieldCheck size={14} className="text-muted-foreground" />} onSelect={() => openManageAccess(user)}>
             Manage board access
+          </MenuItem>
+          <MenuItem href={`/admin/people/${user.id}`} icon={<SlidersHorizontal size={14} className="text-muted-foreground" />}>
+            Role, tools and access
           </MenuItem>
           <MenuItem
             danger

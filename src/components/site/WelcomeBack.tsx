@@ -13,11 +13,12 @@ import { log } from "@/lib/log";
 import { prisma } from "@/lib/prisma";
 import { getCachedBranding } from "@/lib/queries";
 import { signupsOpen } from "@/lib/signup-mode";
+import { hasTool, type ToolKey } from "@/lib/tools";
 import { avatarTextColor } from "@/components/shared/avatar-text";
 import { Slab } from "./Slab";
 import { SwitchAccountButton } from "./SwitchAccountButton";
 
-type WelcomeUser = { id: string; displayName: string; username: string; role: "ADMIN" | "MANAGER" | "MEMBER"; orgName: string; mustChangePassword: boolean };
+type WelcomeUser = { id: string; displayName: string; username: string; role: "ADMIN" | "MANAGER" | "MEMBER"; orgName: string; mustChangePassword: boolean; toolsOff: ToolKey[] };
 
 const FACES = 5;
 
@@ -116,18 +117,24 @@ export async function WelcomeBack({ user }: { user: WelcomeUser }) {
                     <ListTodo size={17} aria-hidden="true" />
                     My Tasks
                   </Link>
-                  <Link href="/chat">
-                    <MessagesSquare size={17} aria-hidden="true" />
-                    Chat
-                  </Link>
-                  <Link href="/issues">
-                    <SquareKanban size={17} aria-hidden="true" />
-                    All issues
-                  </Link>
-                  <Link href="/calendar">
-                    <CalendarDays size={17} aria-hidden="true" />
-                    Calendar
-                  </Link>
+                  {hasTool(user, "chat") && (
+                    <Link href="/chat">
+                      <MessagesSquare size={17} aria-hidden="true" />
+                      Chat
+                    </Link>
+                  )}
+                  {hasTool(user, "issues") && (
+                    <Link href="/issues">
+                      <SquareKanban size={17} aria-hidden="true" />
+                      All issues
+                    </Link>
+                  )}
+                  {hasTool(user, "calendar") && (
+                    <Link href="/calendar">
+                      <CalendarDays size={17} aria-hidden="true" />
+                      Calendar
+                    </Link>
+                  )}
                 </nav>
 
                 <div className="site-wb-foot">

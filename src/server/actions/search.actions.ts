@@ -1,6 +1,7 @@
 "use server";
 
 import { auth } from "@/lib/auth";
+import { hasTool } from "@/lib/tools";
 import { prisma } from "@/lib/prisma";
 import { rateLimit } from "@/lib/rate-limit";
 import { getActiveProject } from "@/lib/project";
@@ -23,6 +24,7 @@ type Result<T> = { success: true; data: T } | { success: false; error: string };
  *  - tracker: Page Tracker pages (not archived) in the active project
  *  - messages: chat messages in channels the caller can read (public channels, and
  *    private channels and DMs they belong to); deleted messages never match
+ * A tool an admin turned off for the caller is never searched.
  * Up to SEARCH_PER_TYPE (8) of each, most recently changed first.
  * Rate-limited to 60 searches per minute per user. A query shorter than
  * 2 characters returns empty lists.
@@ -42,6 +44,7 @@ export async function searchEverything(input: { q: string }): Promise<Result<Sea
     const visible = ticketAccessWhere(viewerOf(session.user));
     const ticketSelect = { id: true, number: true, title: true, boardId: true, board: { select: { name: true, key: true } } } as const;
     const parsedKey = parseIssueKey(q);
+    const can = (tool: Parameters<typeof hasTool>[1]) => hasTool(session.user, tool);
 
     const [byKey, byTitle, people, wiki, tracker, boardIds, messages] = await Promise.all([
       parsedKey
@@ -62,19 +65,23 @@ export async function searchEverything(input: { q: string }): Promise<Result<Sea
         orderBy: { updatedAt: "desc" },
         take: SEARCH_PER_TYPE,
       }),
-      prisma.user.findMany({
-        where: { isActive: true, OR: [{ displayName: match }, { username: match }] },
-        select: { id: true, displayName: true, username: true, avatarColor: true },
-        orderBy: { displayName: "asc" },
-        take: SEARCH_PER_TYPE,
-      }),
-      prisma.notebook.findMany({
-        where: { title: match },
-        select: { id: true, title: true },
-        orderBy: { updatedAt: "desc" },
-        take: SEARCH_PER_TYPE,
-      }),
-      project
+      can("people")
+        ? prisma.user.findMany({
+            where: { isActive: true, OR: [{ displayName: match }, { username: match }] },
+            select: { id: true, displayName: true, username: true, avatarColor: true },
+            orderBy: { displayName: "asc" },
+            take: SEARCH_PER_TYPE,
+          })
+        : Promise.resolve([]),
+      can("docs")
+        ? prisma.notebook.findMany({
+            where: { title: match },
+            select: { id: true, title: true },
+            orderBy: { updatedAt: "desc" },
+            take: SEARCH_PER_TYPE,
+          })
+        : Promise.resolve([]),
+      project && can("tracker")
         ? prisma.trackerPage.findMany({
             where: { projectId: project.id, archivedAt: null, name: match },
             select: { id: true, name: true },
@@ -83,24 +90,26 @@ export async function searchEverything(input: { q: string }): Promise<Result<Sea
           })
         : Promise.resolve([]),
       accessibleBoardIds(session.user.id, session.user.role),
-      prisma.message
-        .findMany({
-          where: { deletedAt: null, kind: "USER", body: match, channel: channelReadWhere(session.user.id) },
-          select: {
-            id: true,
-            body: true,
-            parentId: true,
-            channelId: true,
-            author: { select: { displayName: true } },
-            channel: { select: { kind: true, name: true, dmKey: true } },
-          },
-          orderBy: { createdAt: "desc" },
-          take: SEARCH_PER_TYPE,
-        })
-        .catch((error) => {
-          log.warn("search.messages_failed", { error });
-          return [];
-        }),
+      can("chat")
+        ? prisma.message
+            .findMany({
+              where: { deletedAt: null, kind: "USER", body: match, channel: channelReadWhere(session.user.id) },
+              select: {
+                id: true,
+                body: true,
+                parentId: true,
+                channelId: true,
+                author: { select: { displayName: true } },
+                channel: { select: { kind: true, name: true, dmKey: true } },
+              },
+              orderBy: { createdAt: "desc" },
+              take: SEARCH_PER_TYPE,
+            })
+            .catch((error) => {
+              log.warn("search.messages_failed", { error });
+              return [];
+            })
+        : Promise.resolve([]),
     ]);
 
     // Names for the direct messages among the results.

@@ -119,7 +119,7 @@ export interface SaveResult {
 
 export async function createMeeting(raw: unknown): Promise<Result<SaveResult>> {
   try {
-    const actor = await requireActor();
+    const actor = await requireActor("meetings");
     await requireScheduler(actor);
     const parsed = meetingInputSchema.safeParse(raw);
     if (!parsed.success) return fail(parsed.error.errors[0].message);
@@ -164,7 +164,7 @@ export async function createMeeting(raw: unknown): Promise<Result<SaveResult>> {
 
 export async function updateMeeting(meetingId: string, raw: unknown): Promise<Result<SaveResult>> {
   try {
-    const actor = await requireActor();
+    const actor = await requireActor("meetings");
     await requireScheduler(actor);
     if (!idSchema.safeParse(meetingId).success) return fail("Invalid request");
     const parsed = meetingInputSchema.safeParse(raw);
@@ -226,7 +226,7 @@ export async function updateMeeting(meetingId: string, raw: unknown): Promise<Re
 
 export async function cancelMeeting(input: { meetingId: string }): Promise<Result<void>> {
   try {
-    const actor = await requireActor();
+    const actor = await requireActor("meetings");
     await requireScheduler(actor);
     if (!idSchema.safeParse(input?.meetingId).success) return fail("Invalid request");
     const m = await prisma.meeting.findUnique({ where: { id: input.meetingId }, include: { attendees: true } });
@@ -243,7 +243,7 @@ export async function cancelMeeting(input: { meetingId: string }): Promise<Resul
 
 export async function cancelOccurrence(raw: unknown): Promise<Result<void>> {
   try {
-    const actor = await requireActor();
+    const actor = await requireActor("meetings");
     await requireScheduler(actor);
     const parsed = occurrenceSchema.safeParse(raw);
     if (!parsed.success) return fail("Invalid request");
@@ -261,7 +261,7 @@ export async function cancelOccurrence(raw: unknown): Promise<Result<void>> {
 
 export async function rescheduleOccurrence(raw: unknown): Promise<Result<void>> {
   try {
-    const actor = await requireActor();
+    const actor = await requireActor("meetings");
     await requireScheduler(actor);
     const parsed = rescheduleOccurrenceSchema.safeParse(raw);
     if (!parsed.success) return fail(parsed.error.errors[0].message);
@@ -281,7 +281,7 @@ export async function rescheduleOccurrence(raw: unknown): Promise<Result<void>> 
 
 export async function retrySync(input: { meetingId: string }): Promise<Result<SaveResult>> {
   try {
-    const actor = await requireActor();
+    const actor = await requireActor("meetings");
     await requireScheduler(actor);
     if (!idSchema.safeParse(input?.meetingId).success) return fail("Invalid request");
     const m = await prisma.meeting.findUnique({ where: { id: input.meetingId } });
@@ -300,7 +300,7 @@ export async function retrySync(input: { meetingId: string }): Promise<Result<Sa
  */
 export async function syncMeetings(input?: { force?: boolean }): Promise<Result<SyncOutcome & { connected: boolean }>> {
   try {
-    await requireActor();
+    await requireActor("meetings");
     const project = await getActiveProject();
     if (!project) return fail("No active project");
     const conn = await getConnection();
@@ -316,7 +316,7 @@ export async function syncMeetings(input?: { force?: boolean }): Promise<Result<
 /** Who joined the calls held on this meeting's Meet link (last 30 days). */
 export async function getMeetingAttendance(input: { meetingId: string }): Promise<Result<AttendanceResult>> {
   try {
-    await requireActor();
+    await requireActor("meetings");
     if (!idSchema.safeParse(input?.meetingId).success) return fail("Invalid request");
     return done(await getAttendance(input.meetingId));
   } catch (e) {
@@ -327,7 +327,7 @@ export async function getMeetingAttendance(input: { meetingId: string }): Promis
 /** Pull changes someone made directly in Google Calendar (title, time, Meet link, cancellation). */
 export async function refreshMeeting(input: { meetingId: string }): Promise<Result<{ changed: boolean }>> {
   try {
-    await requireActor();
+    await requireActor("meetings");
     if (!idSchema.safeParse(input?.meetingId).success) return fail("Invalid request");
     const res = await pullFromGoogle(input.meetingId);
     return res.ok ? done({ changed: res.changed }) : fail(res.error);
@@ -346,7 +346,7 @@ export async function refreshMeeting(input: { meetingId: string }): Promise<Resu
  */
 export async function saveMemberEmail(input: { userId: string; email: string }): Promise<Result<void>> {
   try {
-    const actor = await requireActor();
+    const actor = await requireActor("meetings");
     const parsed = z.object({ userId: z.string().cuid(), email: z.string().trim().toLowerCase().max(254).regex(/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/, "Enter a valid email address") }).safeParse(input);
     if (!parsed.success) return fail(parsed.error.errors[0].message);
     await requireScheduler(actor);
@@ -380,7 +380,7 @@ export async function saveMemberEmail(input: { userId: string; email: string }):
 
 export async function listGoogleCalendars(): Promise<Result<{ id: string; summary: string; primary: boolean }[]>> {
   try {
-    const actor = await requireActor();
+    const actor = await requireActor("meetings");
     requireAdmin(actor);
     const { token } = await getAccessToken();
     const items = await listCalendars(token);
@@ -393,7 +393,7 @@ export async function listGoogleCalendars(): Promise<Result<{ id: string; summar
 
 export async function setGoogleCalendar(input: { calendarId: string; calendarName: string }): Promise<Result<void>> {
   try {
-    const actor = await requireActor();
+    const actor = await requireActor("meetings");
     requireAdmin(actor);
     const parsed = z.object({ calendarId: z.string().min(1).max(300), calendarName: z.string().max(300) }).safeParse(input);
     if (!parsed.success) return fail("Invalid request");
@@ -412,7 +412,7 @@ export async function setGoogleCalendar(input: { calendarId: string; calendarNam
 
 export async function disconnectGoogle(): Promise<Result<void>> {
   try {
-    const actor = await requireActor();
+    const actor = await requireActor("meetings");
     requireAdmin(actor);
     const conn = await getConnection();
     if (conn) {

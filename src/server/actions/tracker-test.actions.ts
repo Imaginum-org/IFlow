@@ -39,7 +39,7 @@ const idSchema = z.string().cuid();
 
 export async function addTestCase(input: z.input<typeof addTestCaseSchema>): Promise<Result<{ id: string }>> {
   try {
-    const actor = await requireActor();
+    const actor = await requireActor("tracker");
     const parsed = addTestCaseSchema.safeParse(input);
     if (!parsed.success) return fail(parsed.error.errors[0].message);
     const { workItemId, testCase } = parsed.data;
@@ -83,7 +83,7 @@ async function loadCase(testCaseId: string) {
 
 export async function updateTestCase(input: z.input<typeof updateTestCaseSchema>): Promise<Result<void>> {
   try {
-    const actor = await requireActor();
+    const actor = await requireActor("tracker");
     const parsed = updateTestCaseSchema.safeParse(input);
     if (!parsed.success) return fail(parsed.error.errors[0].message);
     const { testCaseId, changes } = parsed.data;
@@ -116,7 +116,7 @@ export async function updateTestCase(input: z.input<typeof updateTestCaseSchema>
 
 export async function deleteTestCase(input: { testCaseId: string }): Promise<Result<void>> {
   try {
-    const actor = await requireActor();
+    const actor = await requireActor("tracker");
     const id = idSchema.safeParse(input?.testCaseId);
     if (!id.success) return fail("Invalid request");
     const tc = await loadCase(id.data);
@@ -141,7 +141,7 @@ export async function deleteTestCase(input: { testCaseId: string }): Promise<Res
 
 export async function recordTestResult(input: z.input<typeof recordResultSchema>): Promise<Result<void>> {
   try {
-    const actor = await requireActor();
+    const actor = await requireActor("tracker");
     const parsed = recordResultSchema.safeParse(input);
     if (!parsed.success) return fail(parsed.error.errors[0].message);
     const v = parsed.data;
@@ -188,7 +188,7 @@ const bugLink = (pageId: string, workItemId: string | null) =>
 
 export async function createBug(input: z.input<typeof createBugSchema>): Promise<Result<{ id: string }>> {
   try {
-    const actor = await requireActor();
+    const actor = await requireActor("tracker");
     const parsed = createBugSchema.safeParse(input);
     if (!parsed.success) return fail(parsed.error.errors[0].message);
     const v = parsed.data;
@@ -303,7 +303,7 @@ async function loadBug(bugId: string) {
 /** Lead-controlled triage: assignment, severity, release-blocking flag, won't fix / duplicate / close. */
 export async function triageBug(input: z.input<typeof triageBugSchema>): Promise<Result<void>> {
   try {
-    const actor = await requireActor();
+    const actor = await requireActor("tracker");
     const d = denied(canManageAssignment(actor));
     if (d) return d;
     const parsed = triageBugSchema.safeParse(input);
@@ -375,7 +375,7 @@ export async function triageBug(input: z.input<typeof triageBugSchema>): Promise
 /** Assigned developer: pick the bug up (→ In Progress). */
 export async function startBugFix(input: z.input<typeof bugNoteSchema>): Promise<Result<void>> {
   try {
-    const actor = await requireActor();
+    const actor = await requireActor("tracker");
     const parsed = bugNoteSchema.safeParse(input);
     if (!parsed.success) return fail("Invalid request");
     const bug = await loadBug(parsed.data.bugId);
@@ -408,7 +408,7 @@ export async function startBugFix(input: z.input<typeof bugNoteSchema>): Promise
 /** Assigned developer: fix is ready → notify the tester. */
 export async function submitBugForRetest(input: z.input<typeof bugNoteSchema>): Promise<Result<void>> {
   try {
-    const actor = await requireActor();
+    const actor = await requireActor("tracker");
     const parsed = bugNoteSchema.safeParse(input);
     if (!parsed.success) return fail("Invalid request");
     const bug = await loadBug(parsed.data.bugId);
@@ -450,7 +450,7 @@ export async function submitBugForRetest(input: z.input<typeof bugNoteSchema>): 
 /** Tester (reporter / owner of the Testing item) verifies or bounces the fix. */
 export async function retestBug(input: z.input<typeof retestSchema>): Promise<Result<void>> {
   try {
-    const actor = await requireActor();
+    const actor = await requireActor("tracker");
     const parsed = retestSchema.safeParse(input);
     if (!parsed.success) return fail("Invalid request");
     const { bugId, passed, note } = parsed.data;

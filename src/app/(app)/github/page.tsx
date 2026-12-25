@@ -3,6 +3,8 @@ import { GithubTrackerLoader } from "./GithubTrackerLoader";
 import { auth } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import { getCachedActiveProject } from "@/lib/queries";
+import { ToolClosed } from "@/components/shared/ToolClosed";
+import { toolIsClosed } from "@/lib/authz/tools";
 
 export const metadata: Metadata = {
   title: "GitHub Tracker — IFlow",
@@ -10,6 +12,7 @@ export const metadata: Metadata = {
 };
 
 export default async function GithubPage() {
+  if (await toolIsClosed("github")) return <ToolClosed tool="github" />;
   const session = await auth();
   if (!session?.user) {
     redirect("/login");

@@ -1,4 +1,5 @@
 import type { Role, Department } from "@prisma/client";
+import type { ToolKey } from "@/lib/tools";
 import "next-auth";
 
 /** Fields every signed-in session carries. `role` is the user's role inside `orgId`. */
@@ -18,6 +19,8 @@ type IFlowSessionUser = {
   isPlatformAdmin: boolean;
   /** The sign-in email has been confirmed by its owner. */
   hasVerifiedEmail: boolean;
+  /** Tools an admin closed to this person (src/lib/tools.ts). Empty for admins. Check it with hasTool(). */
+  toolsOff: ToolKey[];
 };
 
 declare module "next-auth" {

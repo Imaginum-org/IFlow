@@ -53,6 +53,12 @@ export const createUserSchema = z.object({
   role: z.nativeEnum(Role),
 });
 
+export const updateUserDetailsSchema = z.object({
+  userId: z.string().cuid(),
+  displayName: z.string().trim().pipe(displayNameSchema),
+  department: z.nativeEnum(Department),
+});
+
 export const updateOwnPasswordSchema = z.object({
   currentPassword: z.string().min(1, "Current password is required"),
   newPassword: passwordSchema,

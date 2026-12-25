@@ -8,6 +8,7 @@
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
+import { toolRefusal } from "@/lib/authz/tools";
 import { ATTACHMENT_MAX_BYTES, isOwnAttachment } from "@/lib/attachments";
 import { cloudinary, destroyFile, signFileUpload, type FileSignature } from "@/lib/cloudinary";
 import { DOC_ICONS, MAX_DOC_CONTENT, MAX_DOC_TITLE, moveProblem, normalizeDocUrl } from "@/lib/docs/rules";
@@ -33,6 +34,8 @@ const firstError = (e: z.ZodError) => ({ success: false as const, error: e.error
 async function creator() {
   const session = await auth();
   if (!session?.user?.id) return UNAUTHORIZED;
+  const off = toolRefusal(session.user, "docs");
+  if (off) return off;
   if (!(await rateLimit(`docs:create:${session.user.id}`, 120, 60 * 60_000)).ok) return { success: false as const, error: "Too many new documents in an hour. Try again later." };
   return { success: true as const, user: session.user };
 }
@@ -111,6 +114,8 @@ export async function addDocLink(input: z.input<typeof linkSchema>): Promise<Res
 export async function getDocUploadSignature(): Promise<Result<FileSignature>> {
   const session = await auth();
   if (!session?.user?.id) return UNAUTHORIZED;
+  const off = toolRefusal(session.user, "docs");
+  if (off) return off;
   if (!(await rateLimit(`attach-sign:user:${session.user.id}`, 60, 60_000)).ok) return { success: false, error: "Too many uploads at once. Wait a minute." };
   const data = signFileUpload(session.user.orgId);
   return data ? { success: true, data } : { success: false, error: "File uploads aren't set up yet: an admin needs to add the Cloudinary keys." };
@@ -163,6 +168,8 @@ export async function updateDoc(input: z.input<typeof updateSchema>): Promise<Re
   try {
     const session = await auth();
     if (!session?.user?.id) return UNAUTHORIZED;
+    const off = toolRefusal(session.user, "docs");
+    if (off) return off;
     const parsed = updateSchema.safeParse(input);
     if (!parsed.success) return firstError(parsed.error);
     const { id, parentId, icon } = parsed.data;
@@ -192,6 +199,8 @@ export async function deleteDoc(input: { id: string }): Promise<Result<{ id: str
   try {
     const session = await auth();
     if (!session?.user?.id) return UNAUTHORIZED;
+    const off = toolRefusal(session.user, "docs");
+    if (off) return off;
     const id = idSchema.safeParse(input?.id);
     if (!id.success) return NOT_FOUND;
     const doc = await prisma.notebook.findUnique({ where: { id: id.data }, select: { createdById: true, parentId: true, publicId: true, resourceType: true } });
@@ -240,6 +249,8 @@ export async function saveDocContent(input: { id: string; content: string }): Pr
   try {
     const session = await auth();
     if (!session?.user?.id) return UNAUTHORIZED;
+    const off = toolRefusal(session.user, "docs");
+    if (off) return off;
     if (!idSchema.safeParse(input?.id).success) return NOT_FOUND;
     const { id, content } = input;
     if (typeof content !== "string" || content.length > MAX_DOC_CONTENT) return { success: false, error: "This page is too long. Move part of it to another page." };
@@ -261,6 +272,8 @@ export async function getDocContent(input: { id: string }): Promise<Result<{ con
   try {
     const session = await auth();
     if (!session?.user?.id) return UNAUTHORIZED;
+    const off = toolRefusal(session.user, "docs");
+    if (off) return off;
     if (!idSchema.safeParse(input?.id).success) return NOT_FOUND;
     const doc = await prisma.notebook.findFirst({ where: { id: input.id, kind: "PAGE" }, select: { content: true } });
     return doc ? { success: true, data: { content: doc.content ?? "" } } : NOT_FOUND;
@@ -275,6 +288,8 @@ export async function listDocVersions(input: { id: string }): Promise<Result<Doc
   try {
     const session = await auth();
     if (!session?.user?.id) return UNAUTHORIZED;
+    const off = toolRefusal(session.user, "docs");
+    if (off) return off;
     if (!idSchema.safeParse(input?.id).success) return NOT_FOUND;
     const data = await prisma.docVersion.findMany({
       where: { notebookId: input.id },
@@ -292,6 +307,8 @@ export async function getDocVersion(input: { versionId: string }): Promise<Resul
   try {
     const session = await auth();
     if (!session?.user?.id) return UNAUTHORIZED;
+    const off = toolRefusal(session.user, "docs");
+    if (off) return off;
     if (!idSchema.safeParse(input?.versionId).success) return { success: false, error: "Version not found" };
     const data = await prisma.docVersion.findUnique({ where: { id: input.versionId }, select: { content: true } });
     return data ? { success: true, data } : { success: false, error: "Version not found" };
@@ -305,6 +322,8 @@ export async function keepCurrentVersion(input: { id: string }): Promise<Result<
   try {
     const session = await auth();
     if (!session?.user?.id) return UNAUTHORIZED;
+    const off = toolRefusal(session.user, "docs");
+    if (off) return off;
     if (!idSchema.safeParse(input?.id).success) return NOT_FOUND;
     const doc = await prisma.notebook.findFirst({ where: { id: input.id, kind: "PAGE" }, select: versionSource });
     if (!doc) return NOT_FOUND;

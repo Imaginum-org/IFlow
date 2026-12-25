@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { environmentListItem, type EnvironmentRow } from "./list-view";
+import { environmentAccessWhere, environmentListItem, type EnvironmentRow } from "./list-view";
 
 const u = (id: string) => ({ id, displayName: id.toUpperCase(), avatarColor: "#000000" });
 const env: EnvironmentRow = {
@@ -14,7 +14,12 @@ const env: EnvironmentRow = {
   _count: { variables: 7 },
 };
 
-test("a viewer without access sees only the name and project", () => {
+test("people only get the environments they can view or edit; admins get all", () => {
+  assert.deepEqual(environmentAccessWhere({ id: "a", isAdmin: true }), {});
+  assert.deepEqual(environmentAccessWhere({ id: "u", isAdmin: false }), { OR: [{ allowedUsers: { some: { id: "u" } } }, { writeUsers: { some: { id: "u" } } }] });
+});
+
+test("details stay blank for a viewer without access, whatever the query returned", () => {
   const item = environmentListItem(env, { id: "stranger", isAdmin: false });
   assert.deepEqual(item, {
     id: "e1",

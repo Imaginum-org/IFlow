@@ -1,13 +1,17 @@
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { redirect } from "next/navigation";
+import { expenseAccessWhere, seesAllExpenses } from "@/lib/authz/expenses";
 import { ExpensesClient } from "./ExpensesClient";
+import { ToolClosed } from "@/components/shared/ToolClosed";
+import { toolIsClosed } from "@/lib/authz/tools";
 
 export const metadata = {
   title: "Project Expenses - IFlow",
 };
 
 export default async function ExpensesPage() {
+  if (await toolIsClosed("expenses")) return <ToolClosed tool="expenses" />;
   const session = await auth();
   if (!session?.user?.id) {
     redirect("/login");
@@ -20,8 +24,9 @@ export default async function ExpensesPage() {
     orderBy: { displayName: "asc" },
   });
 
-  // Fetch all expenses with splits
+  // With splits. Members only get the expenses they paid for or have a share in.
   const expenses = await prisma.expense.findMany({
+    where: expenseAccessWhere(session.user),
     orderBy: { createdAt: "desc" },
     include: {
       payer: { select: { displayName: true } },
@@ -29,11 +34,15 @@ export default async function ExpensesPage() {
     },
   });
 
+  // The table has a column per person: a Member only gets the people in their own expenses.
+  const involved = new Set(expenses.flatMap((e) => e.splits.map((s) => s.userId)));
+  const people = seesAllExpenses(session.user.role) ? allUsers : allUsers.filter((u) => involved.has(u.id));
+
   return (
     <div className="w-full h-full px-4 sm:px-6 lg:px-10 py-6 overflow-y-auto custom-scrollbar">
       <ExpensesClient
         expenses={expenses}
-        allUsers={allUsers}
+        allUsers={people}
         currentUserId={session.user.id}
         currentUserRole={session.user.role}
       />

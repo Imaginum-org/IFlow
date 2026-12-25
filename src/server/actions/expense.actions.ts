@@ -1,6 +1,8 @@
 "use server";
 
 import { auth } from "@/lib/auth";
+import { audit } from "@/lib/audit";
+import { toolRefusal } from "@/lib/authz/tools";
 import { prisma } from "@/lib/prisma";
 import { Role } from "@prisma/client";
 import { z } from "zod";
@@ -32,7 +34,9 @@ export async function createExpense(input: {
 }): Promise<Result<any>> {
   try {
     const session = await getSession();
-    
+    const off = toolRefusal(session.user, "expenses");
+    if (off) return off;
+
     // Only Admin or Manager can create expenses
     if (session.user.role !== Role.ADMIN && session.user.role !== Role.MANAGER) {
       return { success: false, error: "Only admins or managers can add expenses" };
@@ -88,6 +92,7 @@ export async function createExpense(input: {
       return exp;
     });
 
+    await audit({ actorId: session.user.id, action: "expense.created", targetType: "Expense", targetId: expense.id, meta: { name, amount } });
     return { success: true, data: expense };
   } catch (error) {
     log.error("expense.create_failed", { error });
@@ -98,7 +103,9 @@ export async function createExpense(input: {
 export async function deleteExpense(input: { expenseId: string }): Promise<Result<void>> {
   try {
     const session = await getSession();
-    
+    const off = toolRefusal(session.user, "expenses");
+    if (off) return off;
+
     // Only Admin or Manager can delete expenses
     if (session.user.role !== Role.ADMIN && session.user.role !== Role.MANAGER) {
       return { success: false, error: "Only admins or managers can delete expenses" };
@@ -106,9 +113,11 @@ export async function deleteExpense(input: { expenseId: string }): Promise<Resul
 
     if (!isId(input?.expenseId)) return { success: false, error: "Expense not found" };
 
-    await prisma.expense.delete({
-      where: { id: input.expenseId }
+    const gone = await prisma.expense.delete({
+      where: { id: input.expenseId },
+      select: { name: true, amount: true },
     });
+    await audit({ actorId: session.user.id, action: "expense.deleted", targetType: "Expense", targetId: input.expenseId, meta: { name: gone.name, amount: gone.amount } });
 
     return { success: true, data: undefined };
   } catch (error) {
@@ -120,7 +129,9 @@ export async function deleteExpense(input: { expenseId: string }): Promise<Resul
 export async function toggleSplitPaid(input: { splitId: string; isPaid: boolean }): Promise<Result<void>> {
   try {
     const session = await getSession();
-    
+    const off = toolRefusal(session.user, "expenses");
+    if (off) return off;
+
     // Only Admin or Manager can mark splits as paid
     if (session.user.role !== Role.ADMIN && session.user.role !== Role.MANAGER) {
       return { success: false, error: "Only admins or managers can update payment status" };

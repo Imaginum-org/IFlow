@@ -5,10 +5,12 @@
  * letter goes to a page. "c" (create) lives with the create dialog; issue keys with the panel.
  * Nothing fires while someone types or while a dialog is open.
  */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Dialog, Kbd, hasOpenOverlay, overlayDepth } from "@/components/ui";
-import { GO_TO, GO_WINDOW_MS, SHORTCUT_GROUPS, isPlainKey, isTyping } from "@/lib/shortcuts";
+import { GO_TO, GO_WINDOW_MS, isPlainKey, isTyping, shortcutGroups } from "@/lib/shortcuts";
+import { canSeeNavItem } from "./nav-config";
+import { useViewer } from "./ViewerContext";
 
 /** Dispatch on window to open the shortcut help from anywhere (e.g. a menu item). */
 export const OPEN_SHORTCUTS_EVENT = "iflow:open-shortcuts";
@@ -18,6 +20,9 @@ export function KeyboardShortcuts({ onOpenSearch }: { onOpenSearch: () => void }
   const [helpOpen, setHelpOpen] = useState(false);
   const goPending = useRef<number | null>(null);
   const [goHint, setGoHint] = useState(false);
+  const viewer = useViewer();
+  // Only places this person can open.
+  const goTo = useMemo(() => Object.fromEntries(Object.entries(GO_TO).filter(([, to]) => canSeeNavItem(to, viewer))), [viewer]);
 
   useEffect(() => {
     const clearGo = () => {
@@ -37,7 +42,7 @@ export function KeyboardShortcuts({ onOpenSearch }: { onOpenSearch: () => void }
       }
       if (hasOpenOverlay()) return;
       if (goPending.current) {
-        const target = GO_TO[e.key.toLowerCase()];
+        const target = goTo[e.key.toLowerCase()];
         clearGo();
         if (target) {
           e.preventDefault();
@@ -61,7 +66,7 @@ export function KeyboardShortcuts({ onOpenSearch }: { onOpenSearch: () => void }
       document.removeEventListener("keydown", onKey);
       window.removeEventListener(OPEN_SHORTCUTS_EVENT, onOpen);
     };
-  }, [router, onOpenSearch]);
+  }, [router, onOpenSearch, goTo]);
 
   return (
     <>
@@ -69,7 +74,7 @@ export function KeyboardShortcuts({ onOpenSearch }: { onOpenSearch: () => void }
         <div role="status" className="fixed bottom-6 left-1/2 -translate-x-1/2 z-palette px-3 py-2 rounded-lg bg-foreground text-background text-sm shadow-lg flex items-center gap-2 animate-fade-in">
           <span>Go to…</span>
           <span className="text-background/70 text-xs">
-            {Object.entries(GO_TO)
+            {Object.entries(goTo)
               .map(([k, v]) => `${k.toUpperCase()} ${v.label}`)
               .join(" · ")}
           </span>
@@ -78,7 +83,7 @@ export function KeyboardShortcuts({ onOpenSearch }: { onOpenSearch: () => void }
       {helpOpen && (
         <Dialog title="Keyboard shortcuts" description="Single keys work when you're not typing in a field." size="lg" onClose={() => setHelpOpen(false)}>
           <div className="grid sm:grid-cols-2 gap-x-8 gap-y-6">
-            {SHORTCUT_GROUPS.map((g) => (
+            {shortcutGroups(goTo).map((g) => (
               <section key={g.title}>
                 <h3 className="text-sm font-semibold text-foreground mb-2">{g.title}</h3>
                 <ul className="divide-y divide-surface-border/70">

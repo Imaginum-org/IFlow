@@ -3,6 +3,8 @@ import { getCachedSession, getCachedUsers } from "@/lib/queries";
 import { prisma } from "@/lib/prisma";
 import type { Metadata } from "next";
 import { EnvironmentsClient } from "./EnvironmentsClient";
+import { ToolClosed } from "@/components/shared/ToolClosed";
+import { toolIsClosed } from "@/lib/authz/tools";
 
 export const metadata: Metadata = {
   title: "Environments - IFlow",
@@ -10,6 +12,7 @@ export const metadata: Metadata = {
 };
 
 export default async function EnvironmentsPage() {
+  if (await toolIsClosed("environments")) return <ToolClosed tool="environments" />;
   const session = await getCachedSession();
   if (!session?.user) return null;
 

@@ -109,7 +109,7 @@ export function TopNav({ displayName, avatarColor, isAdmin, role, projects, acti
 
   return (
     <>
-      <header className="chrome grid grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[minmax(0,1fr)_minmax(200px,440px)_minmax(0,1fr)] items-center gap-3 pl-4 pr-2 sm:pr-3 lg:pl-3 lg:pr-3 h-[52px] shrink-0 pt-[env(safe-area-inset-top)] box-content relative z-sticky">
+      <header className="chrome grid grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[minmax(0,1fr)_minmax(200px,440px)_minmax(max-content,1fr)] items-center gap-3 pl-4 pr-2 sm:pr-3 lg:pl-3 lg:pr-3 h-[52px] shrink-0 pt-[env(safe-area-inset-top)] box-content relative z-sticky">
         <div className="min-w-0 flex items-center gap-2.5">
           <LogoMark className="lg:hidden h-6 w-auto shrink-0 text-white" />
           <h1 className="text-md font-semibold text-foreground tracking-[-0.01em] truncate">
@@ -219,7 +219,6 @@ export function TopNav({ displayName, avatarColor, isAdmin, role, projects, acti
       <CommandPalette
         open={paletteOpen}
         onClose={() => setPaletteOpen(false)}
-        isAdmin={isAdmin}
         boards={boards}
         projects={projects}
         activeProjectId={activeProject.id}

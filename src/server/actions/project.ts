@@ -5,6 +5,7 @@ import { auth } from "@/lib/auth";
 import { isId } from "@/lib/validators";
 import { revalidateProjectsCache, revalidateBoardsCache } from "@/lib/cached";
 import { log } from "@/lib/log";
+import { audit } from "@/lib/audit";
 
 export async function deleteProject(projectId: string) {
   const session = await auth();
@@ -15,11 +16,11 @@ export async function deleteProject(projectId: string) {
   if (!isId(projectId)) return { success: false, error: "Project not found" };
 
   try {
-    const [exists, total] = await Promise.all([
-      prisma.project.count({ where: { id: projectId } }),
+    const [project, total] = await Promise.all([
+      prisma.project.findUnique({ where: { id: projectId }, select: { name: true } }),
       prisma.project.count(),
     ]);
-    if (exists === 0) return { success: false, error: "Project not found" };
+    if (!project) return { success: false, error: "Project not found" };
     // The app needs at least one project to show boards, the wiki and environments.
     if (total <= 1) {
       return { success: false, error: "You can't delete your only project. Create another project first, then delete this one." };
@@ -31,10 +32,11 @@ export async function deleteProject(projectId: string) {
       where: { projectId },
       select: { id: true },
     });
-    await prisma.$transaction([
+    const [issues] = await prisma.$transaction([
       prisma.ticket.deleteMany({ where: { boardId: { in: boards.map((b) => b.id) } } }),
       prisma.project.delete({ where: { id: projectId } }),
     ]);
+    await audit({ actorId: session.user.id, action: "project.deleted", targetType: "Project", targetId: projectId, meta: { name: project.name, boards: boards.length, issues: issues.count } });
     await revalidateProjectsCache();
     await revalidateBoardsCache();
     return { success: true };
