@@ -1,6 +1,6 @@
 import { Sketch } from "@/components/sketch";
 import Link from "next/link";
-import { House, Layers, Search, Tag, User, type LucideIcon } from "lucide-react";
+import { House, Layers, Tag, User, type LucideIcon } from "lucide-react";
 import { PLANS } from "@/lib/marketing/content";
 
 const SUGGESTIONS: { href: string; label: string; hint: string; icon: LucideIcon }[] = [
@@ -21,10 +21,6 @@ export default function MarketingNotFound() {
         </h1>
         <p className="site-lead">That page isn’t on our site. The link may be old or mistyped; here is where most people are headed.</p>
         <div className="site-404-pal">
-          <div className="site-404-input" aria-hidden="true">
-            <Search size={16} />
-            Search issues, people, wiki, pages…
-          </div>
           <nav className="site-404-list" aria-label="Suggested pages">
             <p className="site-pal-group" aria-hidden="true">
               Go to

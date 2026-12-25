@@ -3,8 +3,10 @@
 /**
  * A silent, looping product clip. It loads and plays only while it is on screen (and, inside the
  * story stage, only while its chapter is the active one), so a visitor never downloads clips they
- * don't reach. A pause button is always there (WCAG 2.2.2); with reduced motion nothing plays
- * until asked. "Watch larger" opens the same clip in a dialog with the browser's own controls.
+ * don't reach. It can always be paused (WCAG 2.2.2): the buttons appear when the pointer or the
+ * keyboard is on the clip, and sit under it on a touch screen, so they never cover the picture
+ * while it plays. With reduced motion nothing plays until asked. "Watch larger" opens the same
+ * clip in a dialog with the browser's own controls.
  */
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { Maximize2, Pause, Play, X } from "lucide-react";
@@ -58,7 +60,7 @@ export function ProductVideo({ id }: { id: VideoId }) {
   }, [play]);
 
   return (
-    <figure className="site-clip">
+    <figure className="site-clip" data-paused={!wanted || undefined}>
       <video
         ref={video}
         src={videoSrc(id)}
@@ -75,21 +77,25 @@ export function ProductVideo({ id }: { id: VideoId }) {
       <span className="site-clip-bar" aria-hidden="true">
         <span ref={bar} />
       </span>
-      <div className="site-clip-ctl">
-        <button type="button" aria-label={wanted ? "Pause the video" : "Play the video"} onClick={() => setWanted((w) => !w)}>
-          {wanted ? <Pause size={15} aria-hidden="true" /> : <Play size={15} aria-hidden="true" />}
-        </button>
-        <button
-          type="button"
-          aria-label="Watch larger"
-          onClick={() => {
-            setLarge(true);
-            dialog.current?.showModal();
-          }}
-        >
-          <Maximize2 size={15} aria-hidden="true" />
-        </button>
-      </div>
+      <button
+        type="button"
+        className="site-clip-btn site-clip-toggle"
+        aria-label={wanted ? "Pause the video" : "Play the video"}
+        onClick={() => setWanted((w) => !w)}
+      >
+        {wanted ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}
+      </button>
+      <button
+        type="button"
+        className="site-clip-btn site-clip-large"
+        aria-label="Watch larger"
+        onClick={() => {
+          setLarge(true);
+          dialog.current?.showModal();
+        }}
+      >
+        <Maximize2 aria-hidden="true" />
+      </button>
       <dialog
         ref={dialog}
         className="site-clip-dialog"

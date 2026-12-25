@@ -6,6 +6,17 @@ export type Release = { version: string; /** YYYY-MM-DD */ date: string; title: 
 
 export const RELEASES: Release[] = [
   {
+    version: "4.1.1",
+    date: "2026-12-25",
+    title: "A tidier website",
+    changes: [
+      "An address that doesn’t exist now says so, instead of asking you to sign in.",
+      "The product videos have one clear play button, and nothing covers the picture while they play.",
+      "The home page, the sign-in page and the Terms and Privacy pages line up better on phones and small laptops.",
+      "The initials of people in the examples are easier to read.",
+    ],
+  },
+  {
     version: "4.1.0",
     date: "2026-12-25",
     title: "IFlow for Windows",

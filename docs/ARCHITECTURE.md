@@ -66,7 +66,8 @@ scripts/
 ## Request lifecycle (product pages)
 
 1. **Middleware** (`src/middleware.ts` + `auth.config.ts`, edge): decodes the session cookie. Visitors to app pages
-   are sent to `/login`; `/api/*` gets a 401; `/platform` needs the staff flag. It does no database work.
+   are sent to `/login`; addresses that don't exist show the website's 404; `/api/*` gets a 401; `/platform` needs the
+   staff flag. It does no database work. A new page folder must be added to `APP_SECTIONS` (a test checks this).
 2. **Layout / page** (`src/app/(app)/layout.tsx`): `auth()` re-validates the session against the database (cached
    30 s per user): deactivated users, suspended companies and sessions older than the last password change are
    signed out.

@@ -48,13 +48,7 @@ const QUERIES: { q: string; answer: AnswerId; groups: Group[]; say: string }[] =
     answer: "tracker",
     groups: [
       ["Page Tracker", [["tracker", "Checkout · payment step"]]],
-      [
-        "Issues",
-        [
-          ["issue", "Checkout · payment step", "Engineering"],
-          ["issue", "Fix Safari date picker on checkout", "Engineering"],
-        ],
-      ],
+      ["Issues", [["issue", "Fix Safari date picker on checkout", "Engineering"]]],
       ["Wiki", [["wiki", "Checkout test plan"]]],
     ],
     say: "Searching checkout finds the Checkout payment step page in the Page Tracker: design approved, development ready for review, testing blocked by 2 open bugs, 18 of 24 test cases passed.",
@@ -243,6 +237,13 @@ export function HeroSearchDemo({ answers }: { answers: Record<AnswerId, React.Re
     if (!id) return;
     token.current++;
     setAutoplay(false);
+    // In their own search every group has one row, and three fit above the card: keep the opened one in view.
+    if (own) {
+      const at = list.groups.findIndex(([, rows]) => rows[0][1] === label);
+      const from = Math.max(0, at - 2);
+      setList((l) => ({ ...l, groups: l.groups.slice(from, from + 3) }));
+      setCursor(at - from);
+    }
     setShown(id);
     setPhase("open");
     setSay(QUERIES.find((Q) => Q.answer === id)?.say.replace(/^Searching \w+ finds/, "Opened") ?? "");

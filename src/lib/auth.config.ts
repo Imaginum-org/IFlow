@@ -33,6 +33,37 @@ const PUBLIC_PREFIXES = ["/invite/", "/api/public/", "/api/health", "/api/deskto
  */
 const AUTH_ONLY = new Set(["/login", "/signup", "/forgot-password", "/reset-password"]);
 
+/**
+ * First part of every address that needs an account. A signed-out visitor is sent to sign in for
+ * these; any other address doesn't exist, so they get the website's "page not found" instead of a
+ * sign-in form that leads nowhere. A new folder in src/app/(app) belongs here: the test checks it.
+ */
+export const APP_SECTIONS = new Set([
+  "admin",
+  "board",
+  "browse",
+  "calendar",
+  "chat",
+  "deployments",
+  "docs",
+  "environments",
+  "expenses",
+  "github",
+  "import",
+  "issues",
+  "meetings",
+  "my-tasks",
+  "overview",
+  "page-tracker",
+  "people",
+  "profile",
+  "reports",
+  "teams",
+  "change-password",
+  "platform",
+  "welcome-back",
+]);
+
 export function isPublicPath(pathname: string): boolean {
   return PUBLIC_EXACT.has(pathname) || PUBLIC_PREFIXES.some((p) => pathname.startsWith(p));
 }
@@ -64,6 +95,7 @@ export const authConfig: NextAuthConfig = {
         if (pathname.startsWith("/api/")) {
           return Response.json({ error: "unauthorized" }, { status: 401 });
         }
+        if (!APP_SECTIONS.has(pathname.split("/")[1])) return NextResponse.rewrite(new URL("/lost", nextUrl));
         const url = new URL("/login", nextUrl);
         url.searchParams.set("callbackUrl", pathname + nextUrl.search);
         return Response.redirect(url);

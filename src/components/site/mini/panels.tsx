@@ -21,8 +21,8 @@ function Tasks() {
     ["rev", "Pricing page copy", "Marketing", "Fri"],
   ];
   const later: [string, string, string][] = [
-    ["Order history empty state", "Design", "22 Dec"],
-    ["Help centre search", "Engineering", "5 Jan"],
+    ["Order history empty state", "Design", "Next week"],
+    ["Help centre search", "Engineering", "Next month"],
   ];
   return (
     <Panel crumb={<Crumb last="My Tasks" />}>
@@ -197,7 +197,7 @@ function Expenses() {
   return (
     <Panel crumb={<Crumb last="Project Expenses" />}>
       <div className="site-split">
-        <span>Design tool licences, December</span>
+        <span>Design tool licences</span>
         <span className="site-split-tot site-num">₹3,600</span>
         <span className="site-caption">Split between 4 people</span>
         <span className="site-caption site-num">₹900 each</span>

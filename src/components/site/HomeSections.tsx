@@ -162,8 +162,7 @@ export function HomeSections() {
               <li key={s.now} className="site-sticky">
                 <Sketch name={s.art} />
                 <s className="site-sticky-was">
-                  {s.was}
-                  <Mark name="zigzag" stretch width={2.6} />
+                  <span>{s.was}</span>
                 </s>
                 <p className="site-sticky-now">{s.now}</p>
               </li>
